@@ -1,0 +1,112 @@
+{
+	"connections": [
+		{
+			"from_node": 1,
+			"from_port": "uv_distort",
+			"to_node": 2,
+			"to_port": "uv"
+		},
+		{
+			"from_node": 1,
+			"from_port": "glow",
+			"to_node": 3,
+			"to_port": "a"
+		},
+		{
+			"from_node": 2,
+			"from_port": "mask",
+			"to_node": 3,
+			"to_port": "b"
+		},
+		{
+			"from_node": 3,
+			"from_port": "out",
+			"to_node": 4,
+			"to_port": "albedo"
+		},
+		{
+			"from_node": 3,
+			"from_port": "out",
+			"to_node": 4,
+			"to_port": "emission"
+		}
+	],
+	"cull_mode": "disabled",
+	"format_version": 1,
+	"groups": [
+		{
+			"color": [
+				0.579999983310699,
+				0.140000000596046,
+				0.479999989271164,
+				0.419999986886978
+			],
+			"id": 5,
+			"pos": [
+				40.0,
+				68.0
+			],
+			"size": [
+				890.0,
+				415.0
+			],
+			"title": "Cyberpunk Glitch Tear + CRT Scanlines"
+		}
+	],
+	"next_id": 6,
+	"nodes": [
+		{
+			"id": 1,
+			"inputs": {
+				"intensity": 0.72,
+				"speed": 6.5
+			},
+			"pos": [
+				70.0,
+				115.0
+			],
+			"props": {},
+			"type": "fx/glitch_fx"
+		},
+		{
+			"id": 2,
+			"inputs": {
+				"count": 26.0,
+				"speed": 1.8
+			},
+			"pos": [
+				405.0,
+				290.0
+			],
+			"props": {},
+			"type": "pat/stripes"
+		},
+		{
+			"id": 3,
+			"inputs": {},
+			"pos": [
+				695.0,
+				160.0
+			],
+			"props": {},
+			"type": "math/mul"
+		},
+		{
+			"id": 4,
+			"inputs": {
+				"metallic": 0.0,
+				"roughness": 0.15
+			},
+			"pos": [
+				960.0,
+				145.0
+			],
+			"props": {},
+			"type": "out/spatial"
+		}
+	],
+	"output_path": "res://shaders/cyber_glitch_fx.gdshader",
+	"render_mode": "unshaded",
+	"shader_name": "cyber_glitch_fx",
+	"uniforms": []
+}

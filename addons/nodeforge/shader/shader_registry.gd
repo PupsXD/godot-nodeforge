@@ -110,11 +110,13 @@ static func _build_defs() -> void:
 			_pin("roughness", "Roughness", ST.FLOAT, 0.35),
 			_pin("metallic", "Metallic", ST.FLOAT, 0.15),
 			_pin("alpha", "Opacity (Alpha)", ST.FLOAT, 1.0),
+			_pin("bump_height", "3D Bump Height", ST.FLOAT, 0.0),
+			_pin("bump_strength", "Bump Depth", ST.FLOAT, 0.35),
 			_pin("vertex_offset", "Vertex Wave / Offset", ST.VEC3, [0.0, 0.0, 0.0]),
 		],
 		[], [], C_OUT,
-		"Final surface of your 3D material! Plug colors, glow, roughness, opacity, or vertex motion here.",
-		"output master surface albedo emission material", true, "OUTPUT")
+		"Final surface of your 3D material! Plug colors, glow, roughness, opacity, 3D bump height, or vertex motion here.",
+		"output master surface albedo emission material bump normal", true, "OUTPUT")
 
 	# --- SMART FX (1-node AAA visual effects!) ---
 	_reg(d, "fx/fresnel_rim", "FX: Fresnel Rim Glow", "Smart FX",
@@ -252,6 +254,33 @@ static func _build_defs() -> void:
 		[], C_FX,
 		"Cyberpunk horizontal scan-tear displacement + chromatic flash burst for hit effects and terminals!",
 		"glitch cyberpunk damage hit flash tear chromatic", true, "SMART FX")
+
+	_reg(d, "fx/molten_lava", "FX: Molten Lava / Magma", "Smart FX",
+		[
+			_pin("crust_color", "Rock Crust", ST.COLOR, [0.08, 0.07, 0.09, 1.0]),
+			_pin("lava_color", "Magma Glow", ST.COLOR, [1.0, 0.36, 0.04, 1.0]),
+			_pin("scale", "Crack Scale", ST.FLOAT, 5.5),
+			_pin("speed", "Flow Speed", ST.FLOAT, 0.45),
+		],
+		[
+			_pin("albedo", "Surface Color", ST.COLOR),
+			_pin("emission", "Lava Glow", ST.COLOR),
+			_pin("bump", "3D Crust Height", ST.FLOAT),
+		],
+		[], C_FX,
+		"Cracked dark volcanic crust over flowing HDR molten magma — includes 3D Bump Height relief!",
+		"lava magma volcano fire rock cracks molten bump", true, "SMART FX")
+
+	_reg(d, "fx/wind_sway", "FX: Vertex Wind Sway", "Smart FX",
+		[
+			_pin("strength", "Sway Amount", ST.FLOAT, 0.22),
+			_pin("speed", "Wind Speed", ST.FLOAT, 2.4),
+			_pin("gust", "Gust Turbulence", ST.FLOAT, 1.5),
+		],
+		[_pin("vertex_offset", "Vertex Offset", ST.VEC3)],
+		[], C_FX,
+		"Plug into Vertex Wave / Offset for swaying grass, trees, flags, and cloaks (anchored at the bottom!).",
+		"wind sway foliage grass tree flag cloth vertex wave", true, "SMART FX")
 
 	# --- PROCEDURAL PATTERNS & NOISE ---
 	_reg(d, "pat/noise", "Pattern: Smooth Noise", "Patterns & Noise",
@@ -399,6 +428,11 @@ static func _build_defs() -> void:
 	_reg(d, "in/world_pos", "World Position (3D)", "UV & Inputs",
 		[], [_pin("pos", "World XYZ", ST.VEC3)], [], C_UV,
 		"Pixel position in 3D world space — great for height gradients and triplanar effects.", "world position 3d height")
+
+	_reg(d, "in/local_pos", "Local Mesh Position", "UV & Inputs",
+		[], [_pin("pos", "Local XYZ", ST.VEC3), _pin("height", "Height (Y 0..1)", ST.FLOAT)], [], C_UV,
+		"Position relative to the mesh center — great for bottom-to-top color gradients & anchors!",
+		"local position vertex height y gradient mesh")
 
 	_reg(d, "in/normal_world", "World Normal / Top-Up Mask", "UV & Inputs",
 		[_pin("sharpness", "Top Sharpness", ST.FLOAT, 4.0), _pin("offset", "Coverage", ST.FLOAT, 0.35)],

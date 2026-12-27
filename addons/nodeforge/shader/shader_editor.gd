@@ -915,7 +915,11 @@ func _recompile_and_preview() -> void:
 		solo_title = str(sdef.get("title", "Node"))
 	_code_edit.text = str(res.get("code", ""))
 	if res.get("ok", false):
-		_preview_vp.apply_shader_code(str(res.code), solo_title)
+		var tags: Array[String] = ["%d GLSL lines" % int(res.get("line_count", 0))]
+		if bool(res.get("has_bump", false)): tags.append("3D Bump")
+		if bool(res.get("has_vertex", false)): tags.append("Vertex FX")
+		tags.append("LMB Orbit • Wheel Zoom")
+		_preview_vp.apply_shader_code(str(res.code), solo_title, "  •  ".join(tags))
 		_status_lbl.text = "Shader OK (%.2f ms)" % float(res.elapsed_ms)
 		_status_lbl.add_theme_color_override("font_color", Color(0.42, 0.96, 0.62))
 	else:

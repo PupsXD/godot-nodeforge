@@ -74,6 +74,24 @@ static func list_templates() -> Array:
 			"desc": "Automatically coats upward-facing 3D surfaces with bright snow/moss using World Normal!",
 		},
 		{
+			"id": "molten_magma",
+			"title": "★ Molten Magma / Cracked Lava (3D Bump!)",
+			"default_name": "molten_magma_fx",
+			"desc": "Volcanic obsidian crust with real procedural 3D Bump Relief and glowing flowing magma fissures!",
+		},
+		{
+			"id": "wind_foliage",
+			"title": "★ Stylized Wind-Sway Foliage / Banner",
+			"default_name": "wind_foliage_fx",
+			"desc": "Smooth 3-stop stylized height gradient + live GPU vertex wind sway anchored at the base.",
+		},
+		{
+			"id": "cyber_glitch_screen",
+			"title": "★ Cyber Glitch Terminal / Hit Flash",
+			"default_name": "cyber_glitch_fx",
+			"desc": "Horizontal scan-tear glitch bursts + moving CRT scanlines for sci-fi screens & damage states!",
+		},
+		{
 			"id": "blank",
 			"title": "Blank 3D Material",
 			"default_name": "custom_material",
@@ -285,6 +303,50 @@ static func create_from_template(template_id: String, name_str: String) -> RefCo
 			m.add_connection(int(n_wn.id), "top_mask", int(n_mx.id), "t")
 			m.add_connection(int(n_mx.id), "color", int(n_out.id), "albedo")
 			m.add_group("World-Space Upward-Facing Snow / Moss Coat", Vector2(25, 68), Vector2(675, 480), Color(0.24, 0.42, 0.58, 0.40))
+
+		"molten_magma":
+			m.render_mode = "opaque"
+			m.cull_mode = "back"
+			m.add_uniform("lava_color", ST.COLOR, [1.0, 0.34, 0.04, 1.0])
+			var n_lc: Dictionary = m.add_node("in/uniform", Vector2(55, 130), {"uniform_name": "lava_color"})
+			var n_lv: Dictionary = m.add_node("fx/molten_lava", Vector2(360, 110), {}, {"scale": 5.5, "speed": 0.45})
+			var n_out: Dictionary = m.add_node("out/spatial", Vector2(755, 110), {}, {"roughness": 0.62, "metallic": 0.12, "bump_strength": 0.55})
+			m.add_connection(int(n_lc.id), "value", int(n_lv.id), "lava_color")
+			m.add_connection(int(n_lv.id), "albedo", int(n_out.id), "albedo")
+			m.add_connection(int(n_lv.id), "emission", int(n_out.id), "emission")
+			m.add_connection(int(n_lv.id), "bump", int(n_out.id), "bump_height")
+			m.add_group("Molten Magma Crust + Procedural 3D Bump Relief", Vector2(25, 68), Vector2(695, 360), Color(0.68, 0.22, 0.10, 0.42))
+
+		"wind_foliage":
+			m.render_mode = "opaque"
+			m.cull_mode = "disabled"
+			var n_lp: Dictionary = m.add_node("in/local_pos", Vector2(50, 115))
+			var n_rmp: Dictionary = m.add_node("col/ramp3", Vector2(340, 105), {}, {
+				"low": [0.06, 0.22, 0.14, 1.0],
+				"mid": [0.18, 0.62, 0.24, 1.0],
+				"high": [0.72, 0.94, 0.32, 1.0],
+				"mid_pos": 0.55,
+			})
+			var n_wnd: Dictionary = m.add_node("fx/wind_sway", Vector2(340, 390), {}, {"strength": 0.22, "speed": 2.4, "gust": 1.6})
+			var n_out: Dictionary = m.add_node("out/spatial", Vector2(730, 145), {}, {"roughness": 0.72, "metallic": 0.0})
+			m.add_connection(int(n_lp.id), "height", int(n_rmp.id), "t")
+			m.add_connection(int(n_rmp.id), "color", int(n_out.id), "albedo")
+			m.add_connection(int(n_wnd.id), "vertex_offset", int(n_out.id), "vertex_offset")
+			m.add_group("Stylized Foliage Gradient + Live Vertex Wind Sway", Vector2(25, 68), Vector2(675, 505), Color(0.16, 0.52, 0.26, 0.42))
+
+		"cyber_glitch_screen":
+			m.render_mode = "unshaded"
+			m.cull_mode = "disabled"
+			var n_gl: Dictionary = m.add_node("fx/glitch_fx", Vector2(70, 115), {}, {"intensity": 0.72, "speed": 6.5})
+			var n_st: Dictionary = m.add_node("pat/stripes", Vector2(405, 290), {}, {"count": 26.0, "speed": 1.8})
+			var n_ml: Dictionary = m.add_node("math/mul", Vector2(695, 160))
+			var n_out: Dictionary = m.add_node("out/spatial", Vector2(960, 145), {}, {"roughness": 0.15, "metallic": 0.0})
+			m.add_connection(int(n_gl.id), "uv_distort", int(n_st.id), "uv")
+			m.add_connection(int(n_gl.id), "glow", int(n_ml.id), "a")
+			m.add_connection(int(n_st.id), "mask", int(n_ml.id), "b")
+			m.add_connection(int(n_ml.id), "out", int(n_out.id), "albedo")
+			m.add_connection(int(n_ml.id), "out", int(n_out.id), "emission")
+			m.add_group("Cyberpunk Glitch Tear + CRT Scanlines", Vector2(40, 68), Vector2(890, 415), Color(0.58, 0.14, 0.48, 0.42))
 
 		_:
 			var col_n: Dictionary = m.add_node("val/color", Vector2(100, 120), {"color": [0.22, 0.72, 1.0, 1.0]})

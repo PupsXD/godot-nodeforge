@@ -1,0 +1,118 @@
+{
+	"connections": [
+		{
+			"from_node": 1,
+			"from_port": "height",
+			"to_node": 2,
+			"to_port": "t"
+		},
+		{
+			"from_node": 2,
+			"from_port": "color",
+			"to_node": 4,
+			"to_port": "albedo"
+		},
+		{
+			"from_node": 3,
+			"from_port": "vertex_offset",
+			"to_node": 4,
+			"to_port": "vertex_offset"
+		}
+	],
+	"cull_mode": "disabled",
+	"format_version": 1,
+	"groups": [
+		{
+			"color": [
+				0.159999996423721,
+				0.519999980926514,
+				0.259999990463257,
+				0.419999986886978
+			],
+			"id": 5,
+			"pos": [
+				25.0,
+				68.0
+			],
+			"size": [
+				675.0,
+				505.0
+			],
+			"title": "Stylized Foliage Gradient + Live Vertex Wind Sway"
+		}
+	],
+	"next_id": 6,
+	"nodes": [
+		{
+			"id": 1,
+			"inputs": {},
+			"pos": [
+				50.0,
+				115.0
+			],
+			"props": {},
+			"type": "in/local_pos"
+		},
+		{
+			"id": 2,
+			"inputs": {
+				"high": [
+					0.72,
+					0.94,
+					0.32,
+					1.0
+				],
+				"low": [
+					0.06,
+					0.22,
+					0.14,
+					1.0
+				],
+				"mid": [
+					0.18,
+					0.62,
+					0.24,
+					1.0
+				],
+				"mid_pos": 0.55
+			},
+			"pos": [
+				340.0,
+				105.0
+			],
+			"props": {},
+			"type": "col/ramp3"
+		},
+		{
+			"id": 3,
+			"inputs": {
+				"gust": 1.6,
+				"speed": 2.4,
+				"strength": 0.22
+			},
+			"pos": [
+				340.0,
+				390.0
+			],
+			"props": {},
+			"type": "fx/wind_sway"
+		},
+		{
+			"id": 4,
+			"inputs": {
+				"metallic": 0.0,
+				"roughness": 0.72
+			},
+			"pos": [
+				730.0,
+				145.0
+			],
+			"props": {},
+			"type": "out/spatial"
+		}
+	],
+	"output_path": "res://shaders/wind_foliage_fx.gdshader",
+	"render_mode": "opaque",
+	"shader_name": "wind_foliage_fx",
+	"uniforms": []
+}

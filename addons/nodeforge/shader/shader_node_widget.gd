@@ -140,7 +140,7 @@ func rebuild() -> void:
 			lbl.add_theme_font_size_override("font_size", 12)
 			left_b.add_child(lbl)
 
-			if shader_model and shader_model.get_input_connection(node_id, str(ip.name)).is_empty() and str(ip.name) != "uv" and str(ip.name) != "vertex_offset":
+			if shader_model and shader_model.get_input_connection(node_id, str(ip.name)).is_empty() and str(ip.name) != "uv" and str(ip.name) != "vertex_offset" and str(ip.name) != "bump_height":
 				var ed := _create_inline_editor(str(ip.name), in_t, ip.get("default"))
 				if ed:
 					left_b.add_child(ed)
