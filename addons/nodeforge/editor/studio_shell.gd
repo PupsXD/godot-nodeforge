@@ -8,6 +8,7 @@ const MainEditor = preload("res://addons/nodeforge/editor/main_editor.gd")
 const ShaderEditor = preload("res://addons/nodeforge/shader/shader_editor.gd")
 const VfxEditor = preload("res://addons/nodeforge/vfx/vfx_editor.gd")
 const GlobalInstaller = preload("res://addons/nodeforge/core/global_installer.gd")
+const QuickTools = preload("res://addons/nodeforge/core/scene_quick_tools.gd")
 
 var plugin: EditorPlugin = null
 var logic_editor: Control = null
@@ -89,6 +90,18 @@ func _ready() -> void:
 	_install_lbl.add_theme_color_override("font_color", Color(0.45, 0.96, 0.65))
 	hb.add_child(_install_lbl)
 
+	var quick_btn := MenuButton.new()
+	quick_btn.text = "⚙ Quick-Setup"
+	quick_btn.flat = false
+	quick_btn.tooltip_text = "1-click scene & project helpers (Cinematic Sky, WASD InputMap, Proto NavMesh Floor, Player+Camera Rig)"
+	var qp := quick_btn.get_popup()
+	qp.add_item("Add Cinematic Sky + Sun + ACES Bloom", 1)
+	qp.add_item("Setup Standard InputMap (WASD + Jump + Fire)", 2)
+	qp.add_item("Drop 32m Proto Floor + Baked NavMesh", 3)
+	qp.add_item("Drop Player + SmartCamera Rig", 4)
+	qp.id_pressed.connect(_on_quick_tool)
+	hb.add_child(quick_btn)
+
 	var btn_inst := Button.new()
 	btn_inst.text = "+ Install in Another Project"
 	btn_inst.tooltip_text = "Link & auto-enable NodeForge into any other Godot 4 project folder in 1 click!"
@@ -155,3 +168,14 @@ func save_and_compile_current() -> void:
 		shader_editor.call("save_and_compile_current")
 	elif _active_tab == 2 and vfx_editor and vfx_editor.has_method("save_and_export_current"):
 		vfx_editor.call("save_and_export_current")
+
+func _on_quick_tool(id: int) -> void:
+	var res := {"ok": false, "message": ""}
+	match id:
+		1: res = QuickTools.add_cinematic_sky_and_sun(plugin)
+		2: res = QuickTools.setup_standard_input_map()
+		3: res = QuickTools.drop_proto_navmesh_floor(plugin)
+		4: res = QuickTools.drop_player_and_camera_rig(plugin)
+	if _install_lbl:
+		_install_lbl.text = str(res.get("message", ""))
+		_install_lbl.add_theme_color_override("font_color", Color(0.45, 0.96, 0.65) if bool(res.get("ok", false)) else Color(1.0, 0.78, 0.36))

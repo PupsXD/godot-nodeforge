@@ -42,7 +42,7 @@ albedo_color = Color(2.12, 2.12, 2.12, 0.95)
 material = SubResource("StandardMaterial3D_ewrdw")
 size = Vector3(0.52, 1.05, 0.52)
 
-[node name="LootPopVfx" type="GPUParticles3D" unique_id=373871142]
+[node name="LootPopVfx" type="GPUParticles3D" unique_id=1116524685]
 amount = 65
 lifetime = 0.75
 one_shot = true

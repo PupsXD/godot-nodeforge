@@ -357,6 +357,58 @@ static func get_static_defs() -> Dictionary:
 		"Animates any Shader Studio uniform parameter (like dissolve_amount, shield_color, glow) live from gameplay logic!",
 		"shader material uniform parameter dissolve glow bridge fx", true, "SMART BLOCK")
 
+	_reg(d, "fx/spawn_vfx", "VFX: Spawn Particle Burst", "Gameplay", "exec",
+		[
+			_pin("in", "", T.EXEC),
+			_pin("pos", "Spawn Pos (0=Self)", T.VEC3, [0.0, 0.0, 0.0]),
+		],
+		[_pin("out", "", T.EXEC)],
+		[_prop("vfx_path", "VFX Prefab (.tscn)", "string", "res://vfx/loot_pop_vfx.tscn"), _prop("use_self_pos", "At My Position", "bool", true)], C_GAME,
+		"Spawns a Particle VFX Studio .tscn burst, fires it, and auto-destroys it cleanly when finished!",
+		"vfx particle burst explosion sparks spawn effect prefab", true, "SMART BLOCK")
+
+	_reg(d, "fx/tween_punch", "Juice: Scale Punch / Bounce", "Gameplay", "exec",
+		[
+			_pin("in", "", T.EXEC),
+			_pin("scale_boost", "Punch Scale", T.FLOAT, 1.32),
+			_pin("duration", "Duration (s)", T.FLOAT, 0.18),
+		],
+		[_pin("out", "", T.EXEC)], [], C_GAME,
+		"Instant snappy squash-and-stretch scale bounce via Tween — makes hits, jumps & buttons feel juicy!",
+		"juice tween punch bounce squash stretch scale feel", true, "SMART BLOCK")
+
+	_reg(d, "fx/hit_flash", "Juice: Damage Flash", "Gameplay", "exec",
+		[
+			_pin("in", "", T.EXEC),
+			_pin("duration", "Flash Time (s)", T.FLOAT, 0.12),
+		],
+		[_pin("out", "", T.EXEC)],
+		[_prop("mesh_path", "Mesh Path (empty=self)", "string", "")], C_GAME,
+		"Flashes a 3D mesh bright white-hot for a split second on damage — classic arcade/action hit feedback!",
+		"juice hit flash white damage blink feedback", true, "SMART BLOCK")
+
+	_reg(d, "cam/fov_kick", "Camera: Smooth FOV Kick", "Camera", "exec",
+		[
+			_pin("in", "", T.EXEC),
+			_pin("delta", "Delta Time", T.FLOAT, 0.016),
+			_pin("target_fov", "Target FOV", T.FLOAT, 72.0),
+			_pin("speed", "Blend Speed", T.FLOAT, 8.0),
+		],
+		[_pin("out", "", T.EXEC)], [], C_CAM,
+		"Smoothly blends Camera3D FOV (great for sprinting, dashing, nitro boosts, or aiming down sights!).",
+		"camera fov zoom sprint dash ads kick smooth", true, "SMART BLOCK")
+
+	_reg(d, "ui/progress_bar", "UI: Smooth Health / Progress Bar", "Gameplay", "exec",
+		[
+			_pin("in", "", T.EXEC),
+			_pin("value", "Value", T.FLOAT, 50.0),
+			_pin("max_value", "Max Value", T.FLOAT, 100.0),
+		],
+		[_pin("out", "", T.EXEC)],
+		[_prop("bar_path", "ProgressBar Path", "string", "")], C_GAME,
+		"Smoothly tweens any ProgressBar or TextureProgressBar value (instant animated HP / XP bar!).",
+		"ui hud health bar progress stamina xp tween", true, "SMART BLOCK")
+
 	_reg(d, "move/topdown_2d_wasd", "2D Player: Top-Down WASD", "Movement", "exec",
 		[
 			_pin("in", "", T.EXEC),

@@ -43,7 +43,7 @@ albedo_color = Color(2.12, 2.12, 2.12, 0.95)
 material = SubResource("StandardMaterial3D_da5mp")
 size = Vector3(0.08, 1.75, 0.08)
 
-[node name="DashTrailVfx" type="GPUParticles3D" unique_id=1568205436]
+[node name="DashTrailVfx" type="GPUParticles3D" unique_id=439746926]
 amount = 90
 lifetime = 0.55
 fixed_fps = 60

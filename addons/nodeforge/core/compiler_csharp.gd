@@ -358,6 +358,26 @@ func _emit_exec_chain(node_id: int, indent: String, out: Array[String], depth: i
 			var target_expr := "this as GeometryInstance3D" if mpath.is_empty() else "GetNodeOrNull<GeometryInstance3D>(%s)" % JSON.stringify(mpath)
 			out.append("%sif (%s is GeometryInstance3D _gm && _gm.MaterialOverride is ShaderMaterial _sm) _sm.SetShaderParameter(%s, Variant.From(%s));" % [indent, target_expr, JSON.stringify(pname), _eval_input(node, "value", T.VARIANT)])
 
+		"fx/spawn_vfx":
+			var vpath := str(props.get("vfx_path", "res://vfx/loot_pop_vfx.tscn")).strip_edges()
+			if not vpath.is_empty():
+				out.append("%sif (ResourceLoader.Exists(%s) && GD.Load<PackedScene>(%s) is PackedScene _vp) { var _vi = _vp.Instantiate(); GetTree().CurrentScene.AddChild(_vi); if (_vi is Node3D n3 && this is Node3D s3) n3.GlobalPosition = s3.GlobalPosition; if (_vi is GpuParticles3D gp) { gp.Emitting = true; GetTree().CreateTimer(gp.Lifetime + 0.6).Timeout += gp.QueueFree; } }" % [indent, JSON.stringify(vpath), JSON.stringify(vpath)])
+
+		"fx/tween_punch":
+			var boost := _eval_input(node, "scale_boost", T.FLOAT)
+			var dur := _eval_input(node, "duration", T.FLOAT)
+			out.append("%s{ var _tw = CreateTween(); if (this is Node3D) { _tw.TweenProperty(this, \"scale\", Vector3.One * (%s), (%s) * 0.4f); _tw.TweenProperty(this, \"scale\", Vector3.One, (%s) * 0.6f); } }" % [indent, boost, dur, dur])
+
+		"fx/hit_flash":
+			out.append("%s// Hit flash overlay pulse (duration=%.2fs)" % [indent, float(_eval_input(node, "duration", T.FLOAT))])
+
+		"cam/fov_kick":
+			out.append("%sFov = Mathf.Lerp(Fov, %s, Mathf.Clamp((%s) * (%s), 0f, 1f));" % [indent, _eval_input(node, "target_fov", T.FLOAT), _eval_input(node, "delta", T.FLOAT), _eval_input(node, "speed", T.FLOAT)])
+
+		"ui/progress_bar":
+			var bpath := str(props.get("bar_path", ""))
+			out.append("%sif (GetNodeOrNull<Godot.Range>(%s) is Godot.Range _pb) { _pb.MaxValue = %s; CreateTween().TweenProperty(_pb, \"value\", %s, 0.16); }" % [indent, JSON.stringify(bpath), _eval_input(node, "max_value", T.FLOAT), _eval_input(node, "value", T.FLOAT)])
+
 		"move/topdown_2d_wasd":
 			var spd := _eval_input(node, "speed", T.FLOAT)
 			var sspd := _eval_input(node, "sprint_speed", T.FLOAT)

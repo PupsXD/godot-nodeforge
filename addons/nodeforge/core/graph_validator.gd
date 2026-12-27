@@ -131,7 +131,7 @@ static func _required_base_class(ntype: String) -> String:
 			return "CharacterBody2D"
 		"cam/camera2d_follow":
 			return "Camera2D"
-		"cam/third_person_orbit", "cam/smooth_follow", "cam/first_person_look", "cam/make_current":
+		"cam/third_person_orbit", "cam/smooth_follow", "cam/first_person_look", "cam/make_current", "cam/fov_kick":
 			return "Camera3D"
 		"cam/look_at_target", "move/float_bob", "game/pickup_when_near", "node3d/get_position", "node3d/set_position", "node3d/get_global_position", "node3d/get_rotation_y", "node3d/set_rotation_y", "node3d/rotate_y", "node3d/rotate_x", "node3d/translate":
 			return "Node3D"

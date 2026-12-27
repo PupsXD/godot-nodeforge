@@ -357,6 +357,21 @@ func _emit_exec_chain(node_id: int, indent: String, out: Array[String], depth: i
 		"fx/set_shader_param":
 			out.append("%s// Set ShaderMaterial parameter %s = %s" % [indent, JSON.stringify(str(props.get("param_name", "dissolve_amount"))), _eval_input(node, "value", T.VARIANT)])
 
+		"fx/spawn_vfx":
+			out.append("%s// Spawn GPUParticles3D VFX prefab: %s" % [indent, JSON.stringify(str(props.get("vfx_path", "")))])
+
+		"fx/tween_punch":
+			out.append("%s// Tween scale punch boost=%.2f" % [indent, float(_eval_input(node, "scale_boost", T.FLOAT))])
+
+		"fx/hit_flash":
+			out.append("%s// Damage flash overlay pulse" % indent)
+
+		"cam/fov_kick":
+			out.append("%sset_fov(Math::lerp((double)get_fov(), (double)(%s), Math::clamp((double)(%s) * (double)(%s), 0.0, 1.0)));" % [indent, _eval_input(node, "target_fov", T.FLOAT), _eval_input(node, "delta", T.FLOAT), _eval_input(node, "speed", T.FLOAT)])
+
+		"ui/progress_bar":
+			out.append("%s// Smooth Range/ProgressBar update (%s)" % [indent, JSON.stringify(str(props.get("bar_path", "")))])
+
 		"move/topdown_2d_wasd":
 			var t_mv := _next_tmp("mov2d")
 			out.append("%sbool %s = false; // 2D WASD CharacterBody2D movement (speed=%.1f)" % [indent, t_mv, float(_eval_input(node, "speed", T.FLOAT))])

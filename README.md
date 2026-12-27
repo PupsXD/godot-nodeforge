@@ -1,123 +1,122 @@
-# NodeForge Studio for Godot 4
+# NodeForge Studio v4.0 for Godot 4
 
-> **Zero-overhead Visual Logic & Visual Shader Studio for Godot 4.x** — вдохновлённый Unreal Blueprints, Blender Shader Nodes и Unity Shader Graph.  
-> Компилирует графы напрямую в чистый нативный **GDScript 2.0**, **C# (.NET)**, **C++ (GDExtension)** и **`.gdshader`** за **< 1 мс** с **нулевым рантайм-оверхедом**.
+> **All-in-One Zero-Overhead Visual Creative Suite for Godot 4.x:**  
+> **⚡ Logic Graphs** (`GDScript / C# / C++`) + **✨ Shader Studio** (`Studio Shader Ball -> .gdshader`) + **★ Particle VFX Studio** (`Live 3D GPUParticles3D -> .tscn`) + **⚙ Quick-Setup Tools**.
 
-![NodeForge Shader Studio inside Godot 4.8](docs/screenshots/live_godot_hex_shader.png)
+![NodeForge Shader Studio v4.0 — Studio Shader Ball](docs/screenshots/shader_ball_v4.png)
 
 ---
 
 ## Зачем нужен NodeForge?
 
-- **Нулевой рантайм-оверхед:** в собранной игре вообще нет интерпретатора графов — NodeForge генерирует обычные строго типизированные `.gd` / `.cs` / `.cpp` и нативные `.gdshader`.
-- **Порог входа «для людей» (Mode: Simple / Pro):**
-  - В режиме **Simple** скрыт шум из 300+ сырых API-методов — остаются понятные блоки на простом английском и высокоуровневые **`★ SMART BLOCK` / `★ SMART FX`** (3rd-Person Orbit камера со SpringArm и Screen Shake, 2-нодовый WASD-контроллер, NavMesh AI, Raycast-пушка, Forcefield-щит, Hologram, Portal Vortex, Dissolve Burn).
-  - В режиме **Pro** открывается живая интроспекция **Godot `ClassDB`** (370+ нод), просмотр скомпилированного кода и таргеты **C# / C++**.
-- **Устойчивость к обновлениям Godot:** графы хранятся в версионированном JSON (`*.nfg.json`, `*.nfs.json`), а сам плагин использует только стабильные публичные API (`EditorPlugin`, `GraphEdit`, `GraphFrame`, `ClassDB`) без привязки к внутренним бинарникам Godot.
+- **Нулевой рантайм-оверхед:** в собранной игре нет никакого интерпретатора — NodeForge компилирует чистый строго типизированный **GDScript 2.0 / C# / C++**, нативный **`.gdshader`** и нативные **`.tscn` префабы `GPUParticles3D`**.
+- **Три студии в одной вкладке + мосты между ними:**
+  - Сделай огненное растворение в **Shader Studio** → анимируй его из **Logic Graphs** блоком **`★ Shader: Set Material Parameter`**.
+  - Собери взрыв частиц в **Particle VFX Studio** → спавни его из **Logic Graphs** блоком **`★ VFX: Spawn Particle Burst`** (с авто-удалением после проигрывания).
+- **Порог входа «для людей» (`Mode: Simple` / `Mode: Pro`):** понятные названия на простом английском, готовые **`★ SMART BLOCK` / `★ SMART FX`** (3rd-Person Orbit камера со SpringArm, 2-нодовый WASD, NavMesh AI, Scale Punch, FOV Kick, Molten Lava с 3D-рельефом, Hex Shield, Portal Vortex), авто-конвертация типов в шейдерах и 1-клик `Auto-Fix` линтер.
+- **Устойчивость к обновлениям Godot:** графы и префабы хранятся в версионированном JSON (`*.nfg.json`, `*.nfs.json`, `*.nfv.json`), а редактор опирается только на стабильные публичные API Godot 4 (`EditorPlugin`, `GraphEdit`, `GraphFrame`, `ClassDB`, `GPUParticles3D`).
 
 ---
 
 ## Галерея
 
-| Logic Graphs (`Mode: Simple`) | Shader Studio (`● Solo Preview`) |
+| ✨ Shader Studio v4.0 (Live Godot 4.8 — Hex Shield) | ★ Particle VFX Studio (Live 3D GPUParticles3D -> `.tscn`) |
+| :---: | :---: |
+| ![Hex Shield in Live Godot 4.8](docs/screenshots/live_godot_hex_shader.png) | ![Particle VFX Studio](docs/screenshots/vfx_studio.png) |
+
+| ⚡ Logic Graphs (`Mode: Simple`) | Blender-Style `● Solo Preview` (0.18 мс) |
 | :---: | :---: |
 | ![Logic Graphs](docs/screenshots/logic_editor.png) | ![Solo Preview](docs/screenshots/live_godot_solo_preview.png) |
 
-| Drag + Double-Click Wire Reroute | 3D Demo Arena (5 Live Shaders + NavMesh @ 144 FPS) |
+| Live Drag + Double-Click Wire Reroute | 3D Demo Arena (5 Shaders + 3 GPU VFX + NavMesh) |
 | :---: | :---: |
-| ![Drag and Reroute](docs/screenshots/live_godot_reroute_drag.png) | ![3D Arena](docs/screenshots/arena_vortex.png) |
+| ![Drag and Reroute](docs/screenshots/live_godot_reroute_drag.png) | ![3D Arena VFX](docs/screenshots/arena_vfx.png) |
 
 ---
 
-## Что внутри (v3.5)
+## Что внутри (v4.0)
 
 ### 1. ⚡ Logic Graphs (`*.nfg.json` → `.gd` / `.cs` / `.cpp`)
-- **85 Simple / 374 Pro нод** + автоматическое чтение методов `ClassDB` под выбранный `base_class`.
-- **10 готовых шаблонов (`+ Template`):**
-  - `Camera: 3rd-Person Orbit + Shake` (SpringArm анти-клип стен + зум + Screen Shake)
-  - `Camera: Top-Down / Isometric Smooth`
-  - `Camera: First-Person Look (FPS)`
-  - `3D Player: WASD + Sprint + Jump (2 Blocks!)` (работает даже без настройки InputMap)
-  - `2D Player: Top-Down WASD + Sprint (2 Blocks!)`
-  - `Enemy AI: NavMesh Chaser`
-  - `Collectible Loot / Coin (Spin + Shake)`
-  - `Interact / Raycast Gun (Aim + Shake)`
-  - `Health & Death System (HP + Delay)`
-  - `Blank Graph`
-- **Мост Logic → Shaders:** блок **`★ Shader: Set Material Parameter`** позволяет анимировать uniform-параметры шейдеров (например `dissolve_amount` или цвет щита) прямо из игровой логики.
-- **Умный UX:**
-  - **Smart Context Drop:** тяни провод в пустое место → открывается отфильтрованное меню совместимых нод и **автоподключается `Delta Time`**.
-  - **Живой линтер + 1-клик `Auto-Fix`:** ловит неверный `base_class`, неподключённый `Delta Time`, висящие блоки и пустые переменные ещё до нажатия Play.
-  - **Кнопка `Attach to Selected`:** компилирует и сразу вешает скрипт на выделенный узел в Scene Tree Godot.
+- **90 Simple / 379 Pro нод** + живая интроспекция методов **Godot `ClassDB`**.
+- **12 готовых шаблонов (`+ Template`):**
+  - Камеры: `3rd-Person Orbit + Shake` (SpringArm), `3rd-Person Orbit + Sprint FOV Kick`, `Top-Down / Isometric Smooth`, `First-Person Look (FPS)`
+  - Игроки: `3D Player: WASD + Sprint + Jump (2 Blocks!)`, `2D Player: Top-Down WASD + Sprint (2 Blocks!)`
+  - Геймплей и Juice: `Juicy Collectible (VFX Burst + Shake)`, `Collectible Loot`, `Enemy AI: NavMesh Chaser`, `Interact / Raycast Gun`, `Health & Death System`, `Blank`
+- **Game-Feel & Studio Bridge блоки:**
+  - `★ VFX: Spawn Particle Burst` (спавнит `.tscn` из Particle VFX Studio + авто-очистка)
+  - `★ Shader: Set Material Parameter` (крутит uniform-параметры шейдеров из логики)
+  - `★ Juice: Scale Punch / Bounce` (мгновенный `Tween` squash & stretch)
+  - `★ Juice: Damage Flash` (вспышка урона на меше)
+  - `★ Camera: Smooth FOV Kick` (плавный FOV на спринт/дэш/прицел)
+  - `★ UI: Smooth Health / Progress Bar` (плавная анимация шкал HP/XP)
+- **Умный UX:** Smart Context Drop (провод в пустоту + автоподключение `Delta Time`), живой линтер + `Auto-Fix`, кнопка `Attach to Selected`, Undo/Redo (включая перетаскивание нод).
 
-### 2. ✨ Shader Studio (`*.nfs.json` → `.gdshader`)
-- **52 ноды** с автоматической конвертацией типов (`Float ↔ Vec2 ↔ Vec3 ↔ Color` — никаких ошибок несовместимости типов).
-- **12 готовых пресетов (`+ Shader Preset`):**
-  1. `★ Sci-Fi Forcefield / Energy Shield` (Voronoi + Fresnel)
-  2. `★ Honeycomb Hex Energy Shield` (гексагональные соты + Fresnel)
-  3. `★ Swirling Portal Vortex` (полярный вихревой портал с FBM)
-  4. `★ Iridescent Cyber Armor / Holo Foil` (радужный металлик от угла обзора)
-  5. `★ Pulsing Energy Crystal`
-  6. `★ Triplanar Cyber Neon Grid` (мировые координаты без растяжения UV)
-  7. `★ Sci-Fi Hologram Projection` (сканлайны + мерцание)
-  8. `★ Dissolve Burn Effect` (огненное растворение по параметру `0..1`)
-  9. `★ Stylized Water` (3D-волны вершин + пена)
-  10. `★ Stylized Fire / Plasma Flame`
-  11. `★ World-Space Snow / Moss Top Shader` (авто-покрытие верхних граней по `World Normal`)
-  12. `Blank 3D Material`
-- **Живой 3D-превью материалов:** изолированный `SubViewport` (MSAA 4x, ACES + HDR Bloom), вращение и зум мышью, выбор меша (`Sphere / Cube / Torus / Capsule / Plane`), переключатель света (`Neon / Daylight / Sunset / Dark`).
-- **Blender-style `● Solo Preview`:** кнопка на **каждой** ноде изолирует её выход прямо на 3D-сфере — моментальная отладка шумов и масок.
-- **Кнопка `Apply to Selected Mesh`:** компилирует `.gdshader` и сразу применяет `ShaderMaterial` на выделенный `MeshInstance3D`.
+### 2. ✨ Shader Studio v4.0 (`*.nfs.json` → `.gdshader`)
+- **55 нод** с автоматической конвертацией типов (`Float ↔ Vec2 ↔ Vec3 ↔ Color` + `sampler2D`).
+- **Процедурный 3D-рельеф без текстур (`3D Bump Height`):** формула Мортена Миккельсена (`dFdx/dFdy`) превращает любой `Noise`, `FBM`, `Voronoi` или `Hex Grid` в реальный объёмный бамп с физическим освещением.
+- **15 готовых пресетов (`+ Shader Preset`):**
+  - `Forcefield Shield`, `Honeycomb Hex Shield`, `Swirling Portal Vortex`, `Molten Magma / Cracked Lava (3D Bump!)`, `Iridescent Cyber Armor / Holo Foil`, `Pulsing Energy Crystal`, `Triplanar Cyber Neon Grid`, `Hologram Scanlines`, `Dissolve Burn`, `Stylized Water (3D Waves)`, `Stylized Fire / Plasma`, `World-Space Snow / Moss Top`, `Stylized Wind-Sway Foliage`, `Cyber Glitch Terminal`, `Blank`.
+- **Pro 3D Material Preview Turntable:**
+  - **7 мешей:** многосоставной **Studio Shader Ball** (внешняя сфера + орбитальное кольцо + внутреннее тёмно-хромовое ядро для проверки прозрачности!), `Sphere`, процедурный гранёный `Crystal`, `Torus`, `Cube`, `Capsule`, `Plane`.
+  - **4 схемы света:** `Neon`, `Daylight`, `Sunset`, `Dark`.
+  - **3 фона:** `Sky BG`, `Alpha Grid` (шахматная сетка для контроля прозрачности/Dissolve), `Void Black`.
+  - Переключатели `Bloom`, `Wire` (сетка вершин), `Spin`, `Rst`, орбита ЛКМ, зум колёсиком и живой счётчик строк GLSL + бейджи `3D Bump` / `Vertex FX`.
+- **Blender-style `● Solo Preview`** на каждой ноде и 1-клик **`Apply to Selected Mesh`**.
 
-### 3. Общие удобства редактора
-- **Auto-Fit View (`Fit` / `F`):** автоподгонка зума и центра при открытии любого графа и переключении вкладок.
-- **Двойной клик по любому проводу** → вставляет компактную **Reroute-точку (`•` / `▶`)**.
-- **Правый клик по ноде** → контекстное меню (`Solo Preview`, `Duplicate`, `Disconnect All`, `Group`, `Delete`).
-- **Полный Undo/Redo (`Ctrl+Z` / `Ctrl+Y`)** — включая перетаскивание нод и групп (до 60 шагов).
-- **Цветные группы (`GraphFrame`, `Ctrl+G`):** автоматически тащат вложенные ноды и сохраняют расширенные размеры.
+### 3. ★ Particle VFX Studio (`*.nfv.json` → `GPUParticles3D .tscn`)
+- **10 готовых 3D VFX пресетов в 1 клик:** `Cyber Portal Vortex Sparks`, `Sci-Fi Energy Explosion`, `Campfire Embers`, `Level-Up Golden Ring Pillar`, `Loot Pickup Pop`, `Hit Impact Sparks`, `Mystic Floating Crystals`, `Toxic Bubbles`, `Snowfall / Ash`, `Cyber Dash Trail`.
+- **Понятные визуальные ползунки вместо 45 вложенных вкладок Godot:** 3-точечный градиент цвета (`Start -> Mid -> Fade`), HDR-свечение, Additive Blend, форма эмиттера (`Point / Sphere / Ring / Box`), форма частиц (`Orb / Diamond / Spark Streak / Cube / Energy Ring`), гравитация, вихревая сила (`Vortex Swirl`) и `One-Shot Burst`.
+- **1-клик экспорт:** **`Save .tscn Prefab`** (чистый нативный `GPUParticles3D` без сторонних скриптов) и **`+ Drop Into Active Scene`** прямо под выделенный узел в Scene Tree.
+
+### 4. ⚙ Quick-Setup Tools (1-клик настройка новой сцены/проекта)
+В шапке NodeForge доступна кнопка **`⚙ Quick-Setup`**:
+1. **Add Cinematic Sky + Sun + ACES Bloom** — мгновенно делает любую серую 3D-сцену красивой.
+2. **Setup Standard InputMap (WASD + Jump + Sprint + Fire + Interact)** — прописывает стандартное управление в `project.godot`.
+3. **Drop 32m Proto Floor + Baked NavMesh** — добавляет пол с коллайдером и запечённой навигацией.
+4. **Drop Player + SmartCamera Rig** — создаёт готовые `Player` (`player`) и `SmartCamera` (`camera`).
 
 ---
 
 ## Установка
 
-### Способ 1 — Скопировать в любой проект Godot 4 (ручной / универсальный)
+### Способ 1 — Вручную в любой проект Godot 4
 
-1. Скачай или клонируй репозиторий:
+1. Клонируй репозиторий:
    ```bash
    git clone https://github.com/PupsXD/godot-nodeforge.git
    ```
-2. Скопируй папку `addons/nodeforge` в папку `addons/nodeforge` своего проекта Godot.
+2. Скопируй `addons/nodeforge` в папку `addons/nodeforge` своего проекта Godot.
 3. Открой проект в **Godot 4.3+ (проверено на Steam Godot 4.8)**.
-4. Перейди в **Project → Project Settings → Plugins** и включи **NodeForge**.
-5. Вверху по центру рядом с `2D / 3D / Script` появится вкладка **NodeForge**.
+4. Включи плагин: **Project → Project Settings → Plugins → NodeForge**.
+5. Вверху по центру появится вкладка **NodeForge** с тремя студиями (`Logic Graphs`, `Shader Studio`, `Particle VFX`).
 
-### Способ 2 — Установка в другой проект прямо из интерфейса Godot (1 клик)
+### Способ 2 — Прямо из интерфейса Godot (1 клик)
 
-Если NodeForge уже открыт в одном проекте, просто нажми **`+ Install in Another Project`** в правом верхнем углу панели NodeForge и выбери папку любого другого проекта Godot — плагин сам создаст ссылку (junction) и включит себя в `project.godot`.
+Нажми **`+ Install in Another Project`** в правом верхнем углу панели NodeForge и выбери папку любого другого проекта Godot — плагин сам создаст junction-ссылку и включит себя в `project.godot`.
 
-### Способ 3 — Установка через скрипт (Windows PowerShell)
+### Способ 3 — Через PowerShell-скрипт (Windows)
 
 ```powershell
-# Подключить NodeForge в конкретный проект (через Junction — автообновляется из репо!)
+# Подключить через Junction (обновляется автоматически из этого репо)
 .\install\Install-NodeForge.ps1 -ProjectPath "C:\Path\To\YourGodotProject"
 
-# Или скопировать автономно (для коммита в чужой Git-репозиторий)
+# Или скопировать автономно
 .\install\Install-NodeForge.ps1 -ProjectPath "C:\Path\To\YourGodotProject" -Copy
 ```
 
-### Способ 4 — Автоматическая установка во ВСЕ текущие и новые проекты Godot (Windows)
+### Способ 4 — Автоустановка во ВСЕ текущие и будущие проекты Godot (Windows, без админа)
 
-Поскольку в Godot 4 пока нет нативных «глобальных» плагинов, в `install/` есть невесомый фоновый скрипт (без прав администратора), который следит за `projects.cfg` (Steam и обычный Godot) и сам подключает NodeForge в каждый создаваемый проект:
+Поскольку Godot 4 не имеет нативной глобальной папки плагинов, скрипт в `install/` включает лёгкий фоновый наблюдатель за `projects.cfg` (Steam и обычный Godot): каждый создаваемый или открываемый проект автоматически получает `addons/nodeforge` и включает его.
 
 ```powershell
-# Включить автоустановку для всех проектов Godot
+# Включить автоустановку во все проекты
 .\install\Enable-GlobalAutoInstall.ps1
 
-# Отключить и удалить задачу планировщика
+# Отключить
 .\install\Enable-GlobalAutoInstall.ps1 -Uninstall
 ```
 
-> Чтобы исключить конкретный проект из автоустановки, просто создай пустой файл `.nodeforge_ignore` в корне этого проекта.
+> Чтобы исключить конкретный проект из автоустановки, положи в его корень пустой файл `.nodeforge_ignore`.
 
 ---
 
@@ -127,43 +126,23 @@
 | :--- | :--- |
 | **ПКМ по пустому полю** / `Shift + A` | Открыть поиск нод |
 | **ПКМ по ноде** | Контекстное меню ноды (Solo / Duplicate / Disconnect / Group / Delete) |
-| **Перетащить провод в пустоту** | Smart Context Drop (фильтрованное меню + автоподключение) |
+| **Перетащить провод в пустоту** | Smart Context Drop (фильтрованное меню + авто-`Delta Time`) |
 | **Двойной клик по проводу** | Вставить Reroute-точку (`•` / `▶`) |
 | `F` | Вписать весь граф в окно (`Fit View`) |
-| `Ctrl + Z` / `Ctrl + Y` | Undo / Redo (включая перемещение нод) |
-| `Ctrl + D` | Дублировать выделенные ноды с внутренними связями |
+| `Ctrl + Z` / `Ctrl + Y` | Undo / Redo (включая перемещение нод и групп) |
+| `Ctrl + D` | Дублировать выделенные ноды со связями |
 | `Ctrl + G` | Обернуть выделенные ноды в цветную группу (`GraphFrame`) |
-| `Ctrl + S` | Сохранить граф и скомпилировать `.gd` / `.gdshader` |
+| `Ctrl + S` | Сохранить и скомпилировать (`.gd` / `.gdshader` / `.tscn`) |
 
 ---
 
-## Структура проекта
+## Проверка автотестами (Headless)
 
-```text
-godot-nodeforge/
-├── addons/nodeforge/
-│   ├── plugin.cfg                  # Манифест EditorPlugin
-│   ├── plugin.gd                   # Точка входа плагина
-│   ├── core/                       # Logic Graphs: типы, модель JSON, реестр, валидатор, компиляторы (GD/C#/C++), GlobalInstaller
-│   ├── editor/                     # StudioShell, Logic GraphEdit, виджеты нод, поиск
-│   └── shader/                     # Shader Studio: типы, модель, реестр (52 ноды), GLSL-компилятор, 12 пресетов, 3D-превью
-├── graphs/                         # Демо-графы логики (SmartCamera, PlayerController, NavDroneAI, EnergyCrystal)
-├── shaders/                        # Скомпилированные демо-шейдеры (.nfs.json + .gdshader)
-├── scenes/main.tscn                # Интерактивная 3D-арена с NavMesh и 5 живыми шейдерами
-├── scripts/                        # Сгенерированные скрипты + сборщик арены
-├── install/                        # Портативные скрипты установки (1 проект / авто-установка во все проекты)
-└── tools/compile_all_graphs.gd     # Headless-тест компиляторов, шаблонов, живых симуляций и UX
+```powershell
+godot --headless --path . --script res://tools/compile_all_graphs.gd
 ```
 
----
-
-## Запуск встроенного демо-проекта и автотестов
-
-- Просто открой корень репозитория в **Godot 4.8+** и нажми **F5** (запустится 3D-арена `scenes/main.tscn` с WASD, прыжком, орбитальной камерой на ПКМ, NavMesh-дронами и 5 живыми шейдерами).
-- Headless-проверка всех компиляторов, 12 шейдеров, 10 логических шаблонов и живых симуляций:
-  ```powershell
-  godot --headless --path . --script res://tools/compile_all_graphs.gd
-  ```
+Проверяет за один прогон: все **10 VFX пресетов** (`.tscn`), все **15 шейдер-пресетов** (`.gdshader` + `Solo Preview`), все **4 графа арены + 12 логических шаблонов** (`GDScript.reload()`, C#, C++, `lint=0`), 3 живые `SceneTree`-симуляции и монтирование всех 3 вкладок `StudioShell`.
 
 ## Лицензия
 

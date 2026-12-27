@@ -584,6 +584,71 @@ func _emit_exec_chain(node_id: int, indent: String, out: Array[String], depth: i
 			out.append("%s\tif %s == null and %s is MeshInstance3D: %s = (%s as MeshInstance3D).get_active_material(0) as ShaderMaterial" % [indent, t_mat, t_m, t_mat, t_m])
 			out.append("%s\tif %s != null: %s.set_shader_parameter(%s, %s)" % [indent, t_mat, t_mat, JSON.stringify(pname), val_e])
 
+		"fx/spawn_vfx":
+			var vpath := str(props.get("vfx_path", "res://vfx/loot_pop_vfx.tscn")).strip_edges()
+			var use_self := bool(props.get("use_self_pos", true))
+			var pos_e := _eval_input(node, "pos", T.VEC3)
+			if not vpath.is_empty():
+				var t_pk := _next_tmp("vfx_pk")
+				var t_in := _next_tmp("vfx_i")
+				out.append("%sif FileAccess.file_exists(%s):" % [indent, JSON.stringify(vpath)])
+				out.append("%s\tvar %s := load(%s) as PackedScene" % [indent, t_pk, JSON.stringify(vpath)])
+				out.append("%s\tif %s != null:" % [indent, t_pk])
+				out.append("%s\t\tvar %s := %s.instantiate()" % [indent, t_in, t_pk])
+				out.append("%s\t\tget_tree().current_scene.add_child(%s)" % [indent, t_in])
+				if use_self:
+					out.append("%s\t\tif %s is Node3D and self is Node3D: (%s as Node3D).global_position = (self as Node3D).global_position" % [indent, t_in, t_in])
+				else:
+					out.append("%s\t\tif %s is Node3D: (%s as Node3D).global_position = %s" % [indent, t_in, t_in, pos_e])
+				out.append("%s\t\tif %s is GPUParticles3D:" % [indent, t_in])
+				out.append("%s\t\t\t(%s as GPUParticles3D).emitting = true" % [indent, t_in])
+				out.append("%s\t\t\tget_tree().create_timer((%s as GPUParticles3D).lifetime + 0.6).timeout.connect(%s.queue_free)" % [indent, t_in, t_in])
+
+		"fx/tween_punch":
+			var boost := _eval_input(node, "scale_boost", T.FLOAT)
+			var dur := _eval_input(node, "duration", T.FLOAT)
+			var t_tw := _next_tmp("tw_p")
+			var t_sc := _next_tmp("sc_p")
+			out.append("%svar %s := create_tween()" % [indent, t_tw])
+			out.append("%svar %s: float = float(%s)" % [indent, t_sc, boost])
+			out.append("%sif self is Node3D:" % indent)
+			out.append("%s\t%s.tween_property(self, \"scale\", Vector3(%s, %s, %s), maxf(0.02, float(%s) * 0.4)).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)" % [indent, t_tw, t_sc, t_sc, t_sc, dur])
+			out.append("%s\t%s.tween_property(self, \"scale\", Vector3.ONE, maxf(0.02, float(%s) * 0.6)).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)" % [indent, t_tw, dur])
+			out.append("%selif self is CanvasItem:" % indent)
+			out.append("%s\t%s.tween_property(self, \"scale\", Vector2(%s, %s), maxf(0.02, float(%s) * 0.4)).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)" % [indent, t_tw, t_sc, t_sc, dur])
+			out.append("%s\t%s.tween_property(self, \"scale\", Vector2.ONE, maxf(0.02, float(%s) * 0.6)).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)" % [indent, t_tw, dur])
+
+		"fx/hit_flash":
+			var mpath := str(props.get("mesh_path", "")).strip_edges()
+			var dur := _eval_input(node, "duration", T.FLOAT)
+			var t_m := _next_tmp("hf_m")
+			var t_fm := _next_tmp("hf_mat")
+			if mpath.is_empty():
+				out.append("%svar %s := self as GeometryInstance3D" % [indent, t_m])
+			else:
+				out.append("%svar %s := get_node_or_null(%s) as GeometryInstance3D" % [indent, t_m, JSON.stringify(mpath)])
+			out.append("%sif %s != null:" % [indent, t_m])
+			out.append("%s\tvar %s := StandardMaterial3D.new()" % [indent, t_fm])
+			out.append("%s\t%s.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; %s.albedo_color = Color(2.5, 2.5, 2.5, 1.0)" % [indent, t_fm, t_fm])
+			out.append("%s\t%s.material_overlay = %s" % [indent, t_m, t_fm])
+			out.append("%s\tget_tree().create_timer(maxf(0.02, float(%s))).timeout.connect(func(): if is_instance_valid(%s): %s.material_overlay = null)" % [indent, dur, t_m, t_m])
+
+		"cam/fov_kick":
+			var dt := _eval_input(node, "delta", T.FLOAT)
+			var tfov := _eval_input(node, "target_fov", T.FLOAT)
+			var spd := _eval_input(node, "speed", T.FLOAT)
+			out.append("%sfov = lerpf(fov, float(%s), clampf(float(%s) * float(%s), 0.0, 1.0))" % [indent, tfov, dt, spd])
+
+		"ui/progress_bar":
+			var bpath := str(props.get("bar_path", ""))
+			var val := _eval_input(node, "value", T.FLOAT)
+			var mx := _eval_input(node, "max_value", T.FLOAT)
+			var t_b := _next_tmp("pbar")
+			out.append("%svar %s := get_node_or_null(%s) as Range" % [indent, t_b, JSON.stringify(bpath)])
+			out.append("%sif %s != null:" % [indent, t_b])
+			out.append("%s\t%s.max_value = float(%s)" % [indent, t_b, mx])
+			out.append("%s\tcreate_tween().tween_property(%s, \"value\", float(%s), 0.16).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)" % [indent, t_b, val])
+
 		"move/topdown_2d_wasd":
 			var rot_to := bool(props.get("rotate_to_move", true))
 			var dt := _eval_input(node, "delta", T.FLOAT)

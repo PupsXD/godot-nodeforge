@@ -71,6 +71,20 @@ static func list_templates() -> Array:
 			"desc": "Instant 2D top-down character controller (WASD + Arrows + Shift Sprint) — works in any 2D scene with zero setup!",
 		},
 		{
+			"id": "juicy_loot_vfx",
+			"title": "Juicy Collectible: VFX Burst + Scale Punch + Shake",
+			"base_class": "Node3D",
+			"default_name": "juicy_loot",
+			"desc": "Full game-feel loot pickup: floats, pops a Particle VFX Studio burst, triggers camera shake, and cleans itself up!",
+		},
+		{
+			"id": "camera_sprint_fov",
+			"title": "Camera: 3rd-Person Orbit + Sprint FOV Kick",
+			"base_class": "Camera3D",
+			"default_name": "action_camera",
+			"desc": "3rd-person orbit camera that dynamically widens FOV when holding Shift/Sprint for high-speed action feel!",
+		},
+		{
 			"id": "blank",
 			"title": "Blank Graph (Start From Scratch)",
 			"base_class": "Node3D",
@@ -221,6 +235,39 @@ static func create_from_template(template_id: String, name_str: String, custom_b
 			g.add_connection(int(n_p2.id), "out", int(n_w2.id), "in", true)
 			g.add_connection(int(n_p2.id), "delta", int(n_w2.id), "delta", false)
 			g.add_group("2D Top-Down Character (WASD + Shift Sprint)", Vector2(40, 68), Vector2(690, 295), Color(0.14, 0.48, 0.62, 0.42))
+
+		"juicy_loot_vfx":
+			g.base_class = custom_base_class if not custom_base_class.is_empty() else "Node3D"
+			var n_pr: Dictionary = g.add_node("event/process", Vector2(60, 120))
+			var n_bb: Dictionary = g.add_node("move/float_bob", Vector2(330, 120), {}, {"spin_speed": 2.4, "bob_height": 0.28, "bob_speed": 3.0})
+			var n_pk: Dictionary = g.add_node("game/pickup_when_near", Vector2(650, 120), {"target_group": "player"}, {"radius": 1.8})
+			var n_vf: Dictionary = g.add_node("fx/spawn_vfx", Vector2(960, 100), {"vfx_path": "res://vfx/loot_pop_vfx.tscn", "use_self_pos": true})
+			var n_sk: Dictionary = g.add_node("scene/call_group", Vector2(1280, 100), {"group": "camera", "method": "trigger_shake"}, {"arg": 0.42})
+			var n_qf: Dictionary = g.add_node("scene/queue_free", Vector2(1590, 100))
+			g.add_connection(int(n_pr.id), "out", int(n_bb.id), "in", true)
+			g.add_connection(int(n_pr.id), "delta", int(n_bb.id), "delta", false)
+			g.add_connection(int(n_bb.id), "out", int(n_pk.id), "in", true)
+			g.add_connection(int(n_pk.id), "collected", int(n_vf.id), "in", true)
+			g.add_connection(int(n_vf.id), "out", int(n_sk.id), "in", true)
+			g.add_connection(int(n_sk.id), "out", int(n_qf.id), "in", true)
+			g.add_group("Logic + Particle VFX Bridge: Collectible Pop + Camera Shake", Vector2(30, 68), Vector2(1760, 315), Color(0.52, 0.24, 0.68, 0.42))
+
+		"camera_sprint_fov":
+			g.base_class = custom_base_class if not custom_base_class.is_empty() else "Camera3D"
+			var n_pr: Dictionary = g.add_node("event/process", Vector2(60, 120))
+			var n_or: Dictionary = g.add_node("cam/third_person_orbit", Vector2(360, 110), {
+				"target_group": "player", "rmb_only": true, "avoid_walls": true, "min_pitch": -65.0, "max_pitch": -10.0,
+			}, {"distance": 10.5, "height": 2.0, "smoothness": 9.0, "sensitivity": 0.004})
+			var n_sp: Dictionary = g.add_node("input/is_action_pressed", Vector2(360, 470), {"action": "sprint"})
+			var n_sl: Dictionary = g.add_node("logic/select", Vector2(690, 440), {}, {"on_true": 74.0, "on_false": 58.0})
+			var n_fv: Dictionary = g.add_node("cam/fov_kick", Vector2(1000, 210), {}, {"speed": 8.0})
+			g.add_connection(int(n_pr.id), "out", int(n_or.id), "in", true)
+			g.add_connection(int(n_pr.id), "delta", int(n_or.id), "delta", false)
+			g.add_connection(int(n_or.id), "out", int(n_fv.id), "in", true)
+			g.add_connection(int(n_pr.id), "delta", int(n_fv.id), "delta", false)
+			g.add_connection(int(n_sp.id), "value", int(n_sl.id), "cond", false)
+			g.add_connection(int(n_sl.id), "value", int(n_fv.id), "target_fov", false)
+			g.add_group("3rd-Person Orbit + Dynamic Sprint FOV Kick", Vector2(30, 68), Vector2(1265, 540), Color(0.20, 0.34, 0.66, 0.42))
 
 		_:
 			g.base_class = custom_base_class if not custom_base_class.is_empty() else "Node3D"

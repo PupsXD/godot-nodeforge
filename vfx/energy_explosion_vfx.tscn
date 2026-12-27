@@ -43,7 +43,7 @@ albedo_color = Color(2.232, 2.232, 2.232, 0.95)
 material = SubResource("StandardMaterial3D_ntv0x")
 size = Vector3(0.08, 1.75, 0.08)
 
-[node name="EnergyExplosionVfx" type="GPUParticles3D" unique_id=1842861066]
+[node name="EnergyExplosionVfx" type="GPUParticles3D" unique_id=2079701174]
 amount = 140
 lifetime = 0.95
 one_shot = true
