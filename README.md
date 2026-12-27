@@ -1,7 +1,7 @@
-# NodeForge Studio v4.1 for Godot 4
+# NodeForge Studio v5.0 for Godot 4
 
-> **All-in-One Zero-Overhead Visual Creative Suite for Godot 4.x:**  
-> **⚡ Logic Graphs** (`GDScript / C# / C++`) + **✨ Shader Studio** (`Studio Shader Ball -> .gdshader / .tres`) + **★ Particle VFX Studio** (`Live 3D GPUParticles3D -> .tscn`) + **⚙ Quick-Setup Tools**.
+> **Full-Parity Zero-Overhead Visual Creative Suite for Godot 4.x:**  
+> **⚡ Logic Graphs** (`121+290 Nodes -> GDScript / C# / C++`) + **✨ Shader Studio** (`96 Nodes · 3D PBR / 2D Sprite / Screen Post-FX -> .gdshader / .tres`) + **★ Particle VFX Studio** (`Live 3D GPUParticles3D -> .tscn`) + **⚙ Quick-Setup Tools**.
 
 ![NodeForge Shader Studio v4.0 — Studio Shader Ball](docs/screenshots/shader_ball_v4.png)
 
@@ -32,36 +32,35 @@
 | :---: | :---: |
 | ![Drag and Reroute](docs/screenshots/live_godot_reroute_drag.png) | ![3D Shader Showcase v4.1](docs/screenshots/shader_gallery_v41.png) |
 
+| 2D Sprite (`canvas_item`) + Full-Screen Post-FX (`CRT / NVG / PS1 Pixel`) | 3D Demo Arena (Shaders + 3 Live GPU VFX + NavMesh) |
+| :---: | :---: |
+| ![2D Sprite and Post-FX Shaders](docs/screenshots/shader_2d_postfx_v5.png) | ![3D Arena VFX](docs/screenshots/arena_vfx.png) |
+
 ---
 
-## Что внутри (v4.0)
+## Что внутри (v5.0 — Full Parity)
 
 ### 1. ⚡ Logic Graphs (`*.nfg.json` → `.gd` / `.cs` / `.cpp`)
-- **90 Simple / 379 Pro нод** + живая интроспекция методов **Godot `ClassDB`**.
-- **12 готовых шаблонов (`+ Template`):**
+- **121 ручная нода** (`0` заглушек — 100% паритет во всех 3 компиляторах: **GDScript 2.0**, **C# `GodotSharp 4.8.0`**, **C++17 GDExtension**) + **~290 методов Godot `ClassDB`**.
+- **15 готовых шаблонов (`+ Template`):**
   - Камеры: `3rd-Person Orbit + Shake` (SpringArm), `3rd-Person Orbit + Sprint FOV Kick`, `Top-Down / Isometric Smooth`, `First-Person Look (FPS)`
   - Игроки: `3D Player: WASD + Sprint + Jump (2 Blocks!)`, `2D Player: Top-Down WASD + Sprint (2 Blocks!)`
+  - Триггеры, Бой и UI (v5.0): `Trigger Zone: Trap / Lava Damage Area (Area3D)`, `AoE Explosive Barrel (Overlap Sphere + Impulse + Slow-Mo)`, `UI Button: Save High Score & Update HUD Label`
   - Геймплей и Juice: `Juicy Collectible (VFX Burst + Shake)`, `Collectible Loot`, `Enemy AI: NavMesh Chaser`, `Interact / Raycast Gun`, `Health & Death System`, `Blank`
-- **Game-Feel & Studio Bridge блоки:**
-  - `★ VFX: Spawn Particle Burst` (спавнит `.tscn` из Particle VFX Studio + авто-очистка)
-  - `★ Shader: Set Material Parameter` (крутит uniform-параметры шейдеров из логики)
-  - `★ Juice: Scale Punch / Bounce` (мгновенный `Tween` squash & stretch)
-  - `★ Juice: Damage Flash` (вспышка урона на меше)
-  - `★ Camera: Smooth FOV Kick` (плавный FOV на спринт/дэш/прицел)
-  - `★ UI: Smooth Health / Progress Bar` (плавная анимация шкал HP/XP)
-- **Умный UX:** Smart Context Drop (провод в пустоту + автоподключение `Delta Time`), живой линтер + `Auto-Fix`, кнопка `Attach to Selected`, Undo/Redo (включая перетаскивание нод).
+- **События, Сигналы и Геймплей (v5.0 Full Parity):**
+  - Авто-подключаемые события: **`When Object Enters / Leaves Area`** (`Area3D`/`Area2D`), **`When UI Button Clicked`**, **`When Animation Finishes`**, **`When Action Pressed`**, **`Custom Event / Function`**, плюс **`Emit Custom Signal`** (`signal` / `[Signal]` / `ADD_SIGNAL`).
+  - Взаимодействие и физика: **`Call Method on Object`**, **`Is Object In Group?`**, **`Apply Impulse / Knockback`**, **`Area Blast / Overlap Sphere`**, **`Play / Stop Animation`**, **`Change / Reload Scene`**, **`Slow-Mo / Pause Time`**, **`Save / Load Game Data` (`ConfigFile`)**.
+  - Кросс-студийные & Juice блоки: **`★ VFX: Spawn Particle Burst`**, **`★ Shader: Set Material Parameter`**, **`★ Juice: Scale Punch`**, **`★ Juice: Damage Flash`**, **`★ Camera: Smooth FOV Kick`**, **`★ UI: Smooth Progress Bar`**, **`Random Float / Int`**, **`Abs / Min / Max / Round / Mod`**, **`Dot / Cross`**, **`Join Text`**.
+- **Умный UX:** Smart Context Drop (провод в пустоту + автоподключение `Delta Time`), живой линтер + `Auto-Fix`, кнопка `Attach to Selected`, Undo/Redo (включая перетаскивание нод и рамок групп).
 
-### 2. ✨ Shader Studio v4.1 (`*.nfs.json` → `.gdshader` + `.tres`)
-- **62 ноды** с автоматической конвертацией типов (`Float ↔ Vec2 ↔ Vec3 ↔ Color` + `sampler2D`), **Screen-Space Refraction + RGB Chromatic Split**, **Depth-Buffer Shore/Contact Foam** (`hint_depth_texture`), **настоящим `void light()` Anime Cel-Shading** и **процедурным 3D-рельефом (`3D Bump Height`, Mikkelsen `dFdx/dFdy`)**.
-- **22 готовых пресета (`+ Shader Preset`):**
-  - **Новое в v4.1:** `Refractive Prism Glass / Ice Crystal`, `Caustic Ocean (Depth Shore Foam + Waves)`, `Magic Potion / Liquid Tank (Animated Fill + Wobble)`, `Anime / Stylized Cel-Shaded Toon (Real light()!)`, `Cosmic Nebula / Starfield Artifact`, `Sci-Fi Sonar / Energy Pulse Barrier`, `Ancient Glowing Rune Stone (3D Bump!)`.
-  - **Классика v3.5–4.0:** `Forcefield Shield`, `Honeycomb Hex Shield`, `Swirling Portal Vortex`, `Molten Magma / Cracked Lava (3D Bump!)`, `Iridescent Cyber Armor / Holo Foil`, `Pulsing Energy Crystal`, `Triplanar Cyber Neon Grid`, `Hologram Scanlines`, `Dissolve Burn`, `Stylized Water`, `Stylized Fire / Plasma`, `World-Space Snow / Moss Top`, `Stylized Wind-Sway Foliage`, `Cyber Glitch Terminal`, `Blank`.
-- **Pro 3D Material Preview Turntable:**
-  - **7 мешей:** многосоставной **Studio Shader Ball** (внешняя сфера + орбитальное кольцо + внутреннее тёмно-хромовое ядро для проверки прозрачности и преломления!), `Sphere`, процедурный гранёный `Crystal`, `Torus`, `Cube`, `Capsule`, `Plane`.
-  - **4 схемы света:** `Neon`, `Daylight`, `Sunset`, `Dark`.
-  - **3 фона:** `Sky BG`, `Alpha Grid` (шахматная сетка для контроля прозрачности/Dissolve), `Void Black`.
-  - Переключатели `Bloom`, `Wire`, `Spin`, `Rst`, орбита ЛКМ, зум колёсиком и живой счётчик строк GLSL + бейджи `3D Bump` / `Vertex FX` / `Cel Light` / `Refract` / `Depth FX`.
-- **1-клик экспорт:** **`Save .gdshader`**, **`Save .tres Mat`** (готовый drag-and-drop `ShaderMaterial` с выставленными цветами/параметрами!) и **`Apply to Selected Mesh`**.
+### 2. ✨ Shader Studio v5.0 (`*.nfs.json` → 3D PBR / 2D Sprite / Post-FX `.gdshader` + `.tres`)
+- **96 нод** (`0` пропусков!) и **3 полноценных режима с живым переключением в тулбаре:**
+  - **`3D Material (Spatial)`:** полный 3D PBR (`Base Color`, `Emission`, `Roughness`, `Metallic`, `Alpha`, `3D Bump Height`, `Normal Map`, `AO`, `Specular`, `Clearcoat`, `Subsurface / Backlight`, `Alpha Scissor`, `Vertex Wave / Offset`), `hint_screen_texture` Refraction + RGB Split, `hint_depth_texture` Shore Foam, кастомный `void light()` Anime Cel-Shading и `Triplanar Texture`.
+  - **`2D Sprite / UI (CanvasItem)`:** живое 2D-превью на шахматке + `2D Crisp 8-Dir Outline`, `2D Rainbow Holo Card Foil`, `2D Fire Dissolve`, `Sample 2D Sprite (TEXTURE)`.
+  - **`Screen Post-FX (Full Screen)`:** живой 3D-мир под реальным `ColorRect` Post-FX оверлеем + `Retro CRT + Chromatic Split`, `Tactical Night Vision (NVG)`, `Retro PS1 Pixel Art + Posterize`.
+- **Полный GLSL-набор математики и векторов:** `Divide`, `Fract`, `Floor`, `Ceil`, `Mod`, `Min`, `Max`, `Sin`, `Cos`, `Sqrt`, `Atan2`, `Mix/Lerp`, `Dot`, `Cross`, `Normalize`, `Length`, `Distance`, `Split/Make Vec2 & Vec3`, `UV Rotate`, `Vertex Color`, `View Direction`, `Screen UV`.
+- **28 готовых пресетов (`+ Shader Preset`):** 22 3D-материала + 3 2D-спрайт шейдера + 3 полноэкранных Post-FX.
+- **1-клик экспорт:** **`Save .gdshader`**, **`Save .tres Mat`** (готовый drag-and-drop `ShaderMaterial` с выставленными цветами/параметрами!) и **`Apply to Mesh`** (работает и для 3D `MeshInstance3D`, и для 2D `Sprite2D` / `ColorRect`!).
 
 ### 3. ★ Particle VFX Studio (`*.nfv.json` → `GPUParticles3D .tscn`)
 - **10 готовых 3D VFX пресетов в 1 клик:** `Cyber Portal Vortex Sparks`, `Sci-Fi Energy Explosion`, `Campfire Embers`, `Level-Up Golden Ring Pillar`, `Loot Pickup Pop`, `Hit Impact Sparks`, `Mystic Floating Crystals`, `Toxic Bubbles`, `Snowfall / Ash`, `Cyber Dash Trail`.

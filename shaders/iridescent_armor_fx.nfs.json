@@ -86,6 +86,7 @@
 	"output_path": "res://shaders/iridescent_armor_fx.gdshader",
 	"render_mode": "opaque",
 	"shader_name": "iridescent_armor_fx",
+	"shader_type": "spatial",
 	"uniforms": [
 		{
 			"default": [

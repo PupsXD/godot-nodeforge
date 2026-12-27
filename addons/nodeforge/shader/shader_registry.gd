@@ -10,10 +10,12 @@ static var _defs: Dictionary = {}
 
 const CATEGORY_ORDER: Array[String] = [
 	"Smart FX",
+	"2D & Post-FX",
 	"Patterns & Noise",
 	"Colors & Blending",
 	"UV & Inputs",
 	"Math",
+	"Vectors",
 	"Parameters",
 	"Output & Routing",
 ]
@@ -102,8 +104,8 @@ static func _build_defs() -> void:
 	var C_PAR := Color(0.20, 0.56, 0.48)
 	var C_UTIL := Color(0.36, 0.38, 0.44)
 
-	# --- MASTER OUTPUT ---
-	_reg(d, "out/spatial", "Material Output (3D)", "Output & Routing",
+	# --- MASTER OUTPUTS (3D Spatial, 2D CanvasItem, Screen Post-FX) ---
+	_reg(d, "out/spatial", "Material Output (3D PBR)", "Output & Routing",
 		[
 			_pin("albedo", "Base Color", ST.COLOR, [0.18, 0.22, 0.30, 1.0]),
 			_pin("emission", "Emission (Glow)", ST.COLOR, [0.0, 0.0, 0.0, 1.0]),
@@ -112,11 +114,37 @@ static func _build_defs() -> void:
 			_pin("alpha", "Opacity (Alpha)", ST.FLOAT, 1.0),
 			_pin("bump_height", "3D Bump Height", ST.FLOAT, 0.0),
 			_pin("bump_strength", "Bump Depth", ST.FLOAT, 0.35),
+			_pin("normal_map", "Normal Map (Tex)", ST.COLOR, [0.5, 0.5, 1.0, 1.0]),
+			_pin("normal_depth", "Normal Strength", ST.FLOAT, 1.0),
+			_pin("ao", "Ambient Occlusion", ST.FLOAT, 1.0),
+			_pin("specular", "Specular", ST.FLOAT, 0.5),
+			_pin("clearcoat", "Clearcoat Gloss", ST.FLOAT, 0.0),
+			_pin("backlight", "Subsurface / Backlight", ST.COLOR, [0.0, 0.0, 0.0, 1.0]),
+			_pin("alpha_scissor", "Alpha Scissor Cutout", ST.FLOAT, 0.0),
 			_pin("vertex_offset", "Vertex Wave / Offset", ST.VEC3, [0.0, 0.0, 0.0]),
 		],
 		[], [], C_OUT,
-		"Final surface of your 3D material! Plug colors, glow, roughness, opacity, 3D bump height, or vertex motion here.",
-		"output master surface albedo emission material bump normal", true, "OUTPUT")
+		"Full 3D PBR Master Surface: Color, Glow, Roughness, Metallic, Opacity, 3D Bump, Normal Map, AO, Clearcoat, Subsurface, Alpha Scissor & Vertex Wave!",
+		"output master surface albedo emission material bump normal ao clearcoat pbr", true, "OUTPUT")
+
+	_reg(d, "out/canvas_item", "Sprite / UI Output (2D)", "Output & Routing",
+		[
+			_pin("color", "Sprite Color (RGB)", ST.COLOR, [1.0, 1.0, 1.0, 1.0]),
+			_pin("alpha", "Opacity (Alpha)", ST.FLOAT, 1.0),
+			_pin("vertex_offset", "2D Vertex Offset", ST.VEC2, [0.0, 0.0]),
+		],
+		[], [], C_OUT,
+		"Master 2D Output for Sprite2D, TextureRect, Control & UI (shader_type canvas_item).",
+		"output 2d sprite ui canvas_item color alpha", true, "2D OUTPUT")
+
+	_reg(d, "out/post_fx", "Screen Post-FX Output", "Output & Routing",
+		[
+			_pin("color", "Screen Color (RGB)", ST.COLOR, [1.0, 1.0, 1.0, 1.0]),
+			_pin("strength", "Effect Blend (0..1)", ST.FLOAT, 1.0),
+		],
+		[], [], C_OUT,
+		"Full-Screen Post-Processing Output for a ColorRect overlay (CRT, Night Vision, Pixelate, Vignette!).",
+		"output postfx screen fullscreen filter colorrect", true, "POST-FX")
 
 	# --- SMART FX (1-node AAA visual effects!) ---
 	_reg(d, "fx/fresnel_rim", "FX: Fresnel Rim Glow", "Smart FX",
@@ -394,6 +422,75 @@ static func _build_defs() -> void:
 		"Procedural chiseled temple stone with weathered micro-grain, 3D Bump relief, and pulsing arcane fissure glow!",
 		"stone rock brick rune temple dungeon wall ancient bump relief", true, "SMART FX")
 
+	# --- 2D SPRITE & SCREEN POST-FX SMART BLOCKS ---
+	_reg(d, "fx2d/outline", "2D FX: Crisp Sprite Outline", "2D & Post-FX",
+		[
+			_pin("outline_color", "Outline Color", ST.COLOR, [0.18, 0.96, 1.0, 1.0]),
+			_pin("thickness", "Width (px)", ST.FLOAT, 2.5),
+			_pin("pulse", "Glow Pulse", ST.FLOAT, 0.25),
+		],
+		[_pin("color", "Outlined RGB", ST.COLOR), _pin("alpha", "Outlined Alpha", ST.FLOAT)],
+		[], C_FX,
+		"8-direction crisp silhouette outline around any 2D Sprite2D or UI icon!",
+		"2d sprite outline stroke border highlight selection glow", true, "2D FX")
+
+	_reg(d, "fx2d/holo_foil", "2D FX: Rainbow Holo Card Foil", "2D & Post-FX",
+		[
+			_pin("speed", "Shimmer Speed", ST.FLOAT, 1.6),
+			_pin("strength", "Foil Power", ST.FLOAT, 0.65),
+			_pin("density", "Rainbow Bands", ST.FLOAT, 3.5),
+		],
+		[_pin("color", "Foil RGB", ST.COLOR), _pin("alpha", "Sprite Alpha", ST.FLOAT)],
+		[], C_FX,
+		"Collectible card game holographic rainbow foil shimmer over any 2D sprite!",
+		"2d sprite foil card holo rainbow balatro pokemon sheen", true, "2D FX")
+
+	_reg(d, "fx2d/dissolve", "2D FX: Sprite Fire Dissolve", "2D & Post-FX",
+		[
+			_pin("progress", "Dissolve (0..1)", ST.FLOAT, 0.38),
+			_pin("scale", "Noise Scale", ST.FLOAT, 7.0),
+			_pin("edge_color", "Burn Edge", ST.COLOR, [1.0, 0.44, 0.08, 1.0]),
+			_pin("edge_width", "Edge Width", ST.FLOAT, 0.10),
+		],
+		[_pin("color", "Burned RGB", ST.COLOR), _pin("alpha", "Cutout Alpha", ST.FLOAT)],
+		[], C_FX,
+		"Burns away any 2D Sprite2D cleanly while preserving its original silhouette & texture!",
+		"2d sprite dissolve burn fire fade death cutout", true, "2D FX")
+
+	_reg(d, "post/crt_retro", "Post-FX: Retro CRT + Chromatic", "2D & Post-FX",
+		[
+			_pin("scanlines", "Scanline Power", ST.FLOAT, 0.28),
+			_pin("chroma", "RGB Split", ST.FLOAT, 0.004),
+			_pin("vignette", "Corner Darken", ST.FLOAT, 0.42),
+			_pin("curvature", "Screen Curve", ST.FLOAT, 0.14),
+		],
+		[_pin("color", "CRT Screen", ST.COLOR)],
+		[], C_FX,
+		"Full-screen arcade CRT monitor effect: barrel curvature, RGB chromatic aberration, scanlines & vignette!",
+		"postfx crt retro tv monitor scanlines chromatic aberration screen", true, "POST-FX")
+
+	_reg(d, "post/night_vision", "Post-FX: Tactical Night Vision", "2D & Post-FX",
+		[
+			_pin("tint", "NVG Color", ST.COLOR, [0.16, 1.0, 0.34, 1.0]),
+			_pin("gain", "Brightness Boost", ST.FLOAT, 1.75),
+			_pin("grain", "Film Grain", ST.FLOAT, 0.14),
+			_pin("vignette", "Goggle Vignette", ST.FLOAT, 0.65),
+		],
+		[_pin("color", "NVG Screen", ST.COLOR)],
+		[], C_FX,
+		"Tactical night-vision goggles post-process with luminance amplification, moving film noise & goggle vignette!",
+		"postfx night vision nvg military thermal grain vignette green", true, "POST-FX")
+
+	_reg(d, "post/pixel_mosaic", "Post-FX: Retro Pixel Art Screen", "2D & Post-FX",
+		[
+			_pin("pixel_res", "Virtual Height (px)", ST.FLOAT, 180.0),
+			_pin("color_steps", "Color Levels", ST.FLOAT, 8.0),
+		],
+		[_pin("color", "Pixelated Screen", ST.COLOR)],
+		[], C_FX,
+		"Turns any 3D game into crisp PS1 / GameBoy retro pixel art with quantized color bands!",
+		"postfx pixel art mosaic ps1 retro posterize dither screen", true, "POST-FX")
+
 	# --- PROCEDURAL PATTERNS & NOISE ---
 	_reg(d, "pat/noise", "Pattern: Smooth Noise", "Patterns & Noise",
 		[
@@ -519,6 +616,28 @@ static func _build_defs() -> void:
 		"Samples a sampler2D Shader Parameter (add a sampler2D in the left Parameters panel!) at any UV.",
 		"texture sample image sprite albedo map sampler2d")
 
+	_reg(d, "tex/triplanar", "Triplanar Texture (No UV Stretch!)", "Colors & Blending",
+		[
+			_pin("tex", "Texture Param", ST.TEX2D),
+			_pin("scale", "World Scale", ST.FLOAT, 0.5),
+			_pin("sharpness", "Blend Sharpness", ST.FLOAT, 4.0),
+		],
+		[_pin("color", "RGB Color", ST.COLOR)], [], C_COL,
+		"Projects any 2D texture seamlessly onto 3D walls, cliffs & floors from X/Y/Z with zero UV stretching!",
+		"triplanar texture world terrain rock cliff wall uv free", true, "SMART FX")
+
+	_reg(d, "tex/sprite_sample", "Sample 2D Sprite (TEXTURE)", "2D & Post-FX",
+		[_pin("uv", "UV", ST.VEC2, [0.0, 0.0])],
+		[_pin("color", "Sprite RGB", ST.COLOR), _pin("alpha", "Sprite Alpha", ST.FLOAT)], [], C_COL,
+		"Reads the native Sprite2D / TextureRect TEXTURE in 2D CanvasItem shaders!",
+		"2d sprite texture sample canvas_item icon")
+
+	_reg(d, "tex/screen_sample", "Sample Screen Behind (SCREEN_TEXTURE)", "2D & Post-FX",
+		[_pin("uv", "Screen UV", ST.VEC2, [0.0, 0.0]), _pin("blur_lod", "Blur Mip (0..4)", ST.FLOAT, 0.0)],
+		[_pin("color", "Screen RGB", ST.COLOR)], [], C_COL,
+		"Samples the rendered screen behind this material/overlay (for custom glass, heat haze & post-FX!).",
+		"screen texture background blur refract postfx sample")
+
 	# --- UV & INPUTS ---
 	_reg(d, "in/uv", "UV Coordinates", "UV & Inputs",
 		[], [_pin("uv", "UV", ST.VEC2)], [], C_UV,
@@ -569,6 +688,27 @@ static func _build_defs() -> void:
 		[_pin("uv", "Pixel UV", ST.VEC2)], [], C_UV,
 		"Snaps UV coordinates to a chunky retro pixel grid!",
 		"uv pixelate retro mosaic 8bit pixel")
+
+	_reg(d, "uv/rotate", "UV: Rotate (Degrees)", "UV & Inputs",
+		[_pin("uv", "UV", ST.VEC2, [0.0, 0.0]), _pin("angle", "Angle (Deg)", ST.FLOAT, 45.0), _pin("speed", "Spin Speed", ST.FLOAT, 0.0)],
+		[_pin("uv", "Rotated UV", ST.VEC2)], [], C_UV,
+		"Rotates UV coordinates around the center (0.5, 0.5) by Angle + animated Spin Speed.",
+		"uv rotate spin angle degrees turn")
+
+	_reg(d, "in/vertex_color", "Vertex Color (Mesh / 2D Tint)", "UV & Inputs",
+		[], [_pin("color", "Vertex RGB", ST.COLOR), _pin("alpha", "Vertex Alpha", ST.FLOAT)], [], C_UV,
+		"Reads painted Vertex Colors from Blender (great for blending grass/mud/damage masks!) or 2D modulate.",
+		"vertex color paint mask blender terrain tint modulate")
+
+	_reg(d, "in/view_dir", "View Direction (Camera Ray)", "UV & Inputs",
+		[], [_pin("dir", "View XYZ", ST.VEC3)], [], C_UV,
+		"Normalized direction from the pixel toward the camera (VIEW).",
+		"view camera direction ray vector")
+
+	_reg(d, "in/screen_uv", "Screen UV (0..1)", "UV & Inputs",
+		[], [_pin("uv", "Screen UV", ST.VEC2)], [], C_UV,
+		"Pixel position across the game screen (0..1) — essential for Post-FX & screen-space masks!",
+		"screen uv viewport postfx coordinates")
 
 	# --- PARAMETERS (Shader Uniforms -> Godot Inspector!) ---
 	_reg(d, "in/uniform", "Get Shader Parameter", "Parameters",
@@ -636,6 +776,73 @@ static func _build_defs() -> void:
 		[_pin("out", "|X|", ST.FLOAT)], [], C_MATH,
 		"Turns negative numbers positive (great for symmetric waves & center bands).",
 		"abs absolute positive mirror")
+
+	_reg(d, "math/div", "Divide (/)", "Math",
+		[_pin("a", "A", ST.ANY, 1.0), _pin("b", "B", ST.ANY, 2.0)], [_pin("out", "Result", ST.ANY)], [], C_MATH,
+		"Safely divides A / B (protected from division by zero).", "divide ratio /")
+	_reg(d, "math/fract", "Repeat Decimal (Fract)", "Math",
+		[_pin("x", "Value", ST.ANY, 0.5)], [_pin("out", "Fract (0..1)", ST.ANY)], [], C_MATH,
+		"Keeps only the fractional 0..1 part — ideal for repeating sawtooth waves & tiling!", "fract repeat tile wrap decimal")
+	_reg(d, "math/floor", "Step Down (Floor)", "Math",
+		[_pin("x", "Value", ST.ANY, 0.5)], [_pin("out", "Floor", ST.ANY)], [], C_MATH,
+		"Rounds down to the nearest whole number (posterize / grid cells!).", "floor quantize step grid")
+	_reg(d, "math/ceil", "Step Up (Ceil)", "Math",
+		[_pin("x", "Value", ST.ANY, 0.5)], [_pin("out", "Ceil", ST.ANY)], [], C_MATH,
+		"Rounds up to the nearest whole number.", "ceil round up")
+	_reg(d, "math/mod", "Modulo / Wrap (Mod)", "Math",
+		[_pin("a", "Value", ST.FLOAT, 1.5), _pin("b", "Period", ST.FLOAT, 1.0)], [_pin("out", "Mod", ST.FLOAT)], [], C_MATH,
+		"Wraps a number repeatedly between 0 and Period.", "mod modulo wrap repeat")
+	_reg(d, "math/min", "Minimum (Min)", "Math",
+		[_pin("a", "A", ST.ANY, 0.0), _pin("b", "B", ST.ANY, 1.0)], [_pin("out", "Min", ST.ANY)], [], C_MATH,
+		"Outputs the smaller of A and B.", "min minimum lower")
+	_reg(d, "math/max", "Maximum (Max)", "Math",
+		[_pin("a", "A", ST.ANY, 0.0), _pin("b", "B", ST.ANY, 1.0)], [_pin("out", "Max", ST.ANY)], [], C_MATH,
+		"Outputs the larger of A and B.", "max maximum higher")
+	_reg(d, "math/cos", "Smooth Wave (Cos 0..1)", "Math",
+		[_pin("x", "Input", ST.FLOAT, 0.0)], [_pin("out", "Wave (0..1)", ST.FLOAT)], [], C_MATH,
+		"Outputs a friendly 0..1 cosine wave (90 degrees offset from Sin).", "cos cosine wave oscillate")
+	_reg(d, "math/sqrt", "Square Root (Sqrt)", "Math",
+		[_pin("x", "Value", ST.FLOAT, 1.0)], [_pin("out", "Sqrt", ST.FLOAT)], [], C_MATH,
+		"Safe square root of max(0, X).", "sqrt root curve")
+	_reg(d, "math/atan2", "Angle (Atan2)", "Math",
+		[_pin("y", "Y", ST.FLOAT, 0.0), _pin("x", "X", ST.FLOAT, 1.0)], [_pin("out", "Radians", ST.FLOAT)], [], C_MATH,
+		"Computes radial angle in radians from Y and X.", "atan2 angle radial spiral")
+	_reg(d, "math/mix_num", "Blend Numbers (Lerp)", "Math",
+		[_pin("a", "From", ST.ANY, 0.0), _pin("b", "To", ST.ANY, 1.0), _pin("t", "Factor (0..1)", ST.FLOAT, 0.5)],
+		[_pin("out", "Blended", ST.ANY)], [], C_MATH,
+		"Blends smoothly between any two numbers or vectors by Factor (0..1).", "lerp mix blend interpolate")
+
+	# --- VECTORS (Complete GLSL Vector Toolkit!) ---
+	_reg(d, "vec/dot", "Dot Product", "Vectors",
+		[_pin("a", "A", ST.VEC3, [0.0, 1.0, 0.0]), _pin("b", "B", ST.VEC3, [0.0, 1.0, 0.0])],
+		[_pin("out", "Dot", ST.FLOAT)], [], C_MATH,
+		"Dot product of two 3D vectors (classic lighting & angle alignment!).", "dot product angle normal light")
+	_reg(d, "vec/cross", "Cross Product", "Vectors",
+		[_pin("a", "A", ST.VEC3, [1.0, 0.0, 0.0]), _pin("b", "B", ST.VEC3, [0.0, 1.0, 0.0])],
+		[_pin("out", "Cross", ST.VEC3)], [], C_MATH,
+		"Perpendicular 3D vector to both A and B.", "cross product perpendicular normal")
+	_reg(d, "vec/normalize", "Normalize Vector", "Vectors",
+		[_pin("v", "Vector", ST.VEC3, [0.0, 1.0, 0.0])], [_pin("out", "Unit Vec", ST.VEC3)], [], C_MATH,
+		"Scales a 3D vector to exact length 1.0.", "normalize unit direction vector")
+	_reg(d, "vec/length", "Vector Length", "Vectors",
+		[_pin("v", "Vector", ST.VEC3, [1.0, 0.0, 0.0])], [_pin("out", "Length", ST.FLOAT)], [], C_MATH,
+		"Measures the length / distance from origin of a vector.", "length magnitude radius distance")
+	_reg(d, "vec/distance", "Distance Between 2 Points", "Vectors",
+		[_pin("a", "Point A", ST.VEC3, [0.0, 0.0, 0.0]), _pin("b", "Point B", ST.VEC3, [1.0, 0.0, 0.0])],
+		[_pin("out", "Distance", ST.FLOAT)], [], C_MATH,
+		"Measures Euclidean distance between A and B.", "distance range radius sphere")
+	_reg(d, "vec/split3", "Split Vec3 / RGB (X, Y, Z)", "Vectors",
+		[_pin("v", "Vec3 / Color", ST.VEC3, [1.0, 0.5, 0.2])],
+		[_pin("x", "X / R", ST.FLOAT), _pin("y", "Y / G", ST.FLOAT), _pin("z", "Z / B", ST.FLOAT)], [], C_MATH,
+		"Splits a 3D Vector or Color into individual R/G/B or X/Y/Z channels!", "split break separate rgb xyz channel")
+	_reg(d, "vec/make2", "Make UV / Vec2 (X, Y)", "Vectors",
+		[_pin("x", "X / U", ST.FLOAT, 0.0), _pin("y", "Y / V", ST.FLOAT, 0.0)],
+		[_pin("vec", "Vec2", ST.VEC2)], [], C_MATH,
+		"Combines X and Y floats into a 2D UV coordinate.", "make vec2 uv combine")
+	_reg(d, "vec/split2", "Split UV / Vec2 (X, Y)", "Vectors",
+		[_pin("v", "Vec2 / UV", ST.VEC2, [0.0, 0.0])],
+		[_pin("x", "X / U", ST.FLOAT), _pin("y", "Y / V", ST.FLOAT)], [], C_MATH,
+		"Splits a UV or Vec2 into separate X and Y floats.", "split break separate uv xy")
 
 	# --- ROUTING & PRO ---
 	_reg(d, "util/reroute", "• Reroute", "Output & Routing",

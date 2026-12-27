@@ -8,6 +8,7 @@ const ST = preload("res://addons/nodeforge/shader/shader_types.gd")
 
 var format_version: int = FORMAT_VERSION
 var shader_name: String = "NewShader"
+var shader_type: String = "spatial" # spatial | canvas_item | post_fx
 var render_mode: String = "opaque" # opaque | transparent | additive | unshaded | transparent_unshaded
 var cull_mode: String = "back" # back | disabled
 var output_path: String = "res://shaders/new_shader.gdshader"
@@ -83,7 +84,8 @@ func find_node(node_id: int) -> Dictionary:
 
 func find_output_node() -> Dictionary:
 	for n in nodes:
-		if str(n.get("type", "")) == "out/spatial":
+		var nt := str(n.get("type", ""))
+		if nt == "out/spatial" or nt == "out/canvas_item" or nt == "out/post_fx":
 			return n
 	return {}
 
@@ -91,7 +93,8 @@ func remove_node(node_id: int) -> void:
 	for i in range(nodes.size() - 1, -1, -1):
 		if int(nodes[i].get("id", -1)) == node_id:
 			# Protect master output node from accidental deletion
-			if str(nodes[i].get("type", "")) == "out/spatial":
+			var nt := str(nodes[i].get("type", ""))
+			if nt == "out/spatial" or nt == "out/canvas_item" or nt == "out/post_fx":
 				return
 			nodes.remove_at(i)
 	for i in range(connections.size() - 1, -1, -1):
@@ -145,6 +148,7 @@ func to_dict() -> Dictionary:
 	return {
 		"format_version": format_version,
 		"shader_name": shader_name,
+		"shader_type": shader_type,
 		"render_mode": render_mode,
 		"cull_mode": cull_mode,
 		"output_path": output_path,
@@ -159,6 +163,7 @@ func apply_dict(data: Dictionary) -> void:
 	var cp: Dictionary = data.duplicate(true)
 	format_version = int(cp.get("format_version", FORMAT_VERSION))
 	shader_name = str(cp.get("shader_name", shader_name))
+	shader_type = str(cp.get("shader_type", "spatial"))
 	render_mode = str(cp.get("render_mode", "opaque"))
 	cull_mode = str(cp.get("cull_mode", "back"))
 	output_path = str(cp.get("output_path", output_path))

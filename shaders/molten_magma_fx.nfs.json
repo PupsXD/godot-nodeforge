@@ -92,6 +92,7 @@
 	"output_path": "res://shaders/molten_magma_fx.gdshader",
 	"render_mode": "opaque",
 	"shader_name": "molten_magma_fx",
+	"shader_type": "spatial",
 	"uniforms": [
 		{
 			"default": [

@@ -1,0 +1,70 @@
+{
+	"connections": [
+		{
+			"from_node": 1,
+			"from_port": "color",
+			"to_node": 2,
+			"to_port": "color"
+		},
+		{
+			"from_node": 1,
+			"from_port": "alpha",
+			"to_node": 2,
+			"to_port": "alpha"
+		}
+	],
+	"cull_mode": "back",
+	"format_version": 1,
+	"groups": [
+		{
+			"color": [
+				0.519999980926514,
+				0.239999994635582,
+				0.660000026226044,
+				0.419999986886978
+			],
+			"id": 3,
+			"pos": [
+				70.0,
+				68.0
+			],
+			"size": [
+				695.0,
+				330.0
+			],
+			"title": "2D Collectible Holographic Rainbow Foil"
+		}
+	],
+	"next_id": 4,
+	"nodes": [
+		{
+			"id": 1,
+			"inputs": {
+				"density": 3.8,
+				"speed": 1.8,
+				"strength": 0.68
+			},
+			"pos": [
+				110.0,
+				115.0
+			],
+			"props": {},
+			"type": "fx2d/holo_foil"
+		},
+		{
+			"id": 2,
+			"inputs": {},
+			"pos": [
+				510.0,
+				125.0
+			],
+			"props": {},
+			"type": "out/canvas_item"
+		}
+	],
+	"output_path": "res://shaders/sprite_holo_2d_fx.gdshader",
+	"render_mode": "transparent",
+	"shader_name": "sprite_holo_2d_fx",
+	"shader_type": "canvas_item",
+	"uniforms": []
+}

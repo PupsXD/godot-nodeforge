@@ -56,8 +56,15 @@ func compile(model: RefCounted, solo_node_id: int = -1) -> Dictionary:
 
 	var out_node: Dictionary = model.find_output_node()
 	if out_node.is_empty() and solo_node_id < 0:
-		_errors.append("Missing Material Output (3D) node.")
+		_errors.append("Missing Master Output node.")
 		return {"ok": false, "code": "", "errors": _errors.duplicate(), "elapsed_ms": 0.0}
+
+	var stype := str(model.shader_type)
+	if not out_node.is_empty():
+		var ot := str(out_node.get("type", "out/spatial"))
+		if ot == "out/canvas_item": stype = "canvas_item"
+		elif ot == "out/post_fx": stype = "post_fx"
+	var is_2d := (stype == "canvas_item" or stype == "post_fx")
 
 	var is_solo := solo_node_id > 0
 	var frag_tail: Array[String] = []
@@ -76,68 +83,115 @@ func compile(model: RefCounted, solo_node_id: int = -1) -> Dictionary:
 				var first_port := str(outs[0].name)
 				var res := _eval_output(solo_node_id, first_port, "frag", 0)
 				var rgb := ST.coerce_glsl(res.expr, res.type, ST.COLOR)
-				frag_tail.append("\tALBEDO = %s;" % rgb)
-				frag_tail.append("\tALPHA = 1.0;")
+				if is_2d:
+					frag_tail.append("\tCOLOR = vec4(%s, 1.0);" % rgb)
+				else:
+					frag_tail.append("\tALBEDO = %s;" % rgb)
+					frag_tail.append("\tALPHA = 1.0;")
 
 	if not is_solo:
 		var onid := int(out_node.get("id", 0))
-		# Vertex offset (only if wired!)
-		if not model.get_input_connection(onid, "vertex_offset").is_empty():
-			var vres := _eval_input(out_node, "vertex_offset", ST.VEC3, "vert")
-			vert_tail.append("\tVERTEX += %s;" % vres.expr)
+		if stype == "canvas_item":
+			if not model.get_input_connection(onid, "vertex_offset").is_empty():
+				var vo2 := _eval_input(out_node, "vertex_offset", ST.VEC2, "vert")
+				vert_tail.append("\tVERTEX += %s;" % vo2.expr)
+			var col2 := _eval_input(out_node, "color", ST.COLOR, "frag")
+			var alp2 := _eval_input(out_node, "alpha", ST.FLOAT, "frag")
+			frag_tail.append("\tCOLOR = vec4(%s, clamp(%s, 0.0, 1.0));" % [col2.expr, alp2.expr])
+		elif stype == "post_fx":
+			_need_screen_tex = true
+			var col_p := _eval_input(out_node, "color", ST.COLOR, "frag")
+			var str_p := _eval_input(out_node, "strength", ST.FLOAT, "frag")
+			frag_tail.append("\tvec3 _nf_src_scr = texture(_nf_screen_tex, SCREEN_UV).rgb;")
+			frag_tail.append("\tCOLOR = vec4(mix(_nf_src_scr, %s, clamp(%s, 0.0, 1.0)), 1.0);" % [col_p.expr, str_p.expr])
+		else:
+			# 3D Spatial Full PBR!
+			if not model.get_input_connection(onid, "vertex_offset").is_empty():
+				var vres := _eval_input(out_node, "vertex_offset", ST.VEC3, "vert")
+				vert_tail.append("\tVERTEX += %s;" % vres.expr)
 
-		var alb := _eval_input(out_node, "albedo", ST.COLOR, "frag")
-		frag_tail.append("\tALBEDO = %s;" % alb.expr)
+			var alb := _eval_input(out_node, "albedo", ST.COLOR, "frag")
+			frag_tail.append("\tALBEDO = %s;" % alb.expr)
 
-		if not model.get_input_connection(onid, "emission").is_empty():
-			var em := _eval_input(out_node, "emission", ST.COLOR, "frag")
-			frag_tail.append("\tEMISSION = %s;" % em.expr)
+			if not model.get_input_connection(onid, "emission").is_empty():
+				var em := _eval_input(out_node, "emission", ST.COLOR, "frag")
+				frag_tail.append("\tEMISSION = %s;" % em.expr)
 
-		var rgh := _eval_input(out_node, "roughness", ST.FLOAT, "frag")
-		frag_tail.append("\tROUGHNESS = clamp(%s, 0.0, 1.0);" % rgh.expr)
+			var rgh := _eval_input(out_node, "roughness", ST.FLOAT, "frag")
+			frag_tail.append("\tROUGHNESS = clamp(%s, 0.0, 1.0);" % rgh.expr)
 
-		var met := _eval_input(out_node, "metallic", ST.FLOAT, "frag")
-		frag_tail.append("\tMETALLIC = clamp(%s, 0.0, 1.0);" % met.expr)
+			var met := _eval_input(out_node, "metallic", ST.FLOAT, "frag")
+			frag_tail.append("\tMETALLIC = clamp(%s, 0.0, 1.0);" % met.expr)
 
-		var rmode := str(model.render_mode)
-		if rmode in ["transparent", "additive", "transparent_unshaded"] or not model.get_input_connection(onid, "alpha").is_empty():
-			var alp := _eval_input(out_node, "alpha", ST.FLOAT, "frag")
-			frag_tail.append("\tALPHA = clamp(%s, 0.0, 1.0);" % alp.expr)
+			if not model.get_input_connection(onid, "ao").is_empty():
+				var ao := _eval_input(out_node, "ao", ST.FLOAT, "frag")
+				frag_tail.append("\tAO = clamp(%s, 0.0, 1.0);" % ao.expr)
+			if not model.get_input_connection(onid, "specular").is_empty():
+				var spc := _eval_input(out_node, "specular", ST.FLOAT, "frag")
+				frag_tail.append("\tSPECULAR = clamp(%s, 0.0, 1.0);" % spc.expr)
+			if not model.get_input_connection(onid, "clearcoat").is_empty():
+				var cc := _eval_input(out_node, "clearcoat", ST.FLOAT, "frag")
+				frag_tail.append("\tCLEARCOAT = clamp(%s, 0.0, 1.0);" % cc.expr)
+			if not model.get_input_connection(onid, "backlight").is_empty():
+				var bl := _eval_input(out_node, "backlight", ST.COLOR, "frag")
+				frag_tail.append("\tBACKLIGHT = %s;" % bl.expr)
+			if not model.get_input_connection(onid, "normal_map").is_empty():
+				var nm := _eval_input(out_node, "normal_map", ST.COLOR, "frag")
+				var nd := _eval_input(out_node, "normal_depth", ST.FLOAT, "frag")
+				frag_tail.append("\tNORMAL_MAP = %s;" % nm.expr)
+				frag_tail.append("\tNORMAL_MAP_DEPTH = %s;" % nd.expr)
 
-		# Screen-space Mikkelsen procedural bump mapping (zero normal-map textures needed!)
-		if not model.get_input_connection(onid, "bump_height").is_empty():
-			var bh := _eval_input(out_node, "bump_height", ST.FLOAT, "frag")
-			var bs := _eval_input(out_node, "bump_strength", ST.FLOAT, "frag")
-			frag_tail.append("\tfloat _nf_bh = %s;" % bh.expr)
-			frag_tail.append("\tvec3 _nf_r1 = cross(dFdy(VERTEX), NORMAL);")
-			frag_tail.append("\tvec3 _nf_r2 = cross(NORMAL, dFdx(VERTEX));")
-			frag_tail.append("\tfloat _nf_det = dot(dFdx(VERTEX), _nf_r1);")
-			frag_tail.append("\tvec3 _nf_grad = sign(_nf_det) * (dFdx(_nf_bh) * _nf_r1 + dFdy(_nf_bh) * _nf_r2);")
-			frag_tail.append("\tNORMAL = normalize(abs(_nf_det) * NORMAL - _nf_grad * (%s));" % bs.expr)
+			var rmode := str(model.render_mode)
+			if rmode in ["transparent", "additive", "transparent_unshaded"] or not model.get_input_connection(onid, "alpha").is_empty():
+				var alp := _eval_input(out_node, "alpha", ST.FLOAT, "frag")
+				frag_tail.append("\tALPHA = clamp(%s, 0.0, 1.0);" % alp.expr)
+
+			var has_sc_conn: bool = not model.get_input_connection(onid, "alpha_scissor").is_empty()
+			var sc_val: float = float(out_node.get("inputs", {}).get("alpha_scissor", 0.0))
+			if has_sc_conn or sc_val > 0.001:
+				var asc := _eval_input(out_node, "alpha_scissor", ST.FLOAT, "frag")
+				frag_tail.append("\tALPHA_SCISSOR_THRESHOLD = clamp(%s, 0.0, 1.0);" % asc.expr)
+
+			# Screen-space Mikkelsen procedural bump mapping (zero normal-map textures needed!)
+			if not model.get_input_connection(onid, "bump_height").is_empty():
+				var bh := _eval_input(out_node, "bump_height", ST.FLOAT, "frag")
+				var bs := _eval_input(out_node, "bump_strength", ST.FLOAT, "frag")
+				frag_tail.append("\tfloat _nf_bh = %s;" % bh.expr)
+				frag_tail.append("\tvec3 _nf_r1 = cross(dFdy(VERTEX), NORMAL);")
+				frag_tail.append("\tvec3 _nf_r2 = cross(NORMAL, dFdx(VERTEX));")
+				frag_tail.append("\tfloat _nf_det = dot(dFdx(VERTEX), _nf_r1);")
+				frag_tail.append("\tvec3 _nf_grad = sign(_nf_det) * (dFdx(_nf_bh) * _nf_r1 + dFdy(_nf_bh) * _nf_r2);")
+				frag_tail.append("\tNORMAL = normalize(abs(_nf_det) * NORMAL - _nf_grad * (%s));" % bs.expr)
 
 	# --- Assemble final .gdshader ---
 	var lines: Array[String] = []
-	lines.append("// Generated by NodeForge Shader Studio (Godot %s) — Zero-Overhead Native GDShader" % Engine.get_version_info().get("string", "4.x"))
+	lines.append("// Generated by NodeForge Shader Studio v5.0 (Godot %s) — Zero-Overhead Native GDShader" % Engine.get_version_info().get("string", "4.x"))
 	if not str(model.source_path).is_empty():
 		lines.append("// @nodeforge_shader: %s" % str(model.source_path))
-	lines.append("shader_type spatial;")
+	lines.append("shader_type canvas_item;" if is_2d else "shader_type spatial;")
 
 	var rmodes: Array[String] = []
-	if is_solo:
-		rmodes.append("unshaded")
+	if is_2d:
+		if not is_solo and str(model.render_mode) == "additive":
+			rmodes.append("blend_add")
+		elif is_solo or stype == "post_fx" or str(model.render_mode) in ["unshaded", "transparent_unshaded"]:
+			rmodes.append("unshaded")
 	else:
-		match str(model.render_mode):
-			"transparent": rmodes.append("blend_mix")
-			"additive":
-				rmodes.append("blend_add")
-				rmodes.append("depth_draw_never")
-				rmodes.append("unshaded")
-			"unshaded": rmodes.append("unshaded")
-			"transparent_unshaded":
-				rmodes.append("blend_mix")
-				rmodes.append("unshaded")
-	if str(model.cull_mode) == "disabled":
-		rmodes.append("cull_disabled")
+		if is_solo:
+			rmodes.append("unshaded")
+		else:
+			match str(model.render_mode):
+				"transparent": rmodes.append("blend_mix")
+				"additive":
+					rmodes.append("blend_add")
+					rmodes.append("depth_draw_never")
+					rmodes.append("unshaded")
+				"unshaded": rmodes.append("unshaded")
+				"transparent_unshaded":
+					rmodes.append("blend_mix")
+					rmodes.append("unshaded")
+		if str(model.cull_mode) == "disabled":
+			rmodes.append("cull_disabled")
 	if not rmodes.is_empty():
 		lines.append("render_mode %s;" % ", ".join(rmodes))
 	lines.append("")
@@ -247,18 +301,19 @@ func compile(model: RefCounted, solo_node_id: int = -1) -> Dictionary:
 		lines.append("")
 
 	# Vertex function (only emitted if needed)
-	if _need_world_pos or _need_world_normal or _need_local_pos or not _vert_stmts.is_empty() or not vert_tail.is_empty():
+	if (not is_2d and (_need_world_pos or _need_world_normal or _need_local_pos)) or not _vert_stmts.is_empty() or not vert_tail.is_empty():
 		lines.append("void vertex() {")
 		for vs in _vert_stmts:
 			lines.append(vs)
 		for vt in vert_tail:
 			lines.append(vt)
-		if _need_world_pos:
-			lines.append("\t_nf_world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;")
-		if _need_world_normal:
-			lines.append("\t_nf_world_normal = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);")
-		if _need_local_pos:
-			lines.append("\t_nf_local_pos = VERTEX;")
+		if not is_2d:
+			if _need_world_pos:
+				lines.append("\t_nf_world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;")
+			if _need_world_normal:
+				lines.append("\t_nf_world_normal = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);")
+			if _need_local_pos:
+				lines.append("\t_nf_local_pos = VERTEX;")
 		lines.append("}")
 		lines.append("")
 
@@ -452,6 +507,26 @@ func _eval_output(node_id: int, port_name: String, stage: String, depth: int) ->
 			var uv := _in_expr(node, "uv", ST.VEC2, stage)
 			var px := _in_expr(node, "pixels", ST.FLOAT, stage)
 			res = {"expr": "(floor((%s) * max(1.0, %s)) / max(1.0, %s))" % [uv, px, px], "type": ST.VEC2}
+		"uv/rotate":
+			var uv := _in_expr(node, "uv", ST.VEC2, stage)
+			var ang := _in_expr(node, "angle", ST.FLOAT, stage)
+			var spd := _in_expr(node, "speed", ST.FLOAT, stage)
+			var td := _next_tmp("rtd")
+			var ta := _next_tmp("rta")
+			var tc := _next_tmp("rtc")
+			var ts := _next_tmp("rts")
+			_emit_stmt(stage, "vec2 %s = (%s) - vec2(0.5);" % [td, uv])
+			_emit_stmt(stage, "float %s = radians(%s) + TIME * (%s);" % [ta, ang, spd])
+			_emit_stmt(stage, "float %s = cos(%s); float %s = sin(%s);" % [tc, ta, ts, ta])
+			res = {"expr": "(vec2(%s.x * %s - %s.y * %s, %s.x * %s + %s.y * %s) + vec2(0.5))" % [td, tc, td, ts, td, ts, td, tc], "type": ST.VEC2}
+		"in/vertex_color":
+			_cache["%s:%d.color" % [stage, node_id]] = {"expr": "COLOR.rgb", "type": ST.COLOR}
+			_cache["%s:%d.alpha" % [stage, node_id]] = {"expr": "COLOR.a", "type": ST.FLOAT}
+			return _cache[key]
+		"in/view_dir":
+			res = {"expr": "normalize(VIEW)", "type": ST.VEC3}
+		"in/screen_uv":
+			res = {"expr": "SCREEN_UV", "type": ST.VEC2}
 
 		# --- SMART FX ---
 		"fx/fresnel_rim":
@@ -800,6 +875,119 @@ func _eval_output(node_id: int, port_name: String, stage: String, depth: int) ->
 			_cache["%s:%d.bump" % [stage, node_id]] = {"expr": "((1.0 - %s) * 0.72 + %s * 0.28)" % [tcr, tf], "type": ST.FLOAT}
 			return _cache[key]
 
+		# --- 2D SPRITE & SCREEN POST-FX ---
+		"fx2d/outline":
+			var oc := _in_expr(node, "outline_color", ST.COLOR, stage)
+			var thk := _in_expr(node, "thickness", ST.FLOAT, stage)
+			var pls := _in_expr(node, "pulse", ST.FLOAT, stage)
+			var tbase := _next_tmp("o2b")
+			var tsz := _next_tmp("o2s")
+			var tmx := _next_tmp("o2m")
+			var tedge := _next_tmp("o2e")
+			var tgl := _next_tmp("o2g")
+			_emit_stmt(stage, "vec4 %s = texture(TEXTURE, UV);" % tbase)
+			_emit_stmt(stage, "vec2 %s = TEXTURE_PIXEL_SIZE * max(0.5, %s);" % [tsz, thk])
+			_emit_stmt(stage, "float %s = 0.0;" % tmx)
+			_emit_stmt(stage, "%s = max(%s, texture(TEXTURE, UV + vec2(%s.x, 0.0)).a);" % [tmx, tmx, tsz])
+			_emit_stmt(stage, "%s = max(%s, texture(TEXTURE, UV - vec2(%s.x, 0.0)).a);" % [tmx, tmx, tsz])
+			_emit_stmt(stage, "%s = max(%s, texture(TEXTURE, UV + vec2(0.0, %s.y)).a);" % [tmx, tmx, tsz])
+			_emit_stmt(stage, "%s = max(%s, texture(TEXTURE, UV - vec2(0.0, %s.y)).a);" % [tmx, tmx, tsz])
+			_emit_stmt(stage, "%s = max(%s, texture(TEXTURE, UV + %s * 0.707).a);" % [tmx, tmx, tsz])
+			_emit_stmt(stage, "%s = max(%s, texture(TEXTURE, UV - %s * 0.707).a);" % [tmx, tmx, tsz])
+			_emit_stmt(stage, "%s = max(%s, texture(TEXTURE, UV + vec2(%s.x, -%s.y) * 0.707).a);" % [tmx, tmx, tsz, tsz])
+			_emit_stmt(stage, "%s = max(%s, texture(TEXTURE, UV + vec2(-%s.x, %s.y) * 0.707).a);" % [tmx, tmx, tsz, tsz])
+			_emit_stmt(stage, "float %s = clamp(%s - %s.a, 0.0, 1.0);" % [tedge, tmx, tbase])
+			_emit_stmt(stage, "float %s = 1.0 + (%s) * (0.5 + 0.5 * sin(TIME * 4.2));" % [tgl, pls])
+			_cache["%s:%d.color" % [stage, node_id]] = {"expr": "mix(%s.rgb, (%s) * %s, %s)" % [tbase, oc, tgl, tedge], "type": ST.COLOR}
+			_cache["%s:%d.alpha" % [stage, node_id]] = {"expr": "clamp(%s.a + %s, 0.0, 1.0)" % [tbase, tedge], "type": ST.FLOAT}
+			return _cache[key]
+
+		"fx2d/holo_foil":
+			_need_hsv = true
+			var spd := _in_expr(node, "speed", ST.FLOAT, stage)
+			var strg := _in_expr(node, "strength", ST.FLOAT, stage)
+			var dens := _in_expr(node, "density", ST.FLOAT, stage)
+			var tb := _next_tmp("hf2b")
+			var td := _next_tmp("hf2d")
+			var trb := _next_tmp("hf2r")
+			var tsh := _next_tmp("hf2s")
+			_emit_stmt(stage, "vec4 %s = texture(TEXTURE, UV);" % tb)
+			_emit_stmt(stage, "float %s = (UV.x * 0.8 + UV.y * 0.55) * (%s) + TIME * (%s) * 0.35;" % [td, dens, spd])
+			_emit_stmt(stage, "vec3 %s = _nf_hsv2rgb(vec3(fract(%s), 0.88, 1.0));" % [trb, td])
+			_emit_stmt(stage, "float %s = pow(0.5 + 0.5 * sin((UV.x - UV.y) * 18.0 + TIME * (%s) * 2.4), 3.0);" % [tsh, spd])
+			_cache["%s:%d.color" % [stage, node_id]] = {"expr": "mix(%s.rgb, %s.rgb * 0.55 + %s * (0.85 + %s * 0.9), clamp(%s, 0.0, 1.0))" % [tb, tb, trb, tsh, strg], "type": ST.COLOR}
+			_cache["%s:%d.alpha" % [stage, node_id]] = {"expr": "%s.a" % tb, "type": ST.FLOAT}
+			return _cache[key]
+
+		"fx2d/dissolve":
+			_need_noise = true
+			var prog := _in_expr(node, "progress", ST.FLOAT, stage)
+			var sc := _in_expr(node, "scale", ST.FLOAT, stage)
+			var ec := _in_expr(node, "edge_color", ST.COLOR, stage)
+			var ew := _in_expr(node, "edge_width", ST.FLOAT, stage)
+			var tb := _next_tmp("d2b")
+			var tn := _next_tmp("d2n")
+			var ta := _next_tmp("d2a")
+			var te := _next_tmp("d2e")
+			_emit_stmt(stage, "vec4 %s = texture(TEXTURE, UV);" % tb)
+			_emit_stmt(stage, "float %s = _nf_noise(UV * (%s)) * 0.65 + _nf_noise(UV * (%s) * 2.2 + 3.1) * 0.35;" % [tn, sc, sc])
+			_emit_stmt(stage, "float %s = smoothstep((%s) - 0.02, (%s) + 0.02, %s);" % [ta, prog, prog, tn])
+			_emit_stmt(stage, "float %s = %s * (1.0 - smoothstep((%s), (%s) + max(0.01, %s), %s));" % [te, ta, prog, prog, ew, tn])
+			_cache["%s:%d.color" % [stage, node_id]] = {"expr": "mix(%s.rgb, (%s) * 2.4, %s)" % [tb, ec, te], "type": ST.COLOR}
+			_cache["%s:%d.alpha" % [stage, node_id]] = {"expr": "(%s.a * %s)" % [tb, ta], "type": ST.FLOAT}
+			return _cache[key]
+
+		"post/crt_retro":
+			_need_screen_tex = true
+			var scl := _in_expr(node, "scanlines", ST.FLOAT, stage)
+			var ch := _in_expr(node, "chroma", ST.FLOAT, stage)
+			var vig := _in_expr(node, "vignette", ST.FLOAT, stage)
+			var crv := _in_expr(node, "curvature", ST.FLOAT, stage)
+			var tc := _next_tmp("crt_c")
+			var tuv := _next_tmp("crt_uv")
+			var tin := _next_tmp("crt_in")
+			var trgb := _next_tmp("crt_rgb")
+			var tsl := _next_tmp("crt_sl")
+			var tvg := _next_tmp("crt_vg")
+			_emit_stmt(stage, "vec2 %s = SCREEN_UV * 2.0 - 1.0;" % tc)
+			_emit_stmt(stage, "vec2 %s = SCREEN_UV + %s * dot(%s, %s) * (%s) * 0.35;" % [tuv, tc, tc, tc, crv])
+			_emit_stmt(stage, "float %s = step(0.0, %s.x) * step(%s.x, 1.0) * step(0.0, %s.y) * step(%s.y, 1.0);" % [tin, tuv, tuv, tuv, tuv])
+			_emit_stmt(stage, "vec3 %s = vec3(texture(_nf_screen_tex, clamp(%s + vec2(%s, 0.0), vec2(0.001), vec2(0.999))).r, texture(_nf_screen_tex, clamp(%s, vec2(0.001), vec2(0.999))).g, texture(_nf_screen_tex, clamp(%s - vec2(%s, 0.0), vec2(0.001), vec2(0.999))).b);" % [trgb, tuv, ch, tuv, tuv, ch])
+			_emit_stmt(stage, "float %s = 1.0 - (%s) * (0.5 + 0.5 * sin(%s.y * 520.0 + TIME * 4.0));" % [tsl, scl, tuv])
+			_emit_stmt(stage, "float %s = clamp(1.0 - dot(%s, %s) * (%s) * 0.65, 0.0, 1.0);" % [tvg, tc, tc, vig])
+			res = {"expr": "(%s * %s * %s * %s)" % [trgb, tsl, tvg, tin], "type": ST.COLOR}
+
+		"post/night_vision":
+			_need_screen_tex = true
+			_need_noise = true
+			var tnt := _in_expr(node, "tint", ST.COLOR, stage)
+			var gn := _in_expr(node, "gain", ST.FLOAT, stage)
+			var grn := _in_expr(node, "grain", ST.FLOAT, stage)
+			var vig := _in_expr(node, "vignette", ST.FLOAT, stage)
+			var tsrc := _next_tmp("nv_s")
+			var tlum := _next_tmp("nv_l")
+			var tn := _next_tmp("nv_n")
+			var tc := _next_tmp("nv_c")
+			var tvg := _next_tmp("nv_v")
+			_emit_stmt(stage, "vec3 %s = texture(_nf_screen_tex, SCREEN_UV).rgb;" % tsrc)
+			_emit_stmt(stage, "float %s = dot(%s, vec3(0.299, 0.587, 0.114)) * (%s);" % [tlum, tsrc, gn])
+			_emit_stmt(stage, "float %s = (_nf_hash21(floor(SCREEN_UV * 360.0) + vec2(fract(TIME * 31.0) * 100.0)) - 0.5) * (%s);" % [tn, grn])
+			_emit_stmt(stage, "vec2 %s = SCREEN_UV * 2.0 - 1.0;" % tc)
+			_emit_stmt(stage, "float %s = smoothstep(1.35, 0.35, length(%s) * (0.5 + (%s) * 0.75));" % [tvg, tc, vig])
+			res = {"expr": "(clamp((%s) * clamp(%s + %s, 0.0, 1.6), vec3(0.0), vec3(1.5)) * %s)" % [tnt, tlum, tn, tvg], "type": ST.COLOR}
+
+		"post/pixel_mosaic":
+			_need_screen_tex = true
+			var pres := _in_expr(node, "pixel_res", ST.FLOAT, stage)
+			var lvls := _in_expr(node, "color_steps", ST.FLOAT, stage)
+			var tsz := _next_tmp("px_s")
+			var tuv := _next_tmp("px_uv")
+			var tcol := _next_tmp("px_c")
+			_emit_stmt(stage, "vec2 %s = vec2(max(16.0, (%s) * 1.777), max(16.0, %s));" % [tsz, pres, pres])
+			_emit_stmt(stage, "vec2 %s = (floor(SCREEN_UV * %s) + vec2(0.5)) / %s;" % [tuv, tsz, tsz])
+			_emit_stmt(stage, "vec3 %s = texture(_nf_screen_tex, clamp(%s, vec2(0.001), vec2(0.999))).rgb;" % [tcol, tuv])
+			res = {"expr": "(floor(%s * max(2.0, %s) + 0.5) / max(2.0, %s))" % [tcol, lvls, lvls], "type": ST.COLOR}
+
 		# --- PATTERNS ---
 		"pat/noise":
 			_need_noise = true
@@ -906,6 +1094,39 @@ func _eval_output(node_id: int, port_name: String, stage: String, depth: int) ->
 			_cache["%s:%d.alpha" % [stage, node_id]] = {"expr": "%s.a" % tsamp, "type": ST.FLOAT}
 			return _cache[key]
 
+		"tex/triplanar":
+			_need_world_pos = true
+			_need_world_normal = true
+			var sc := _in_expr(node, "scale", ST.FLOAT, stage)
+			var sh := _in_expr(node, "sharpness", ST.FLOAT, stage)
+			var conn: Dictionary = _model.get_input_connection(node_id, "tex")
+			var tb := _next_tmp("trip_b")
+			var tcol := _next_tmp("trip_c")
+			if conn.is_empty():
+				_emit_stmt(stage, "vec3 %s = vec3(1.0);" % tcol)
+			else:
+				var tres := _eval_output(int(conn.from_node), str(conn.from_port), stage, depth + 1)
+				var tn := str(tres.expr)
+				_emit_stmt(stage, "vec3 %s = pow(abs(normalize(_nf_world_normal)), vec3(max(0.5, %s)));" % [tb, sh])
+				_emit_stmt(stage, "%s /= max(0.0001, %s.x + %s.y + %s.z);" % [tb, tb, tb, tb])
+				_emit_stmt(stage, "vec3 %s = texture(%s, _nf_world_pos.zy * (%s)).rgb * %s.x + texture(%s, _nf_world_pos.xz * (%s)).rgb * %s.y + texture(%s, _nf_world_pos.xy * (%s)).rgb * %s.z;" % [tcol, tn, sc, tb, tn, sc, tb, tn, sc, tb])
+			res = {"expr": tcol, "type": ST.COLOR}
+
+		"tex/sprite_sample":
+			var uv := _in_expr(node, "uv", ST.VEC2, stage)
+			var ts := _next_tmp("spr")
+			_emit_stmt(stage, "vec4 %s = texture(TEXTURE, %s);" % [ts, uv])
+			_cache["%s:%d.color" % [stage, node_id]] = {"expr": "%s.rgb" % ts, "type": ST.COLOR}
+			_cache["%s:%d.alpha" % [stage, node_id]] = {"expr": "%s.a" % ts, "type": ST.FLOAT}
+			return _cache[key]
+
+		"tex/screen_sample":
+			_need_screen_tex = true
+			var has_uv: bool = not _model.get_input_connection(node_id, "uv").is_empty()
+			var suv := _in_expr(node, "uv", ST.VEC2, stage) if has_uv else "SCREEN_UV"
+			var lod := _in_expr(node, "blur_lod", ST.FLOAT, stage)
+			res = {"expr": "textureLod(_nf_screen_tex, clamp(%s, vec2(0.001), vec2(0.999)), clamp(%s, 0.0, 4.0)).rgb" % [suv, lod], "type": ST.COLOR}
+
 		"math/add", "math/sub", "math/mul":
 			var op := "+" if ntype == "math/add" else ("-" if ntype == "math/sub" else "*")
 			var ra := _eval_input(node, "a", ST.ANY, stage)
@@ -952,6 +1173,72 @@ func _eval_output(node_id: int, port_name: String, stage: String, depth: int) ->
 		"math/abs":
 			var x := _in_expr(node, "x", ST.FLOAT, stage)
 			res = {"expr": "abs(%s)" % x, "type": ST.FLOAT}
+
+		"math/div":
+			var ra := _eval_input(node, "a", ST.ANY, stage)
+			var rb := _eval_input(node, "b", ST.ANY, stage)
+			var out_t := _promote_type(ra.type, rb.type)
+			var ea := ST.coerce_glsl(ra.expr, ra.type, out_t)
+			var eb := ST.coerce_glsl(rb.expr, rb.type, out_t)
+			var eps := "0.0001" if out_t == ST.FLOAT else ("vec2(0.0001)" if out_t == ST.VEC2 else "vec3(0.0001)")
+			res = {"expr": "(%s / max(abs(%s), %s))" % [ea, eb, eps], "type": out_t}
+		"math/fract":
+			var rx := _eval_input(node, "x", ST.ANY, stage)
+			res = {"expr": "fract(%s)" % rx.expr, "type": rx.type}
+		"math/floor":
+			var rx := _eval_input(node, "x", ST.ANY, stage)
+			res = {"expr": "floor(%s)" % rx.expr, "type": rx.type}
+		"math/ceil":
+			var rx := _eval_input(node, "x", ST.ANY, stage)
+			res = {"expr": "ceil(%s)" % rx.expr, "type": rx.type}
+		"math/mod":
+			res = {"expr": "mod(%s, max(0.0001, %s))" % [_in_expr(node, "a", ST.FLOAT, stage), _in_expr(node, "b", ST.FLOAT, stage)], "type": ST.FLOAT}
+		"math/min", "math/max":
+			var fn_mm := "min" if ntype == "math/min" else "max"
+			var ra := _eval_input(node, "a", ST.ANY, stage)
+			var rb := _eval_input(node, "b", ST.ANY, stage)
+			var out_t := _promote_type(ra.type, rb.type)
+			res = {"expr": "%s(%s, %s)" % [fn_mm, ST.coerce_glsl(ra.expr, ra.type, out_t), ST.coerce_glsl(rb.expr, rb.type, out_t)], "type": out_t}
+		"math/cos":
+			res = {"expr": "(0.5 + 0.5 * cos(%s))" % _in_expr(node, "x", ST.FLOAT, stage), "type": ST.FLOAT}
+		"math/sqrt":
+			res = {"expr": "sqrt(max(0.0, %s))" % _in_expr(node, "x", ST.FLOAT, stage), "type": ST.FLOAT}
+		"math/atan2":
+			res = {"expr": "atan(%s, %s)" % [_in_expr(node, "y", ST.FLOAT, stage), _in_expr(node, "x", ST.FLOAT, stage)], "type": ST.FLOAT}
+		"math/mix_num":
+			var ra := _eval_input(node, "a", ST.ANY, stage)
+			var rb := _eval_input(node, "b", ST.ANY, stage)
+			var out_t := _promote_type(ra.type, rb.type)
+			var t := _in_expr(node, "t", ST.FLOAT, stage)
+			res = {"expr": "mix(%s, %s, clamp(%s, 0.0, 1.0))" % [ST.coerce_glsl(ra.expr, ra.type, out_t), ST.coerce_glsl(rb.expr, rb.type, out_t), t], "type": out_t}
+
+		"vec/dot":
+			res = {"expr": "dot(%s, %s)" % [_in_expr(node, "a", ST.VEC3, stage), _in_expr(node, "b", ST.VEC3, stage)], "type": ST.FLOAT}
+		"vec/cross":
+			res = {"expr": "cross(%s, %s)" % [_in_expr(node, "a", ST.VEC3, stage), _in_expr(node, "b", ST.VEC3, stage)], "type": ST.VEC3}
+		"vec/normalize":
+			res = {"expr": "normalize(%s)" % _in_expr(node, "v", ST.VEC3, stage), "type": ST.VEC3}
+		"vec/length":
+			res = {"expr": "length(%s)" % _in_expr(node, "v", ST.VEC3, stage), "type": ST.FLOAT}
+		"vec/distance":
+			res = {"expr": "distance(%s, %s)" % [_in_expr(node, "a", ST.VEC3, stage), _in_expr(node, "b", ST.VEC3, stage)], "type": ST.FLOAT}
+		"vec/split3":
+			var v := _in_expr(node, "v", ST.VEC3, stage)
+			var tv := _next_tmp("sp3")
+			_emit_stmt(stage, "vec3 %s = %s;" % [tv, v])
+			_cache["%s:%d.x" % [stage, node_id]] = {"expr": "%s.x" % tv, "type": ST.FLOAT}
+			_cache["%s:%d.y" % [stage, node_id]] = {"expr": "%s.y" % tv, "type": ST.FLOAT}
+			_cache["%s:%d.z" % [stage, node_id]] = {"expr": "%s.z" % tv, "type": ST.FLOAT}
+			return _cache[key]
+		"vec/make2":
+			res = {"expr": "vec2(%s, %s)" % [_in_expr(node, "x", ST.FLOAT, stage), _in_expr(node, "y", ST.FLOAT, stage)], "type": ST.VEC2}
+		"vec/split2":
+			var v := _in_expr(node, "v", ST.VEC2, stage)
+			var tv := _next_tmp("sp2")
+			_emit_stmt(stage, "vec2 %s = %s;" % [tv, v])
+			_cache["%s:%d.x" % [stage, node_id]] = {"expr": "%s.x" % tv, "type": ST.FLOAT}
+			_cache["%s:%d.y" % [stage, node_id]] = {"expr": "%s.y" % tv, "type": ST.FLOAT}
+			return _cache[key]
 
 		"util/glsl_expr":
 			var raw := str(props.get("code", "0.0"))

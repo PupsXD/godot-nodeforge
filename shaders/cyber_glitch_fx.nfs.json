@@ -108,5 +108,6 @@
 	"output_path": "res://shaders/cyber_glitch_fx.gdshader",
 	"render_mode": "unshaded",
 	"shader_name": "cyber_glitch_fx",
+	"shader_type": "spatial",
 	"uniforms": []
 }

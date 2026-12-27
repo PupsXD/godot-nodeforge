@@ -188,6 +188,7 @@
 	"output_path": "res://shaders/cyber_shield_fx.gdshader",
 	"render_mode": "transparent",
 	"shader_name": "cyber_shield_fx",
+	"shader_type": "spatial",
 	"uniforms": [
 		{
 			"default": [

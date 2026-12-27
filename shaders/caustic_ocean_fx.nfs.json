@@ -128,5 +128,6 @@
 	"output_path": "res://shaders/caustic_ocean_fx.gdshader",
 	"render_mode": "transparent",
 	"shader_name": "caustic_ocean_fx",
+	"shader_type": "spatial",
 	"uniforms": []
 }

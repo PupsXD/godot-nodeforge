@@ -92,6 +92,7 @@
 	"output_path": "res://shaders/hologram_fx.gdshader",
 	"render_mode": "transparent_unshaded",
 	"shader_name": "hologram_fx",
+	"shader_type": "spatial",
 	"uniforms": [
 		{
 			"default": [

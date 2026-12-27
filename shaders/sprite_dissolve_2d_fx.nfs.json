@@ -1,0 +1,100 @@
+{
+	"connections": [
+		{
+			"from_node": 2,
+			"from_port": "value",
+			"to_node": 3,
+			"to_port": "progress"
+		},
+		{
+			"from_node": 3,
+			"from_port": "color",
+			"to_node": 4,
+			"to_port": "color"
+		},
+		{
+			"from_node": 3,
+			"from_port": "alpha",
+			"to_node": 4,
+			"to_port": "alpha"
+		}
+	],
+	"cull_mode": "back",
+	"format_version": 1,
+	"groups": [
+		{
+			"color": [
+				0.680000007152557,
+				0.259999990463257,
+				0.119999997317791,
+				0.419999986886978
+			],
+			"id": 5,
+			"pos": [
+				25.0,
+				68.0
+			],
+			"size": [
+				695.0,
+				355.0
+			],
+			"title": "2D Sprite Procedural Fire Dissolve"
+		}
+	],
+	"next_id": 6,
+	"nodes": [
+		{
+			"id": 2,
+			"inputs": {},
+			"pos": [
+				55.0,
+				130.0
+			],
+			"props": {
+				"uniform_name": "dissolve_amount"
+			},
+			"type": "in/uniform"
+		},
+		{
+			"id": 3,
+			"inputs": {
+				"edge_color": [
+					1.0,
+					0.44,
+					0.06,
+					1.0
+				],
+				"edge_width": 0.11,
+				"scale": 7.5
+			},
+			"pos": [
+				360.0,
+				105.0
+			],
+			"props": {},
+			"type": "fx2d/dissolve"
+		},
+		{
+			"id": 4,
+			"inputs": {},
+			"pos": [
+				755.0,
+				125.0
+			],
+			"props": {},
+			"type": "out/canvas_item"
+		}
+	],
+	"output_path": "res://shaders/sprite_dissolve_2d_fx.gdshader",
+	"render_mode": "transparent",
+	"shader_name": "sprite_dissolve_2d_fx",
+	"shader_type": "canvas_item",
+	"uniforms": [
+		{
+			"default": 0.36,
+			"id": 1,
+			"name": "dissolve_amount",
+			"type": "float"
+		}
+	]
+}

@@ -97,6 +97,7 @@
 	"output_path": "res://shaders/dissolve_burn_fx.gdshader",
 	"render_mode": "transparent",
 	"shader_name": "dissolve_burn_fx",
+	"shader_type": "spatial",
 	"uniforms": [
 		{
 			"default": 0.35,

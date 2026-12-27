@@ -114,5 +114,6 @@
 	"output_path": "res://shaders/wind_foliage_fx.gdshader",
 	"render_mode": "opaque",
 	"shader_name": "wind_foliage_fx",
+	"shader_type": "spatial",
 	"uniforms": []
 }

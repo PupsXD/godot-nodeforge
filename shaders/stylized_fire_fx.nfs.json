@@ -85,5 +85,6 @@
 	"output_path": "res://shaders/stylized_fire_fx.gdshader",
 	"render_mode": "transparent_unshaded",
 	"shader_name": "stylized_fire_fx",
+	"shader_type": "spatial",
 	"uniforms": []
 }

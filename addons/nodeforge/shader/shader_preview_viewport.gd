@@ -21,6 +21,14 @@ var _inner_core: MeshInstance3D
 var _checker_wall: MeshInstance3D
 var _shader_mat: ShaderMaterial
 var _shader: Shader
+var _shader_2d: Shader
+var _shader_mat_2d: ShaderMaterial
+var _post_layer: CanvasLayer
+var _post_rect: ColorRect
+var _post_demo_mat: StandardMaterial3D
+var _sprite_panel: Control
+var _sprite_rect: TextureRect
+var _preview_mode: String = "spatial" # spatial | canvas_item | post_fx
 var _sky_mat: ProceduralSkyMaterial
 var _env: Environment
 var _key_light: DirectionalLight3D
@@ -266,6 +274,56 @@ func _build_preview_ui() -> void:
 
 	_set_preview_mesh(0)
 
+	# Full-screen Post-FX overlay inside the 3D SubViewport (active in "post_fx" mode!)
+	_shader_2d = Shader.new()
+	_shader_mat_2d = ShaderMaterial.new()
+	_shader_mat_2d.shader = _shader_2d
+
+	_post_demo_mat = StandardMaterial3D.new()
+	_post_demo_mat.albedo_color = Color(0.95, 0.34, 0.28)
+	_post_demo_mat.metallic = 0.35
+	_post_demo_mat.roughness = 0.22
+	_post_demo_mat.emission_enabled = true
+	_post_demo_mat.emission = Color(0.16, 0.85, 1.0)
+	_post_demo_mat.emission_energy_multiplier = 0.45
+
+	_post_layer = CanvasLayer.new()
+	_post_layer.visible = false
+	_vp.add_child(_post_layer)
+	_post_rect = ColorRect.new()
+	_post_rect.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_post_rect.material = _shader_mat_2d
+	_post_layer.add_child(_post_rect)
+
+	# Crisp 2D Sprite Preview panel (active in "canvas_item" mode!)
+	_sprite_panel = Control.new()
+	_sprite_panel.visible = false
+	_sprite_panel.custom_minimum_size = Vector2(310, 240)
+	_sprite_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_sprite_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	add_child(_sprite_panel)
+
+	var chk_bg := ColorRect.new()
+	chk_bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var chk_sh := Shader.new()
+	chk_sh.code = "shader_type canvas_item;\nvoid fragment() { vec2 g = floor(FRAGCOORD.xy / 14.0); float c = mod(g.x + g.y, 2.0); COLOR = vec4(mix(vec3(0.12, 0.14, 0.18), vec3(0.20, 0.23, 0.29), c), 1.0); }\n"
+	var chk_m := ShaderMaterial.new()
+	chk_m.shader = chk_sh
+	chk_bg.material = chk_m
+	_sprite_panel.add_child(chk_bg)
+
+	var center_c := CenterContainer.new()
+	center_c.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_sprite_panel.add_child(center_c)
+
+	_sprite_rect = TextureRect.new()
+	_sprite_rect.texture = _build_demo_2d_sprite_tex()
+	_sprite_rect.custom_minimum_size = Vector2(220, 220)
+	_sprite_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_sprite_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_sprite_rect.material = _shader_mat_2d
+	center_c.add_child(_sprite_rect)
+
 	# Compact bottom stats / controls caption
 	_stats_lbl = Label.new()
 	_stats_lbl.text = "LMB: Orbit  •  Wheel: Zoom  •  Studio Shader Ball"
@@ -371,11 +429,53 @@ func _set_backdrop_mode(idx: int) -> void:
 			_env.background_color = Color(0.01, 0.012, 0.02)
 			_checker_wall.visible = false
 
-func apply_shader_code(gdshader_code: String, solo_label: String = "", stats_text: String = "") -> void:
+func _build_demo_2d_sprite_tex() -> ImageTexture:
+	var sz := 128
+	var img := Image.create(sz, sz, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0, 0, 0, 0))
+	var cx := float(sz) * 0.5
+	var cy := float(sz) * 0.5
+	for y in sz:
+		for x in sz:
+			var dx := (float(x) - cx) / (float(sz) * 0.34)
+			var dy := (float(y) - cy) / (float(sz) * 0.42)
+			# Crisp faceted gem / shield silhouette with generous transparent margin for 2D Outline!
+			var d_gem := absf(dx) * 1.15 + absf(dy)
+			var in_gem := d_gem < 0.92 and absf(dx) < 0.68
+			if in_gem:
+				var shade := clampf(1.0 - d_gem * 0.55 + (0.22 if dx < 0.0 else -0.14) + (0.18 if dy < 0.0 else -0.12), 0.25, 1.0)
+				var col := Color(0.18 * shade, 0.72 * shade + 0.16, 1.0 * shade, 1.0)
+				if d_gem < 0.36:
+					col = col.lerp(Color(1.0, 0.96, 0.72, 1.0), 0.72)
+				img.set_pixel(x, y, col)
+	return ImageTexture.create_from_image(img)
+
+func apply_shader_code(gdshader_code: String, solo_label: String = "", stats_text: String = "", shader_mode: String = "spatial") -> void:
 	if _shader == null:
 		return
-	_shader.code = gdshader_code
-	_shader_mat.shader = _shader
+	_preview_mode = shader_mode
+	if shader_mode == "canvas_item":
+		_vp_container.visible = false
+		_sprite_panel.visible = true
+		_post_layer.visible = false
+		_shader_2d.code = gdshader_code
+		_shader_mat_2d.shader = _shader_2d
+	elif shader_mode == "post_fx":
+		_vp_container.visible = true
+		_sprite_panel.visible = false
+		_post_layer.visible = true
+		_mesh_inst.material_override = _post_demo_mat
+		_mesh_ring.material_override = _post_demo_mat
+		_shader_2d.code = gdshader_code
+		_shader_mat_2d.shader = _shader_2d
+	else:
+		_vp_container.visible = true
+		_sprite_panel.visible = false
+		_post_layer.visible = false
+		_mesh_inst.material_override = _shader_mat
+		_mesh_ring.material_override = _shader_mat
+		_shader.code = gdshader_code
+		_shader_mat.shader = _shader
 	if solo_label.is_empty():
 		_solo_bar.visible = false
 	else:
@@ -387,6 +487,8 @@ func apply_shader_code(gdshader_code: String, solo_label: String = "", stats_tex
 func set_live_uniform(uname: String, val: Variant) -> void:
 	if _shader_mat:
 		_shader_mat.set_shader_parameter(uname, val)
+	if _shader_mat_2d:
+		_shader_mat_2d.set_shader_parameter(uname, val)
 
 func _set_lighting_preset(idx: int) -> void:
 	if not _sky_mat or not _env or not _key_light or not _rim_light:

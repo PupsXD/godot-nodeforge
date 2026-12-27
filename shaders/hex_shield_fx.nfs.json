@@ -188,6 +188,7 @@
 	"output_path": "res://shaders/hex_shield_fx.gdshader",
 	"render_mode": "transparent",
 	"shader_name": "hex_shield_fx",
+	"shader_type": "spatial",
 	"uniforms": [
 		{
 			"default": [

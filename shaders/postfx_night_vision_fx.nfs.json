@@ -1,0 +1,72 @@
+{
+	"connections": [
+		{
+			"from_node": 1,
+			"from_port": "color",
+			"to_node": 2,
+			"to_port": "color"
+		}
+	],
+	"cull_mode": "back",
+	"format_version": 1,
+	"groups": [
+		{
+			"color": [
+				0.140000000596046,
+				0.560000002384186,
+				0.259999990463257,
+				0.419999986886978
+			],
+			"id": 3,
+			"pos": [
+				65.0,
+				68.0
+			],
+			"size": [
+				720.0,
+				350.0
+			],
+			"title": "Full-Screen Tactical Night Vision (NVG)"
+		}
+	],
+	"next_id": 4,
+	"nodes": [
+		{
+			"id": 1,
+			"inputs": {
+				"gain": 1.85,
+				"grain": 0.16,
+				"tint": [
+					0.16,
+					1.0,
+					0.36,
+					1.0
+				],
+				"vignette": 0.68
+			},
+			"pos": [
+				105.0,
+				110.0
+			],
+			"props": {},
+			"type": "post/night_vision"
+		},
+		{
+			"id": 2,
+			"inputs": {
+				"strength": 1.0
+			},
+			"pos": [
+				520.0,
+				125.0
+			],
+			"props": {},
+			"type": "out/post_fx"
+		}
+	],
+	"output_path": "res://shaders/postfx_night_vision_fx.gdshader",
+	"render_mode": "unshaded",
+	"shader_name": "postfx_night_vision_fx",
+	"shader_type": "post_fx",
+	"uniforms": []
+}

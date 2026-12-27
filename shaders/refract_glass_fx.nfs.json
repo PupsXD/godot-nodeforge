@@ -93,6 +93,7 @@
 	"output_path": "res://shaders/refract_glass_fx.gdshader",
 	"render_mode": "opaque",
 	"shader_name": "refract_glass_fx",
+	"shader_type": "spatial",
 	"uniforms": [
 		{
 			"default": [

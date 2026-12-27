@@ -42,6 +42,7 @@ var _status_lbl: Label
 var _btn_undo: Button
 var _btn_redo: Button
 var _btn_code: Button
+var _type_opt: OptionButton
 var _render_opt: OptionButton
 var _cull_cb: CheckBox
 var _new_u_name: LineEdit
@@ -163,6 +164,14 @@ func _build_ui() -> void:
 	tb.add_child(_btn_redo)
 
 	tb.add_child(VSeparator.new())
+
+	_type_opt = OptionButton.new()
+	_type_opt.add_item("3D Material")
+	_type_opt.add_item("2D Sprite")
+	_type_opt.add_item("Post-FX")
+	_type_opt.tooltip_text = "Switch shader mode: 3D PBR (spatial), 2D Sprite/UI (canvas_item), or Full-Screen Post-FX!"
+	_type_opt.item_selected.connect(_on_shader_type_changed)
+	tb.add_child(_type_opt)
 
 	var lbl_rm := Label.new()
 	lbl_rm.text = "Surface:"
@@ -483,7 +492,8 @@ func duplicate_selected_nodes() -> int:
 	var sel_ids: Array[int] = []
 	for id in _widgets:
 		var w: ShaderNodeWidget = _widgets[id]
-		if w.selected and str(w.node_data.get("type", "")) != "out/spatial":
+		var wt := str(w.node_data.get("type", ""))
+		if w.selected and not (wt in ["out/spatial", "out/canvas_item", "out/post_fx"]):
 			sel_ids.append(int(id))
 	if sel_ids.is_empty(): return 0
 	_push_undo()
@@ -609,12 +619,29 @@ func _on_graph_gui_input(event: InputEvent) -> void:
 func _reload_ui() -> void:
 	if current_shader == null: return
 	_suppress_signals = true
+	if _type_opt:
+		var t_idx := ST.SHADER_TYPES.find(str(current_shader.shader_type))
+		_type_opt.selected = maxi(0, t_idx)
 	var r_idx := ST.RENDER_MODES.find(str(current_shader.render_mode))
 	_render_opt.selected = maxi(0, r_idx)
 	_cull_cb.button_pressed = (str(current_shader.cull_mode) == "disabled")
+	_cull_cb.visible = (str(current_shader.shader_type) == "spatial")
 	_rebuild_uniform_panel()
 	_rebuild_canvas(false)
 	_suppress_signals = false
+	_recompile_and_preview()
+
+func _on_shader_type_changed(idx: int) -> void:
+	if _suppress_signals or current_shader == null: return
+	var new_t := ST.SHADER_TYPES[idx]
+	if str(current_shader.shader_type) == new_t: return
+	_push_undo()
+	current_shader.shader_type = new_t
+	var out_n: Dictionary = current_shader.find_output_node()
+	if not out_n.is_empty():
+		out_n["type"] = "out/" + new_t
+	_cull_cb.visible = (new_t == "spatial")
+	_rebuild_canvas()
 	_recompile_and_preview()
 
 func _rebuild_uniform_panel() -> void:
@@ -927,10 +954,11 @@ func _recompile_and_preview() -> void:
 		if bool(res.get("has_vertex", false)): tags.append("Vertex FX")
 		if bool(res.get("has_light", false)): tags.append("Cel Light")
 		var cstr := str(res.code)
-		if cstr.contains("hint_screen_texture"): tags.append("Refract")
+		if cstr.contains("hint_screen_texture"): tags.append("Refract/Screen")
 		if cstr.contains("hint_depth_texture"): tags.append("Depth FX")
-		tags.append("LMB Orbit • Wheel Zoom")
-		_preview_vp.apply_shader_code(cstr, solo_title, "  •  ".join(tags))
+		var smode := str(current_shader.shader_type)
+		tags.append("2D Sprite Preview" if smode == "canvas_item" else ("Live Post-FX Overlay" if smode == "post_fx" else "LMB Orbit • Wheel Zoom"))
+		_preview_vp.apply_shader_code(cstr, solo_title, "  •  ".join(tags), smode)
 		_status_lbl.text = "Shader OK (%.2f ms)" % float(res.elapsed_ms)
 		_status_lbl.add_theme_color_override("font_color", Color(0.42, 0.96, 0.62))
 	else:
@@ -998,23 +1026,30 @@ func apply_to_selected_mesh() -> void:
 	save_and_compile_current()
 	var sel := Compat.get_selected_nodes(plugin)
 	if sel.is_empty():
-		_status_lbl.text = "Select a MeshInstance3D in the Scene Tree first!"
+		_status_lbl.text = "Select a MeshInstance3D, Sprite2D, or ColorRect in the Scene Tree first!"
 		_status_lbl.add_theme_color_override("font_color", Color(1.0, 0.80, 0.36))
 		return
-	var mesh_node := sel[0] as GeometryInstance3D
-	if mesh_node == null:
-		_status_lbl.text = "Selected node '%s' is not a 3D Mesh / GeometryInstance3D" % str(sel[0].name)
-		_status_lbl.add_theme_color_override("font_color", Color(1.0, 0.45, 0.45))
-		return
+	var target_node: Node = sel[0]
+	var is_2d_mat := str(current_shader.shader_type) in ["canvas_item", "post_fx"]
 	var sh := ResourceLoader.load(str(current_shader.output_path), "", ResourceLoader.CACHE_MODE_REPLACE) as Shader
-	if sh:
-		var sm := ShaderMaterial.new()
-		sm.shader = sh
-		_apply_uniform_defaults_to_mat(sm)
-		mesh_node.material_override = sm
-		Compat.inspect_object(plugin, mesh_node)
-		_status_lbl.text = "Applied %s -> %s!" % [str(current_shader.output_path).get_file(), mesh_node.name]
+	if sh == null:
+		return
+	var sm := ShaderMaterial.new()
+	sm.shader = sh
+	_apply_uniform_defaults_to_mat(sm)
+	if is_2d_mat and target_node is CanvasItem:
+		(target_node as CanvasItem).material = sm
+		Compat.inspect_object(plugin, target_node)
+		_status_lbl.text = "Applied 2D/Post-FX %s -> %s!" % [str(current_shader.output_path).get_file(), target_node.name]
 		_status_lbl.add_theme_color_override("font_color", Color(0.42, 0.96, 1.0))
+	elif (not is_2d_mat) and target_node is GeometryInstance3D:
+		(target_node as GeometryInstance3D).material_override = sm
+		Compat.inspect_object(plugin, target_node)
+		_status_lbl.text = "Applied 3D %s -> %s!" % [str(current_shader.output_path).get_file(), target_node.name]
+		_status_lbl.add_theme_color_override("font_color", Color(0.42, 0.96, 1.0))
+	else:
+		_status_lbl.text = "Select a %s node to apply this shader!" % ("Sprite2D / ColorRect (CanvasItem)" if is_2d_mat else "MeshInstance3D (GeometryInstance3D)")
+		_status_lbl.add_theme_color_override("font_color", Color(1.0, 0.45, 0.45))
 
 func _open_tpl_dialog() -> void:
 	if _tpl_list.item_count > 0:

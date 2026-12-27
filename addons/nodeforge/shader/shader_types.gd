@@ -47,6 +47,12 @@ const RENDER_MODES: Array[String] = [
 	"transparent_unshaded",
 ]
 
+const SHADER_TYPES: Array[String] = [
+	"spatial",
+	"canvas_item",
+	"post_fx",
+]
+
 const CULL_MODES: Array[String] = ["back", "disabled"]
 
 static func slot_id(t: String) -> int:

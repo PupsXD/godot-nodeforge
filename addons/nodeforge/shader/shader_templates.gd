@@ -134,6 +134,42 @@ static func list_templates() -> Array:
 			"desc": "Chiseled procedural temple stone with real 3D Bump depth and pulsing turquoise arcane runes!",
 		},
 		{
+			"id": "sprite_outline_2d",
+			"title": "★ 2D Sprite: Crisp Neon / Pixel Outline",
+			"default_name": "sprite_outline_2d_fx",
+			"desc": "2D CanvasItem shader: 8-direction silhouette outline with subtle glow pulse for Sprite2D & UI icons!",
+		},
+		{
+			"id": "sprite_holo_2d",
+			"title": "★ 2D Sprite: Rainbow Holo Card Foil",
+			"default_name": "sprite_holo_2d_fx",
+			"desc": "2D CanvasItem shader: Balatro/TCG-style shimmering rainbow holographic card sheen!",
+		},
+		{
+			"id": "sprite_dissolve_2d",
+			"title": "★ 2D Sprite: Fire Dissolve Burn",
+			"default_name": "sprite_dissolve_2d_fx",
+			"desc": "2D CanvasItem shader: animate 'dissolve_amount' 0 -> 1 to burn any 2D sprite away with a glowing fire edge!",
+		},
+		{
+			"id": "postfx_crt_retro",
+			"title": "★ Post-FX: Retro CRT Monitor + Chromatic",
+			"default_name": "postfx_crt_retro_fx",
+			"desc": "Full-screen Post-Process (drop on ColorRect): CRT curvature, RGB chromatic split, scanlines & vignette!",
+		},
+		{
+			"id": "postfx_night_vision",
+			"title": "★ Post-FX: Tactical Night Vision (NVG)",
+			"default_name": "postfx_night_vision_fx",
+			"desc": "Full-screen Post-Process: green luminance boost, dynamic film grain & tactical goggle vignette!",
+		},
+		{
+			"id": "postfx_pixel_screen",
+			"title": "★ Post-FX: Retro PS1 Pixel Art Screen",
+			"default_name": "postfx_pixel_screen_fx",
+			"desc": "Full-screen Post-Process: snaps any 3D/2D game to crisp retro pixel resolution & posterized colors!",
+		},
+		{
 			"id": "blank",
 			"title": "Blank 3D Material",
 			"default_name": "custom_material",
@@ -501,6 +537,63 @@ static func create_from_template(template_id: String, name_str: String) -> RefCo
 			m.add_connection(int(n_st.id), "rune_glow", int(n_out.id), "emission")
 			m.add_connection(int(n_st.id), "bump", int(n_out.id), "bump_height")
 			m.add_group("Chiseled Ancient Rune Stone + Procedural 3D Bump Relief", Vector2(25, 68), Vector2(700, 360), Color(0.18, 0.42, 0.46, 0.42))
+
+		"sprite_outline_2d":
+			m.shader_type = "canvas_item"
+			m.render_mode = "transparent"
+			m.add_uniform("outline_color", ST.COLOR, [0.16, 0.96, 1.0, 1.0])
+			var n_oc: Dictionary = m.add_node("in/uniform", Vector2(55, 130), {"uniform_name": "outline_color"})
+			var n_ol: Dictionary = m.add_node("fx2d/outline", Vector2(360, 110), {}, {"thickness": 3.0, "pulse": 0.30})
+			var n_out: Dictionary = m.add_node("out/canvas_item", Vector2(745, 125))
+			m.add_connection(int(n_oc.id), "value", int(n_ol.id), "outline_color")
+			m.add_connection(int(n_ol.id), "color", int(n_out.id), "color")
+			m.add_connection(int(n_ol.id), "alpha", int(n_out.id), "alpha")
+			m.add_group("2D Sprite Silhouette Outline (8-Direction)", Vector2(25, 68), Vector2(685, 340), Color(0.14, 0.48, 0.62, 0.42))
+
+		"sprite_holo_2d":
+			m.shader_type = "canvas_item"
+			m.render_mode = "transparent"
+			var n_hf: Dictionary = m.add_node("fx2d/holo_foil", Vector2(110, 115), {}, {"speed": 1.8, "strength": 0.68, "density": 3.8})
+			var n_out: Dictionary = m.add_node("out/canvas_item", Vector2(510, 125))
+			m.add_connection(int(n_hf.id), "color", int(n_out.id), "color")
+			m.add_connection(int(n_hf.id), "alpha", int(n_out.id), "alpha")
+			m.add_group("2D Collectible Holographic Rainbow Foil", Vector2(70, 68), Vector2(695, 330), Color(0.52, 0.24, 0.66, 0.42))
+
+		"sprite_dissolve_2d":
+			m.shader_type = "canvas_item"
+			m.render_mode = "transparent"
+			m.add_uniform("dissolve_amount", ST.FLOAT, 0.36)
+			var n_da: Dictionary = m.add_node("in/uniform", Vector2(55, 130), {"uniform_name": "dissolve_amount"})
+			var n_ds: Dictionary = m.add_node("fx2d/dissolve", Vector2(360, 105), {}, {"scale": 7.5, "edge_color": [1.0, 0.44, 0.06, 1.0], "edge_width": 0.11})
+			var n_out: Dictionary = m.add_node("out/canvas_item", Vector2(755, 125))
+			m.add_connection(int(n_da.id), "value", int(n_ds.id), "progress")
+			m.add_connection(int(n_ds.id), "color", int(n_out.id), "color")
+			m.add_connection(int(n_ds.id), "alpha", int(n_out.id), "alpha")
+			m.add_group("2D Sprite Procedural Fire Dissolve", Vector2(25, 68), Vector2(695, 355), Color(0.68, 0.26, 0.12, 0.42))
+
+		"postfx_crt_retro":
+			m.shader_type = "post_fx"
+			m.render_mode = "unshaded"
+			var n_crt: Dictionary = m.add_node("post/crt_retro", Vector2(105, 110), {}, {"scanlines": 0.30, "chroma": 0.0055, "vignette": 0.48, "curvature": 0.16})
+			var n_out: Dictionary = m.add_node("out/post_fx", Vector2(520, 125), {}, {"strength": 1.0})
+			m.add_connection(int(n_crt.id), "color", int(n_out.id), "color")
+			m.add_group("Full-Screen Retro CRT Monitor + RGB Split", Vector2(65, 68), Vector2(720, 350), Color(0.24, 0.36, 0.64, 0.42))
+
+		"postfx_night_vision":
+			m.shader_type = "post_fx"
+			m.render_mode = "unshaded"
+			var n_nv: Dictionary = m.add_node("post/night_vision", Vector2(105, 110), {}, {"tint": [0.16, 1.0, 0.36, 1.0], "gain": 1.85, "grain": 0.16, "vignette": 0.68})
+			var n_out: Dictionary = m.add_node("out/post_fx", Vector2(520, 125), {}, {"strength": 1.0})
+			m.add_connection(int(n_nv.id), "color", int(n_out.id), "color")
+			m.add_group("Full-Screen Tactical Night Vision (NVG)", Vector2(65, 68), Vector2(720, 350), Color(0.14, 0.56, 0.26, 0.42))
+
+		"postfx_pixel_screen":
+			m.shader_type = "post_fx"
+			m.render_mode = "unshaded"
+			var n_px: Dictionary = m.add_node("post/pixel_mosaic", Vector2(115, 120), {}, {"pixel_res": 150.0, "color_steps": 7.0})
+			var n_out: Dictionary = m.add_node("out/post_fx", Vector2(520, 125), {}, {"strength": 1.0})
+			m.add_connection(int(n_px.id), "color", int(n_out.id), "color")
+			m.add_group("Full-Screen Retro PS1 Pixel Art + Posterize", Vector2(75, 68), Vector2(710, 330), Color(0.46, 0.30, 0.66, 0.42))
 
 		_:
 			var col_n: Dictionary = m.add_node("val/color", Vector2(100, 120), {"color": [0.22, 0.72, 1.0, 1.0]})

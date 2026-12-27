@@ -48,7 +48,7 @@ albedo_color = Color(2.12, 2.12, 2.12, 0.95)
 material = SubResource("StandardMaterial3D_t3yfr")
 size = Vector3(0.52, 1.05, 0.52)
 
-[node name="LevelUpVfx" type="GPUParticles3D" unique_id=546865287]
+[node name="LevelUpVfx" type="GPUParticles3D" unique_id=779789040]
 amount = 120
 lifetime = 1.5
 explosiveness = 0.08

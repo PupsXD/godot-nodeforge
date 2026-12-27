@@ -1,0 +1,67 @@
+{
+	"connections": [
+		{
+			"from_node": 1,
+			"from_port": "color",
+			"to_node": 2,
+			"to_port": "color"
+		}
+	],
+	"cull_mode": "back",
+	"format_version": 1,
+	"groups": [
+		{
+			"color": [
+				0.239999994635582,
+				0.360000014305115,
+				0.639999985694885,
+				0.419999986886978
+			],
+			"id": 3,
+			"pos": [
+				65.0,
+				68.0
+			],
+			"size": [
+				720.0,
+				350.0
+			],
+			"title": "Full-Screen Retro CRT Monitor + RGB Split"
+		}
+	],
+	"next_id": 4,
+	"nodes": [
+		{
+			"id": 1,
+			"inputs": {
+				"chroma": 0.0055,
+				"curvature": 0.16,
+				"scanlines": 0.3,
+				"vignette": 0.48
+			},
+			"pos": [
+				105.0,
+				110.0
+			],
+			"props": {},
+			"type": "post/crt_retro"
+		},
+		{
+			"id": 2,
+			"inputs": {
+				"strength": 1.0
+			},
+			"pos": [
+				520.0,
+				125.0
+			],
+			"props": {},
+			"type": "out/post_fx"
+		}
+	],
+	"output_path": "res://shaders/postfx_crt_retro_fx.gdshader",
+	"render_mode": "unshaded",
+	"shader_name": "postfx_crt_retro_fx",
+	"shader_type": "post_fx",
+	"uniforms": []
+}

@@ -114,6 +114,7 @@
 	"output_path": "res://shaders/magic_potion_fx.gdshader",
 	"render_mode": "transparent",
 	"shader_name": "magic_potion_fx",
+	"shader_type": "spatial",
 	"uniforms": [
 		{
 			"default": 0.48,

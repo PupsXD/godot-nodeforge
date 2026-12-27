@@ -144,6 +144,7 @@
 	"output_path": "res://shaders/energy_crystal_fx.gdshader",
 	"render_mode": "opaque",
 	"shader_name": "energy_crystal_fx",
+	"shader_type": "spatial",
 	"uniforms": [
 		{
 			"default": [

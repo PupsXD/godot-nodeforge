@@ -34,7 +34,7 @@ func _run_all() -> void:
 	var report: Array[String] = []
 	var all_ok := true
 	var vinfo := Engine.get_version_info()
-	report.append("=== NodeForge v4.0 Unified Logic + Shader + Particle VFX Verification ===")
+	report.append("=== NodeForge v5.0 Full-Parity Logic + 3D/2D/Post-FX Shader + Particle VFX Verification ===")
 	report.append("Godot Version: %s" % str(vinfo.get("string", "unknown")))
 	report.append("Logic Nodes: Simple=%d | Pro=%d  ||  Shader Nodes: %d  ||  VFX Presets: %d" % [
 		Registry.get_all_defs("Camera3D", false).size(),
@@ -80,6 +80,12 @@ func _run_all() -> void:
 		["cosmic_nebula", "cosmic_nebula_fx"],
 		["sonar_pulse_barrier", "sonar_barrier_fx"],
 		["ancient_rune_stone", "rune_stone_fx"],
+		["sprite_outline_2d", "sprite_outline_2d_fx"],
+		["sprite_holo_2d", "sprite_holo_2d_fx"],
+		["sprite_dissolve_2d", "sprite_dissolve_2d_fx"],
+		["postfx_crt_retro", "postfx_crt_retro_fx"],
+		["postfx_night_vision", "postfx_night_vision_fx"],
+		["postfx_pixel_screen", "postfx_pixel_screen_fx"],
 	]
 	for pair in arena_shaders:
 		var sm = ShaderTemplates.create_from_template(pair[0], pair[1])
@@ -98,13 +104,14 @@ func _run_all() -> void:
 		# Also verify Solo Node Preview compilation on the first non-output node!
 		var solo_ok := true
 		for n in sm.nodes:
-			if str(n.type) != "out/spatial":
+			var nt := str(n.type)
+			if not (nt in ["out/spatial", "out/canvas_item", "out/post_fx"]):
 				var sr := sc.compile(sm, int(n.id))
-				solo_ok = bool(sr.ok) and str(sr.code).contains("ALBEDO =")
+				solo_ok = bool(sr.ok) and (str(sr.code).contains("ALBEDO =") or str(sr.code).contains("COLOR ="))
 				break
 		var sh := Shader.new()
 		sh.code = str(res.code)
-		var ok: bool = bool(res.ok) and solo_ok and str(res.code).contains("shader_type spatial;")
+		var ok: bool = bool(res.ok) and solo_ok and (str(res.code).contains("shader_type spatial;") or str(res.code).contains("shader_type canvas_item;"))
 		report.append("SHDR [%-18s] nodes=%d groups=%d time=%.2fms solo=%s chars=%d" % [
 			tid, sm.nodes.size(), sm.groups.size(), float(res.elapsed_ms), solo_ok, str(res.code).length()
 		])

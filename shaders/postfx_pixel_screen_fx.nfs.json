@@ -1,0 +1,65 @@
+{
+	"connections": [
+		{
+			"from_node": 1,
+			"from_port": "color",
+			"to_node": 2,
+			"to_port": "color"
+		}
+	],
+	"cull_mode": "back",
+	"format_version": 1,
+	"groups": [
+		{
+			"color": [
+				0.46000000834465,
+				0.300000011920929,
+				0.660000026226044,
+				0.419999986886978
+			],
+			"id": 3,
+			"pos": [
+				75.0,
+				68.0
+			],
+			"size": [
+				710.0,
+				330.0
+			],
+			"title": "Full-Screen Retro PS1 Pixel Art + Posterize"
+		}
+	],
+	"next_id": 4,
+	"nodes": [
+		{
+			"id": 1,
+			"inputs": {
+				"color_steps": 7.0,
+				"pixel_res": 150.0
+			},
+			"pos": [
+				115.0,
+				120.0
+			],
+			"props": {},
+			"type": "post/pixel_mosaic"
+		},
+		{
+			"id": 2,
+			"inputs": {
+				"strength": 1.0
+			},
+			"pos": [
+				520.0,
+				125.0
+			],
+			"props": {},
+			"type": "out/post_fx"
+		}
+	],
+	"output_path": "res://shaders/postfx_pixel_screen_fx.gdshader",
+	"render_mode": "unshaded",
+	"shader_name": "postfx_pixel_screen_fx",
+	"shader_type": "post_fx",
+	"uniforms": []
+}
