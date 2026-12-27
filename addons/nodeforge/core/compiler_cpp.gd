@@ -40,9 +40,18 @@ func compile(graph: RefCounted) -> Dictionary:
 	_event_outputs.clear()
 	_tmp_counter = 0
 
-	var cls_name: String = T.to_pascal_case(str(graph.graph_name))
+	var raw_cls := str(graph.class_name_str).strip_edges()
+	var cls_name: String = T.to_pascal_case(raw_cls if not raw_cls.is_empty() else str(graph.graph_name))
 	var base_hdr: String = _godot_cpp_header(str(graph.base_class))
 	var hdr_file: String = str(graph.output_path).get_file().get_basename() + ".h"
+
+	for v in graph.variables:
+		match str(v.get("type", "")):
+			T.RESOURCE: _add_include("godot_cpp/classes/resource.hpp")
+			T.PACKED_SCENE: _add_include("godot_cpp/classes/packed_scene.hpp")
+			T.TEXTURE2D: _add_include("godot_cpp/classes/texture2d.hpp")
+			T.AUDIO_STREAM: _add_include("godot_cpp/classes/audio_stream.hpp")
+			T.MATERIAL: _add_include("godot_cpp/classes/material.hpp")
 
 	var method_decls: Array[String] = []
 	var method_defs: Array[String] = []
@@ -183,6 +192,9 @@ func _cpp_variant_enum(vtype: String) -> String:
 		T.VEC3: return "Variant::VECTOR3"
 		T.COLOR: return "Variant::COLOR"
 		T.NODE_PATH: return "Variant::NODE_PATH"
+		T.ARRAY: return "Variant::ARRAY"
+		T.DICT: return "Variant::DICTIONARY"
+		T.RESOURCE, T.PACKED_SCENE, T.TEXTURE2D, T.AUDIO_STREAM, T.MATERIAL: return "Variant::OBJECT"
 		_: return "Variant::NIL"
 
 func _next_tmp(prefix: String = "nf") -> String:
@@ -859,6 +871,23 @@ func _emit_exec_chain(node_id: int, indent: String, out: Array[String], depth: i
 			_add_include("godot_cpp/classes/tween.hpp")
 			_add_include("godot_cpp/classes/property_tweener.hpp")
 			out.append("%screate_tween()->tween_property(this, \"modulate:a\", Math::clamp((double)(%s), 0.0, 1.0), Math::max(0.02, (double)(%s)));" % [indent, _eval_input(node, "target_alpha", T.FLOAT), _eval_input(node, "duration", T.FLOAT)])
+		"res/save":
+			_add_include("godot_cpp/classes/resource.hpp")
+			_add_include("godot_cpp/classes/resource_saver.hpp")
+			var tr := _next_tmp("rs"); var tok := _next_tmp("rs_ok")
+			out.append("%sRef<Resource> %s = %s;" % [indent, tr, _eval_input(node, "resource", T.RESOURCE)])
+			out.append("%sbool %s = %s.is_valid() && (ResourceSaver::get_singleton()->save(%s, %s) == OK);" % [indent, tok, tr, tr, _eval_input(node, "path", T.STRING)])
+			_exec_outputs["%d.ok" % node_id] = tok
+		"res/set_prop":
+			_add_include("godot_cpp/classes/resource.hpp")
+			var tr := _next_tmp("rp")
+			out.append("%s{ Ref<Resource> %s = %s; if (%s.is_valid()) %s->set(%s, %s); }" % [indent, tr, _eval_input(node, "resource", T.RESOURCE), tr, tr, JSON.stringify(str(props.get("prop_name", "damage"))), _eval_input(node, "value", T.VARIANT)])
+		"scene/spawn_packed":
+			_add_include("godot_cpp/classes/packed_scene.hpp")
+			var tps := _next_tmp("ps"); var tsp := _next_tmp("sp"); var tsp3 := _next_tmp("sp3")
+			out.append("%sNode* %s = nullptr; Ref<PackedScene> %s = %s;" % [indent, tsp, tps, _eval_input(node, "scene", T.PACKED_SCENE)])
+			out.append("%sif (%s.is_valid()) { %s = %s->instantiate(); if (%s) { get_tree()->get_current_scene()->add_child(%s); if (auto* %s = Object::cast_to<Node3D>(%s)) %s->set_global_position(%s); } }" % [indent, tps, tsp, tps, tsp, tsp, tsp3, tsp, tsp3, _eval_input(node, "pos", T.VEC3)])
+			_exec_outputs["%d.spawned" % node_id] = tsp
 		"var/set":
 			var vname := T.sanitize_ident(str(props.get("var_name", "v")))
 			var vdef: Dictionary = _graph.find_variable(vname)
@@ -1044,6 +1073,23 @@ func _eval_output(node_id: int, port_name: String, depth: int) -> String:
 		"logic/or": return "(%s || %s)" % [_eval_input(node, "a", T.BOOL), _eval_input(node, "b", T.BOOL)]
 		"logic/not": return "(!%s)" % _eval_input(node, "a", T.BOOL)
 		"logic/select": return "(%s ? %s : %s)" % [_eval_input(node, "cond", T.BOOL), _eval_input(node, "on_true", T.VARIANT), _eval_input(node, "on_false", T.VARIANT)]
+		"logic/is_type":
+			var tn := JSON.stringify(str(props.get("type_name", "CharacterBody3D")))
+			return "(Object::cast_to<Object>(%s) != nullptr && Object::cast_to<Object>(%s)->is_class(%s))" % [_eval_input(node, "target", T.VARIANT), _eval_input(node, "target", T.VARIANT), tn]
+		"res/load":
+			_add_include("godot_cpp/classes/resource.hpp")
+			_add_include("godot_cpp/classes/resource_loader.hpp")
+			var p := _eval_input(node, "path", T.STRING)
+			return "(ResourceLoader::get_singleton()->exists(%s) ? ResourceLoader::get_singleton()->load(%s) : Ref<Resource>())" % [p, p]
+		"res/duplicate":
+			_add_include("godot_cpp/classes/resource.hpp")
+			var r := _eval_input(node, "resource", T.RESOURCE)
+			var dp := "true" if bool(props.get("deep", true)) else "false"
+			return "(Ref<Resource>(%s).is_valid() ? Ref<Resource>(%s)->duplicate(%s) : Ref<Resource>())" % [r, r, dp]
+		"res/get_prop":
+			_add_include("godot_cpp/classes/resource.hpp")
+			var r := _eval_input(node, "resource", T.RESOURCE)
+			return "(Ref<Resource>(%s).is_valid() ? Ref<Resource>(%s)->get(%s) : Variant(%s))" % [r, r, JSON.stringify(str(props.get("prop_name", "damage"))), _eval_input(node, "fallback", T.VARIANT)]
 		"input/is_action_pressed": return "Input::get_singleton()->is_action_pressed(%s)" % JSON.stringify(str(props.get("action", "ui_accept")))
 		"input/is_action_just_pressed": return "Input::get_singleton()->is_action_just_pressed(%s)" % JSON.stringify(str(props.get("action", "ui_accept")))
 		"input/get_axis": return "Input::get_singleton()->get_axis(%s, %s)" % [JSON.stringify(str(props.get("negative", "move_left"))), JSON.stringify(str(props.get("positive", "move_right")))]
@@ -1099,6 +1145,11 @@ func _format_literal(val: Variant, type_name: String) -> String:
 			return "godot::Color(1.0f, 1.0f, 1.0f, 1.0f)"
 		T.ARRAY: return "godot::Array()"
 		T.DICT: return "godot::Dictionary()"
+		T.RESOURCE: return "godot::Ref<godot::Resource>()"
+		T.PACKED_SCENE: return "godot::Ref<godot::PackedScene>()"
+		T.TEXTURE2D: return "godot::Ref<godot::Texture2D>()"
+		T.AUDIO_STREAM: return "godot::Ref<godot::AudioStream>()"
+		T.MATERIAL: return "godot::Ref<godot::Material>()"
 		_:
 			if val is bool: return "true" if val else "false"
 			if val is int: return str(val)

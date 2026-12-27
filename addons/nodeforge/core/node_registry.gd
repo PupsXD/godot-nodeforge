@@ -20,6 +20,7 @@ const CATEGORY_ORDER: Array[String] = [
 	"Gameplay",
 	"Flow & Timers",
 	"Lists & Maps",
+	"Resources",
 	"Input",
 	"Variables",
 	"3D Transform",
@@ -878,6 +879,46 @@ static func get_static_defs() -> Dictionary:
 		[_pin("cond", "Use A?", T.BOOL, true), _pin("on_true", "If Yes (A)", T.VARIANT, 1.0), _pin("on_false", "If No (B)", T.VARIANT, 0.0)],
 		[_pin("value", "Picked", T.VARIANT)], [], C_MATH,
 		"Outputs value A when True, or value B when False.", "select ternary pick choose switch")
+	_reg(d, "logic/is_type", "Logic: Is Class / Type?", "Logic", "pure",
+		[_pin("target", "Object / Resource", T.VARIANT)], [_pin("value", "Matches?", T.BOOL)],
+		[_prop("type_name", "Class / class_name", "string", "CharacterBody3D")], C_FLOW,
+		"Checks whether an object or resource is a Godot class or custom class_name (e.g. CharacterBody3D, WeaponData)!",
+		"is class type class_name isinstance check cast", true, "SMART BLOCK")
+
+	# --- RESOURCES (.tres / PackedScene / Custom Data!) ---
+	_reg(d, "res/load", "Resource: Load Asset (.tres / .tscn / .png)", "Resources", "pure",
+		[_pin("path", "Resource Path", T.STRING, "res://resources/weapon.tres")],
+		[_pin("resource", "Resource", T.RESOURCE)], [], C_VAR,
+		"Loads any Godot Resource (.tres data, PackedScene, Texture2D, AudioStream, Material) safely from disk!",
+		"resource load tres tscn asset file data texture sound", true, "SMART BLOCK")
+	_reg(d, "res/save", "Resource: Save To Disk (.tres)", "Resources", "exec",
+		[_pin("in", "", T.EXEC), _pin("resource", "Resource", T.RESOURCE), _pin("path", "Save Path", T.STRING, "user://save_data.tres")],
+		[_pin("out", "", T.EXEC), _pin("ok", "Saved?", T.BOOL)], [], C_VAR,
+		"Saves any custom Resource (stats, inventory, RPG profile) directly to disk as a native Godot .tres file!",
+		"resource save tres disk persist export data", true, "SMART BLOCK")
+	_reg(d, "res/duplicate", "Resource: Unique Copy (Duplicate)", "Resources", "pure",
+		[_pin("resource", "Resource", T.RESOURCE)],
+		[_pin("value", "Unique Copy", T.RESOURCE)],
+		[_prop("deep", "Deep Copy", "bool", true)], C_VAR,
+		"Clones a Resource so modifying its stats or material affects ONLY this instance!",
+		"resource duplicate clone copy unique instance")
+	_reg(d, "res/get_prop", "Resource: Get Field / Property", "Resources", "pure",
+		[_pin("resource", "Resource / Object", T.RESOURCE), _pin("fallback", "Default", T.VARIANT, 0)],
+		[_pin("value", "Value", T.VARIANT)],
+		[_prop("prop_name", "Field Name", "string", "damage")], C_VAR,
+		"Reads any exported field (e.g. damage, max_hp, weapon_name, icon) from an attached Resource (.tres)!",
+		"resource get property field read stats weapon item tres", true, "SMART BLOCK")
+	_reg(d, "res/set_prop", "Resource: Set Field / Property", "Resources", "exec",
+		[_pin("in", "", T.EXEC), _pin("resource", "Resource / Object", T.RESOURCE), _pin("value", "New Value", T.VARIANT, 10)],
+		[_pin("out", "", T.EXEC)],
+		[_prop("prop_name", "Field Name", "string", "damage")], C_VAR,
+		"Updates any field on a Resource or Object at runtime (combine with Duplicate for per-enemy stats!).",
+		"resource set property field write stats weapon item tres", true, "SMART BLOCK")
+	_reg(d, "scene/spawn_packed", "Scene: Spawn PackedScene Variable", "Resources", "exec",
+		[_pin("in", "", T.EXEC), _pin("scene", "PackedScene", T.PACKED_SCENE), _pin("pos", "Spawn Pos (3D)", T.VEC3, [0.0, 0.0, 0.0])],
+		[_pin("out", "", T.EXEC), _pin("spawned", "Spawned Node", T.NODE)], [], C_UTIL,
+		"Spawns any Inspector-assigned PackedScene variable (e.g. bullet_prefab or weapon.projectile_scene) into the active scene!",
+		"spawn packedscene prefab instantiate variable bullet enemy", true, "SMART BLOCK")
 
 	# --- INPUT ---
 	_reg(d, "input/is_action_pressed", "Is Key Held?", "Input", "pure",

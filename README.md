@@ -1,7 +1,7 @@
-# NodeForge Studio v6.0 for Godot 4
+# NodeForge Studio v6.1 for Godot 4
 
-> **100% Godot 4 Parity — Zero-Overhead Visual Creative Suite:**  
-> **⚡ Logic Graphs** (`175+290 Nodes · 19 Templates -> GDScript / C# / C++`) + **✨ Shader Studio** (`130 Nodes · 34 Presets · ALL 5 Godot Shader Modes: 3D PBR / 2D Sprite / Post-FX / 360° Sky / GPU Particles`) + **★ Particle VFX Studio** (`Live 3D GPUParticles3D -> .tscn`) + **⚙ Quick-Setup Tools**.
+> **100% Godot 4 Parity + AI Agent MCP Server — Zero-Overhead Visual Creative Suite:**  
+> **⚡ Logic Graphs** (`182+290 Nodes · 21 Templates · class_name & Custom .tres Resources -> GDScript / C# / C++`) + **✨ Shader Studio** (`130 Nodes · 34 Presets · ALL 5 Godot Shader Modes`) + **★ Particle VFX Studio** (`Live 3D GPUParticles3D -> .tscn`) + **🤖 Built-in MCP Server** (`11 Tools` for AI agents!).
 
 ![NodeForge Studio v6.0 — 100% Shader Parity Showcase](docs/screenshots/shader_v6_parity.png)
 
@@ -38,11 +38,16 @@
 
 ---
 
-## Что внутри (v6.0 — 100% Engine Parity)
+## Что внутри (v6.1 — 100% Engine Parity + Resources + MCP Server)
 
 ### 1. ⚡ Logic Graphs (`*.nfg.json` → `.gd` / `.cs` / `.cpp`)
-- **175 ручных нод** (`0` заглушек — 100% паритет во всех 3 компиляторах: **GDScript 2.0**, **C# `GodotSharp 4.8.0`**, **C++17 GDExtension**) + **~290 живых методов Godot `ClassDB`**.
-- **19 готовых шаблонов (`+ Template`):**
+- **182 ручные ноды** (`0` заглушек — 100% паритет во всех 3 компиляторах: **GDScript 2.0**, **C# `GodotSharp 4.8.0`**, **C++17 GDExtension**) + **~290 живых методов Godot `ClassDB`**.
+- **`class_name`, наследование и полноценная система `Resource` (.tres) (NEW v6.1):**
+  - Поле **`class_name`** в настройках графа → генерирует `class_name MyClass` (GDScript), `[GlobalClass]` (C#) и `GDCLASS` (C++), плюс кастомное наследование `Extends` от любого своего `class_name` или **`Resource`**.
+  - 5 новых типов переменных-ресурсов: **`Resource`**, **`PackedScene`**, **`Texture2D`**, **`AudioStream`**, **`Material`** с поддержкой кастомного подтипа (`@export var weapon: WeaponData`) и `preload("res://...")`.
+  - Кнопка **`+ Create .tres Asset`** для графов с `extends Resource` — в 1 клик создаёт переиспользуемый `.tres` файл в `res://resources/`.
+  - 7 новых нод: `Resource: Load Asset`, `Resource: Save (.tres)`, `Resource: Unique Copy (Duplicate)`, `Resource: Get Field`, `Resource: Set Field`, `Scene: Spawn PackedScene Variable`, `Logic: Is Class / Type?`.
+- **21 готовый шаблон (`+ Template`):** включая `★ Data Resource: WeaponData (class_name + .tres!)` и `★ Gameplay: Equip Resource & Spawn PackedScene`.
   - Камеры: `3rd-Person Orbit + Shake` (SpringArm), `3rd-Person Orbit + Sprint FOV Kick`, `Top-Down / Isometric Smooth`, `First-Person Look (FPS)`, `FPS Cursor Lock + 3D Line-of-Sight + For Each`
   - Игроки (3D и 2D): `3D Player: WASD + Sprint + Jump`, `2D Player: Platformer + Coyote-Time Jump`, `2D Player: Top-Down WASD + Sprint`
   - Машины состояний, Интерактив и Триггеры: `Visual State Machine (idle / chase / attack)`, `Interactive Sliding Door (Flip-Flop + Tween + 3D Sound)`, `Trigger Zone: Trap / Lava Damage Area`, `AoE Explosive Barrel`, `UI Button: Save High Score & HUD Label`
@@ -75,6 +80,17 @@
 3. **Drop 32m Proto Floor + Baked NavMesh** — добавляет пол с коллайдером и запечённой навигацией.
 4. **Drop Player + SmartCamera Rig** — создаёт готовые `Player` (`player`) и `SmartCamera` (`camera`).
 5. **Drop 3D Shader Showcase Gallery (10 Live Materials!)** — ставит прямо в твою сцену 10 живых Shader Ball на пьедесталах с подписями для мгновенного сравнения материалов в реальном освещении.
+
+### 5. 🤖 Встроенный MCP-сервер для ИИ-агентов (`mcp/nodeforge-mcp.mjs`)
+Нулевой `npm install` (чистый Node.js 18+ stdio JSON-RPC 2.0) + встроенный мост `addons/nodeforge/cli/nodeforge_cli.gd` (автоматически попадает в каждый проект с плагином!). Предоставляет агентам (Antigravity, Claude Code, Cursor, Codex, OpenCode) **11 инструментов**:
+- `nodeforge_discover` / `nodeforge_catalog` — живое обнаружение всех графов, шейдеров, VFX, `.tres`, сцен и точных имён/пинов всех 182+290 Logic и 130 Shader нод.
+- `nodeforge_logic_inspect` / `nodeforge_logic_create` / `nodeforge_logic_edit` / `nodeforge_logic_compile` — создание, правка, валидация + `Auto-Fix` и компиляция графов с реальным `GDScript.reload()`.
+- `nodeforge_resource_create` — создание классов `class_name ... extends Resource` и выпуск `.tres` ассетов со значениями полей.
+- `nodeforge_shader_create` / `nodeforge_vfx_create` — генерация всех 5 типов шейдеров (`.gdshader` + `.tres`) и `GPUParticles3D` префабов (`.tscn`).
+- `nodeforge_scene_wire` — безопасная привязка скриптов, ресурсов, материалов, префабов и `Quick-Setup` прямо в `.tscn`.
+- `nodeforge_render_preview` — реальный 1:1 Vulkan GPU рендер любого шейдера/VFX в PNG (в свёрнутом окне без звука), чтобы ИИ-агент сам визуально проверял результат.
+
+Пример подключения MCP-сервера см. в [`mcp/mcp-config.example.json`](mcp/mcp-config.example.json).
 
 ---
 

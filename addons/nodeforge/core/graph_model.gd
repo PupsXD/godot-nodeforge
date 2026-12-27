@@ -8,6 +8,7 @@ const Types = preload("res://addons/nodeforge/core/graph_types.gd")
 
 var format_version: int = FORMAT_VERSION
 var graph_name: String = "NewGraph"
+var class_name_str: String = "" # Optional global class_name / [GlobalClass]
 var base_class: String = "Node3D"
 var target_language: String = "gdscript" # gdscript | csharp | cpp
 var output_path: String = "res://scripts/new_graph.gd"
@@ -44,7 +45,7 @@ func alloc_id() -> int:
 	next_id += 1
 	return id
 
-func add_variable(var_name: String, var_type: String, default_val: Variant = null, exported: bool = true) -> Dictionary:
+func add_variable(var_name: String, var_type: String, default_val: Variant = null, exported: bool = true, subtype: String = "") -> Dictionary:
 	var clean_name := Types.sanitize_ident(var_name, "var_%d" % next_id)
 	var v := {
 		"id": alloc_id(),
@@ -52,6 +53,7 @@ func add_variable(var_name: String, var_type: String, default_val: Variant = nul
 		"type": var_type,
 		"default": default_val if default_val != null else Types.default_value(var_type),
 		"exported": exported,
+		"subtype": subtype,
 	}
 	variables.append(v)
 	return v
@@ -170,6 +172,7 @@ func to_dict() -> Dictionary:
 	return {
 		"format_version": format_version,
 		"graph_name": graph_name,
+		"class_name": class_name_str,
 		"base_class": base_class,
 		"target_language": target_language,
 		"output_path": output_path,
@@ -184,6 +187,7 @@ func apply_dict(data: Dictionary) -> void:
 	var copy: Dictionary = data.duplicate(true)
 	format_version = int(copy.get("format_version", FORMAT_VERSION))
 	graph_name = str(copy.get("graph_name", graph_name))
+	class_name_str = str(copy.get("class_name", ""))
 	base_class = str(copy.get("base_class", base_class))
 	target_language = str(copy.get("target_language", target_language))
 	output_path = str(copy.get("output_path", output_path))
@@ -222,6 +226,7 @@ static func load_from_file(path: String) -> RefCounted:
 	g.source_path = path
 	g.format_version = int(parsed.get("format_version", FORMAT_VERSION))
 	g.graph_name = str(parsed.get("graph_name", Types.to_pascal_case(path.get_file().get_basename().get_basename())))
+	g.class_name_str = str(parsed.get("class_name", ""))
 	g.base_class = str(parsed.get("base_class", "Node3D"))
 	g.target_language = str(parsed.get("target_language", "gdscript"))
 	g.output_path = str(parsed.get("output_path", "res://scripts/graph_script.gd"))

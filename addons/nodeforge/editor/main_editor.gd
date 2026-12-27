@@ -54,6 +54,9 @@ var _mode_btn: Button
 var _code_btn: Button
 var _settings_btn: Button
 var _base_class_opt: OptionButton
+var _custom_base_edit: LineEdit
+var _class_name_edit: LineEdit
+var _btn_create_tres: Button
 var _lang_opt: OptionButton
 var _output_edit: LineEdit
 var _graph_name_edit: LineEdit
@@ -197,6 +200,13 @@ func _build_ui() -> void:
 	btn_attach.pressed.connect(attach_to_selected_scene_node)
 	tb.add_child(btn_attach)
 
+	_btn_create_tres = Button.new()
+	_btn_create_tres.text = "+ Create .tres Asset"
+	_btn_create_tres.tooltip_text = "Instantiate this Resource script and save a reusable .tres data asset in res://resources/!"
+	_btn_create_tres.visible = false
+	_btn_create_tres.pressed.connect(create_resource_tres_asset)
+	tb.add_child(_btn_create_tres)
+
 	tb.add_child(VSeparator.new())
 
 	_mode_btn = Button.new()
@@ -248,13 +258,41 @@ func _build_ui() -> void:
 	root_vb.add_child(_settings_bar)
 
 	var lbl_cls := Label.new()
-	lbl_cls.text = "Node Type:"
+	lbl_cls.text = "Extends:"
 	_settings_bar.add_child(lbl_cls)
 	_base_class_opt = OptionButton.new()
 	for bc in T.BASE_CLASSES:
 		_base_class_opt.add_item(bc)
 	_base_class_opt.item_selected.connect(_on_base_class_changed)
 	_settings_bar.add_child(_base_class_opt)
+
+	_custom_base_edit = LineEdit.new()
+	_custom_base_edit.placeholder_text = "or Custom Parent"
+	_custom_base_edit.tooltip_text = "Optional: inherit from any custom class_name (e.g. BaseEnemy or WeaponData)"
+	_custom_base_edit.custom_minimum_size = Vector2(115, 0)
+	_custom_base_edit.text_submitted.connect(func(v: String):
+		var clean := v.strip_edges()
+		if current_graph and not clean.is_empty():
+			_push_undo()
+			current_graph.base_class = clean
+			_sync_resource_buttons()
+			_update_code_preview()
+	)
+	_settings_bar.add_child(_custom_base_edit)
+
+	var lbl_cn := Label.new()
+	lbl_cn.text = "class_name:"
+	_settings_bar.add_child(lbl_cn)
+	_class_name_edit = LineEdit.new()
+	_class_name_edit.placeholder_text = "GlobalClass (optional)"
+	_class_name_edit.tooltip_text = "Registers global GDScript class_name / C# [GlobalClass] so it appears in Add Node, New Resource & @export types!"
+	_class_name_edit.custom_minimum_size = Vector2(130, 0)
+	_class_name_edit.text_changed.connect(func(v: String):
+		if _suppress_graph_signals or not current_graph: return
+		current_graph.class_name_str = v.strip_edges()
+		_update_code_preview()
+	)
+	_settings_bar.add_child(_class_name_edit)
 
 	var lbl_lang := Label.new()
 	lbl_lang.text = "Compile To:"
@@ -748,6 +786,11 @@ func _reload_ui_from_current_graph() -> void:
 
 	var bc_idx := T.BASE_CLASSES.find(str(current_graph.base_class))
 	_base_class_opt.selected = maxi(0, bc_idx)
+	if _custom_base_edit:
+		_custom_base_edit.text = "" if bc_idx >= 0 else str(current_graph.base_class)
+	if _class_name_edit:
+		_class_name_edit.text = str(current_graph.class_name_str)
+	_sync_resource_buttons()
 
 	var lang_idx := T.TARGET_LANGUAGES.find(str(current_graph.target_language))
 	_lang_opt.selected = maxi(0, lang_idx)
@@ -876,6 +919,26 @@ func _create_var_default_editor(v: Dictionary) -> Control:
 				_update_code_preview()
 			)
 			return le
+		T.RESOURCE, T.PACKED_SCENE, T.TEXTURE2D, T.AUDIO_STREAM, T.MATERIAL:
+			var vb := VBoxContainer.new()
+			vb.add_theme_constant_override("separation", 2)
+			var sub_le := LineEdit.new()
+			sub_le.placeholder_text = "Subtype (e.g. WeaponData)"
+			sub_le.text = str(v.get("subtype", ""))
+			sub_le.text_changed.connect(func(nv: String):
+				v["subtype"] = nv.strip_edges()
+				_update_code_preview()
+			)
+			vb.add_child(sub_le)
+			var pth_le := LineEdit.new()
+			pth_le.placeholder_text = "Optional res://...tres"
+			pth_le.text = str(cur) if cur is String else ""
+			pth_le.text_changed.connect(func(nv: String):
+				v["default"] = nv.strip_edges()
+				_update_code_preview()
+			)
+			vb.add_child(pth_le)
+			return vb
 		T.VEC3:
 			var arr := [0.0, 0.0, 0.0]
 			if cur is Array and cur.size() >= 3:
@@ -1194,6 +1257,9 @@ func _on_base_class_changed(idx: int) -> void:
 		return
 	_push_undo()
 	current_graph.base_class = T.BASE_CLASSES[idx]
+	if _custom_base_edit:
+		_custom_base_edit.text = ""
+	_sync_resource_buttons()
 	_update_code_preview()
 
 func _on_lang_changed(idx: int) -> void:
@@ -1306,6 +1372,43 @@ func save_and_compile_current() -> void:
 		_status_label.text = "Saved -> %s (%.2f ms)" % [str(res.output_path).get_file(), float(res.elapsed_ms)]
 		Compat.scan_filesystem(plugin)
 		_refresh_project_graphs()
+
+func _sync_resource_buttons() -> void:
+	if _btn_create_tres and current_graph:
+		var bc := str(current_graph.base_class)
+		_btn_create_tres.visible = (bc == "Resource" or (ClassDB.class_exists(bc) and ClassDB.is_parent_class(bc, "Resource")))
+
+func create_resource_tres_asset() -> Dictionary:
+	if not current_graph:
+		return {"ok": false}
+	save_and_compile_current()
+	var scr := ResourceLoader.load(str(current_graph.output_path), "", ResourceLoader.CACHE_MODE_REPLACE)
+	if scr == null or not (scr is Script):
+		_status_label.text = "Compile Resource script first!"
+		_status_label.add_theme_color_override("font_color", Color(1.0, 0.45, 0.45))
+		return {"ok": false}
+	var inst = (scr as Script).new()
+	if not (inst is Resource):
+		_status_label.text = "Graph must extend Resource to create a .tres asset!"
+		_status_label.add_theme_color_override("font_color", Color(1.0, 0.45, 0.45))
+		return {"ok": false}
+	var snake := T.sanitize_ident(str(current_graph.graph_name).to_snake_case(), "custom_res")
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://resources"))
+	var tres_path := "res://resources/%s_asset.tres" % snake
+	var n := 2
+	while FileAccess.file_exists(tres_path):
+		tres_path = "res://resources/%s_asset_%d.tres" % [snake, n]
+		n += 1
+	var err := ResourceSaver.save(inst as Resource, tres_path)
+	if err == OK:
+		Compat.scan_filesystem(plugin)
+		var loaded := ResourceLoader.load(tres_path, "", ResourceLoader.CACHE_MODE_REPLACE)
+		if loaded:
+			Compat.inspect_object(plugin, loaded)
+		_status_label.text = "Created Resource -> %s!" % tres_path.get_file()
+		_status_label.add_theme_color_override("font_color", Color(0.36, 0.96, 0.80))
+		return {"ok": true, "path": tres_path}
+	return {"ok": false, "error": err}
 
 func attach_to_selected_scene_node() -> void:
 	if not current_graph:

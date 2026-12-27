@@ -134,6 +134,20 @@ static func list_templates() -> Array:
 			"desc": "Locks FPS cursor on Start, and on Fire iterates all nodes in group 'enemies' with For Each + spatial 3D sound!",
 		},
 		{
+			"id": "resource_weapon_data",
+			"title": "★ Data Resource: WeaponData (class_name + .tres!)",
+			"base_class": "Resource",
+			"default_name": "weapon_data",
+			"desc": "Creates a global 'class_name WeaponData extends Resource' container (damage, fire_rate, PackedScene, AudioStream, Texture2D) -> click '+ Create .tres' to mint weapons!",
+		},
+		{
+			"id": "resource_equip_user",
+			"title": "★ Gameplay: Equip Resource (.tres) & Spawn PackedScene",
+			"base_class": "Node3D",
+			"default_name": "weapon_holder",
+			"desc": "Exports a Weapon Resource & PackedScene prefab in Inspector: reads damage from the .tres asset and spawns projectiles on Fire!",
+		},
+		{
 			"id": "blank",
 			"title": "Blank Graph (Start From Scratch)",
 			"base_class": "Node3D",
@@ -426,6 +440,36 @@ static func create_from_template(template_id: String, name_str: String, custom_b
 			g.add_connection(int(n_fe.id), "item", int(n_cm.id), "target", false)
 			g.add_connection(int(n_fe.id), "done", int(n_au.id), "in", true)
 			g.add_group("FPS Cursor Lock + For-Each Group Broadcast + 3D Spatial Audio", Vector2(15, 35), Vector2(1020, 540), Color(0.22, 0.42, 0.68, 0.42))
+
+		"resource_weapon_data":
+			g.base_class = "Resource"
+			g.class_name_str = "WeaponData"
+			g.add_variable("weapon_name", T.STRING, "Plasma Rifle", true)
+			g.add_variable("damage", T.FLOAT, 25.0, true)
+			g.add_variable("fire_rate", T.FLOAT, 0.18, true)
+			g.add_variable("projectile_scene", T.PACKED_SCENE, null, true)
+			g.add_variable("fire_sound", T.AUDIO_STREAM, null, true)
+			g.add_variable("icon", T.TEXTURE2D, null, true)
+			g.add_group("Custom Resource Container (Edit Variables on Left -> Click '+ Create .tres Asset'!)", Vector2(40, 60), Vector2(680, 220), Color(0.16, 0.54, 0.44, 0.42))
+
+		"resource_equip_user":
+			g.base_class = custom_base_class if not custom_base_class.is_empty() else "Node3D"
+			g.add_variable("weapon_data", T.RESOURCE, null, true)
+			g.add_variable("bullet_prefab", T.PACKED_SCENE, null, true)
+			var n_ky: Dictionary = g.add_node("event/on_key_pressed", Vector2(40, 120), {"action": "fire"})
+			var n_gw: Dictionary = g.add_node("var/get", Vector2(40, 290), {"var_name": "weapon_data"})
+			var n_gb: Dictionary = g.add_node("var/get", Vector2(40, 410), {"var_name": "bullet_prefab"})
+			var n_gp: Dictionary = g.add_node("res/get_prop", Vector2(320, 280), {"prop_name": "damage"}, {"fallback": 10.0})
+			var n_ct: Dictionary = g.add_node("str/concat", Vector2(600, 280), {}, {"a": "Fired Weapon! Damage="})
+			var n_sp: Dictionary = g.add_node("scene/spawn_packed", Vector2(340, 110))
+			var n_pr: Dictionary = g.add_node("util/print", Vector2(880, 120))
+			g.add_connection(int(n_ky.id), "out", int(n_sp.id), "in", true)
+			g.add_connection(int(n_gb.id), "value", int(n_sp.id), "scene", false)
+			g.add_connection(int(n_gw.id), "value", int(n_gp.id), "resource", false)
+			g.add_connection(int(n_gp.id), "value", int(n_ct.id), "b", false)
+			g.add_connection(int(n_sp.id), "out", int(n_pr.id), "in", true)
+			g.add_connection(int(n_ct.id), "value", int(n_pr.id), "text", false)
+			g.add_group("Equip Resource (.tres) -> Read Damage -> Spawn PackedScene", Vector2(15, 65), Vector2(1130, 480), Color(0.20, 0.50, 0.58, 0.42))
 
 		_:
 			g.base_class = custom_base_class if not custom_base_class.is_empty() else "Node3D"

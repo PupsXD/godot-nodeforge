@@ -5,8 +5,8 @@ extends RefCounted
 
 const Compat = preload("res://addons/nodeforge/core/compat.gd")
 
-static func add_cinematic_sky_and_sun(plugin: EditorPlugin) -> Dictionary:
-	var root := _get_edited_root(plugin)
+static func add_cinematic_sky_and_sun(plugin: EditorPlugin, override_root: Node = null) -> Dictionary:
+	var root := override_root if override_root != null else _get_edited_root(plugin)
 	if root == null:
 		return {"ok": false, "message": "Open a 3D scene first!"}
 
@@ -73,8 +73,8 @@ static func setup_standard_input_map() -> Dictionary:
 	ProjectSettings.save()
 	return {"ok": true, "message": "InputMap ready (+%d actions saved to project.godot)!" % added}
 
-static func drop_proto_navmesh_floor(plugin: EditorPlugin) -> Dictionary:
-	var root := _get_edited_root(plugin)
+static func drop_proto_navmesh_floor(plugin: EditorPlugin, override_root: Node = null) -> Dictionary:
+	var root := override_root if override_root != null else _get_edited_root(plugin)
 	if root == null:
 		return {"ok": false, "message": "Open a 3D scene first!"}
 	var nav := NavigationRegion3D.new()
@@ -113,8 +113,8 @@ static func drop_proto_navmesh_floor(plugin: EditorPlugin) -> Dictionary:
 	nav.bake_navigation_mesh(false)
 	return {"ok": true, "message": "Added 32x32m Proto Floor + Baked NavMesh!"}
 
-static func drop_player_and_camera_rig(plugin: EditorPlugin) -> Dictionary:
-	var root := _get_edited_root(plugin)
+static func drop_player_and_camera_rig(plugin: EditorPlugin, override_root: Node = null) -> Dictionary:
+	var root := override_root if override_root != null else _get_edited_root(plugin)
 	if root == null:
 		return {"ok": false, "message": "Open a 3D scene first!"}
 	var plr := CharacterBody3D.new()
@@ -149,8 +149,8 @@ static func drop_player_and_camera_rig(plugin: EditorPlugin) -> Dictionary:
 	Compat.inspect_object(plugin, plr)
 	return {"ok": true, "message": "Added Player (group 'player') + SmartCamera (group 'camera')!"}
 
-static func drop_shader_showcase_gallery(plugin: EditorPlugin) -> Dictionary:
-	var root := _get_edited_root(plugin)
+static func drop_shader_showcase_gallery(plugin: EditorPlugin, override_root: Node = null) -> Dictionary:
+	var root := override_root if override_root != null else _get_edited_root(plugin)
 	if root == null:
 		return {"ok": false, "message": "Open a 3D scene first!"}
 	var ShaderTemplates = preload("res://addons/nodeforge/shader/shader_templates.gd")

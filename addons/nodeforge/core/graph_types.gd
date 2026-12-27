@@ -15,6 +15,11 @@ const NODE := "Node"
 const NODE_PATH := "NodePath"
 const ARRAY := "Array"
 const DICT := "Dictionary"
+const RESOURCE := "Resource"
+const PACKED_SCENE := "PackedScene"
+const TEXTURE2D := "Texture2D"
+const AUDIO_STREAM := "AudioStream"
+const MATERIAL := "Material"
 const VARIANT := "Variant"
 
 const SLOT_ID := {
@@ -31,6 +36,11 @@ const SLOT_ID := {
 	VARIANT: 10,
 	ARRAY: 11,
 	DICT: 12,
+	RESOURCE: 13,
+	PACKED_SCENE: 14,
+	TEXTURE2D: 15,
+	AUDIO_STREAM: 16,
+	MATERIAL: 17,
 }
 
 const PORT_COLOR := {
@@ -46,6 +56,11 @@ const PORT_COLOR := {
 	NODE_PATH: Color(0.74, 0.58, 0.98, 1.0),
 	ARRAY: Color(0.94, 0.66, 0.30, 1.0),
 	DICT: Color(0.80, 0.48, 0.98, 1.0),
+	RESOURCE: Color(0.20, 0.88, 0.68, 1.0),
+	PACKED_SCENE: Color(1.00, 0.74, 0.26, 1.0),
+	TEXTURE2D: Color(0.98, 0.44, 0.68, 1.0),
+	AUDIO_STREAM: Color(0.42, 0.84, 1.00, 1.0),
+	MATERIAL: Color(0.84, 0.46, 1.00, 1.0),
 	VARIANT: Color(0.72, 0.75, 0.80, 1.0),
 }
 
@@ -62,11 +77,21 @@ const FRIENDLY_TYPE_LABEL := {
 	NODE_PATH: "Object Path",
 	ARRAY: "List (Array)",
 	DICT: "Map (Dictionary)",
+	RESOURCE: "Resource (.tres)",
+	PACKED_SCENE: "Scene Prefab (.tscn)",
+	TEXTURE2D: "Texture / Image",
+	AUDIO_STREAM: "Audio Clip",
+	MATERIAL: "Material (.tres)",
 	VARIANT: "Any Value",
 }
 
 const VARIABLE_TYPES: Array[String] = [
-	FLOAT, INT, BOOL, STRING, VEC2, VEC3, COLOR, NODE_PATH, ARRAY, DICT
+	FLOAT, INT, BOOL, STRING, VEC2, VEC3, COLOR, NODE_PATH, ARRAY, DICT,
+	RESOURCE, PACKED_SCENE, TEXTURE2D, AUDIO_STREAM, MATERIAL
+]
+
+const RESOURCE_TYPES: Array[String] = [
+	RESOURCE, PACKED_SCENE, TEXTURE2D, AUDIO_STREAM, MATERIAL
 ]
 
 const BASE_CLASSES: Array[String] = [
@@ -86,6 +111,7 @@ const BASE_CLASSES: Array[String] = [
 	"Control",
 	"Button",
 	"AnimationPlayer",
+	"Resource",
 ]
 
 const TARGET_LANGUAGES: Array[String] = [
@@ -117,6 +143,9 @@ static func default_value(type_name: String) -> Variant:
 		DICT: return {}
 		_: return null
 
+static func is_resource_type(t: String) -> bool:
+	return t in RESOURCE_TYPES
+
 static func are_types_compatible(from_type: String, to_type: String) -> bool:
 	if from_type == EXEC or to_type == EXEC:
 		return from_type == EXEC and to_type == EXEC
@@ -126,6 +155,8 @@ static func are_types_compatible(from_type: String, to_type: String) -> bool:
 		return true
 	if (from_type == INT and to_type == FLOAT) or (from_type == FLOAT and to_type == INT):
 		return true
+	if (from_type in RESOURCE_TYPES) and (to_type in RESOURCE_TYPES):
+		return true
 	if to_type == STRING:
 		return true
 	return false
@@ -133,14 +164,17 @@ static func are_types_compatible(from_type: String, to_type: String) -> bool:
 static func register_graph_connections(graph_edit: GraphEdit) -> void:
 	if not graph_edit or not graph_edit.has_method("add_valid_connection_type"):
 		return
-	var data_types := [FLOAT, INT, BOOL, STRING, VEC2, VEC3, COLOR, NODE, NODE_PATH, ARRAY, DICT, VARIANT]
+	var data_types := [FLOAT, INT, BOOL, STRING, VEC2, VEC3, COLOR, NODE, NODE_PATH, ARRAY, DICT, RESOURCE, PACKED_SCENE, TEXTURE2D, AUDIO_STREAM, MATERIAL, VARIANT]
 	for t in data_types:
 		var tid := slot_id(t)
 		graph_edit.add_valid_connection_type(tid, slot_id(VARIANT))
 		graph_edit.add_valid_connection_type(slot_id(VARIANT), tid)
 	graph_edit.add_valid_connection_type(slot_id(INT), slot_id(FLOAT))
 	graph_edit.add_valid_connection_type(slot_id(FLOAT), slot_id(INT))
-	for t in [FLOAT, INT, BOOL, VEC2, VEC3, COLOR, NODE, NODE_PATH, ARRAY, DICT]:
+	for rt1 in RESOURCE_TYPES:
+		for rt2 in RESOURCE_TYPES:
+			graph_edit.add_valid_connection_type(slot_id(rt1), slot_id(rt2))
+	for t in [FLOAT, INT, BOOL, VEC2, VEC3, COLOR, NODE, NODE_PATH, ARRAY, DICT, RESOURCE, PACKED_SCENE, TEXTURE2D, AUDIO_STREAM, MATERIAL]:
 		graph_edit.add_valid_connection_type(slot_id(t), slot_id(STRING))
 
 static func godot_variant_type_to_nf(vtype: int) -> String:
@@ -171,6 +205,11 @@ static func gd_type(type_name: String) -> String:
 		NODE_PATH: return "NodePath"
 		ARRAY: return "Array"
 		DICT: return "Dictionary"
+		RESOURCE: return "Resource"
+		PACKED_SCENE: return "PackedScene"
+		TEXTURE2D: return "Texture2D"
+		AUDIO_STREAM: return "AudioStream"
+		MATERIAL: return "Material"
 		_: return "Variant"
 
 static func cs_type(type_name: String) -> String:
@@ -186,6 +225,11 @@ static func cs_type(type_name: String) -> String:
 		NODE_PATH: return "NodePath"
 		ARRAY: return "Godot.Collections.Array"
 		DICT: return "Godot.Collections.Dictionary"
+		RESOURCE: return "Resource"
+		PACKED_SCENE: return "PackedScene"
+		TEXTURE2D: return "Texture2D"
+		AUDIO_STREAM: return "AudioStream"
+		MATERIAL: return "Material"
 		_: return "Variant"
 
 static func cpp_type(type_name: String) -> String:
@@ -201,6 +245,11 @@ static func cpp_type(type_name: String) -> String:
 		NODE_PATH: return "godot::NodePath"
 		ARRAY: return "godot::Array"
 		DICT: return "godot::Dictionary"
+		RESOURCE: return "godot::Ref<godot::Resource>"
+		PACKED_SCENE: return "godot::Ref<godot::PackedScene>"
+		TEXTURE2D: return "godot::Ref<godot::Texture2D>"
+		AUDIO_STREAM: return "godot::Ref<godot::AudioStream>"
+		MATERIAL: return "godot::Ref<godot::Material>"
 		_: return "godot::Variant"
 
 static func sanitize_ident(raw: String, fallback: String = "unnamed") -> String:

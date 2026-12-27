@@ -49,7 +49,7 @@ func _ready() -> void:
 	bar_panel.add_child(hb)
 
 	var brand := Label.new()
-	brand.text = "NODEFORGE v6.0"
+	brand.text = "NODEFORGE v6.1"
 	brand.add_theme_font_size_override("font_size", 13)
 	brand.add_theme_color_override("font_color", Color(0.38, 0.90, 1.0))
 	hb.add_child(brand)

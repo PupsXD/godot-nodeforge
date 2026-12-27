@@ -90,7 +90,7 @@ static func validate(graph: RefCounted) -> Array:
 						})
 					break
 
-	if not has_event and not graph.nodes.is_empty():
+	if not has_event and not graph.nodes.is_empty() and base_cls != "Resource":
 		issues.append({
 			"severity": "warning",
 			"node_id": -1,
@@ -140,7 +140,9 @@ static func _required_base_class(ntype: String) -> String:
 static func _is_class_compatible(actual_cls: String, required_cls: String) -> bool:
 	if actual_cls == required_cls:
 		return true
-	if ClassDB.class_exists(actual_cls) and ClassDB.class_exists(required_cls):
+	if not ClassDB.class_exists(actual_cls):
+		return true # Custom user class_name parent
+	if ClassDB.class_exists(required_cls):
 		return ClassDB.is_parent_class(actual_cls, required_cls)
 	return false
 

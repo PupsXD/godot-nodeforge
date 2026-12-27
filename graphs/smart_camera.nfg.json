@@ -1,5 +1,6 @@
 {
 	"base_class": "Camera3D",
+	"class_name": "",
 	"connections": [
 		{
 			"from_node": 4,
@@ -184,6 +185,7 @@
 			"exported": true,
 			"id": 1,
 			"name": "distance",
+			"subtype": "",
 			"type": "float"
 		},
 		{
@@ -191,6 +193,7 @@
 			"exported": true,
 			"id": 2,
 			"name": "height",
+			"subtype": "",
 			"type": "float"
 		},
 		{
@@ -198,6 +201,7 @@
 			"exported": true,
 			"id": 3,
 			"name": "smoothness",
+			"subtype": "",
 			"type": "float"
 		}
 	]

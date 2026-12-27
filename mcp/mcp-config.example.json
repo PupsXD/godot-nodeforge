@@ -1,0 +1,13 @@
+{
+  "mcpServers": {
+    "godot-nodeforge": {
+      "command": "node",
+      "args": [
+        "C:/Users/sonya/.gemini/antigravity/scratch/godot-nodeforge/mcp/nodeforge-mcp.mjs"
+      ],
+      "env": {
+        "NODEFORGE_PROJECT": "C:/Users/sonya/.gemini/antigravity/scratch/godot-nodeforge"
+      }
+    }
+  }
+}
