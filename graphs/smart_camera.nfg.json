@@ -1,0 +1,204 @@
+{
+	"base_class": "Camera3D",
+	"connections": [
+		{
+			"from_node": 4,
+			"from_port": "out",
+			"to_node": 8,
+			"to_port": "in"
+		},
+		{
+			"from_node": 4,
+			"from_port": "delta",
+			"to_node": 8,
+			"to_port": "delta"
+		},
+		{
+			"from_node": 5,
+			"from_port": "value",
+			"to_node": 8,
+			"to_port": "distance"
+		},
+		{
+			"from_node": 6,
+			"from_port": "value",
+			"to_node": 8,
+			"to_port": "height"
+		},
+		{
+			"from_node": 7,
+			"from_port": "value",
+			"to_node": 8,
+			"to_port": "smoothness"
+		},
+		{
+			"from_node": 9,
+			"from_port": "out",
+			"to_node": 10,
+			"to_port": "in"
+		},
+		{
+			"from_node": 9,
+			"from_port": "arg",
+			"to_node": 10,
+			"to_port": "strength"
+		}
+	],
+	"format_version": 2,
+	"graph_name": "SmartCamera",
+	"groups": [
+		{
+			"color": [
+				0.200000002980232,
+				0.300000011920929,
+				0.620000004768372,
+				0.419999986886978
+			],
+			"id": 11,
+			"pos": [
+				40.0,
+				72.0
+			],
+			"size": [
+				730.0,
+				520.0
+			],
+			"title": "3rd-Person Orbit & Smooth Follow (Hold RMB + Scroll)"
+		},
+		{
+			"color": [
+				0.550000011920929,
+				0.219999998807907,
+				0.449999988079071,
+				0.419999986886978
+			],
+			"id": 12,
+			"pos": [
+				40.0,
+				615.0
+			],
+			"size": [
+				730.0,
+				215.0
+			],
+			"title": "Juicy Screen Shake (Called on Pickup / Hit)"
+		}
+	],
+	"next_id": 13,
+	"nodes": [
+		{
+			"id": 4,
+			"inputs": {},
+			"pos": [
+				70.0,
+				120.0
+			],
+			"props": {},
+			"type": "event/process"
+		},
+		{
+			"id": 5,
+			"inputs": {},
+			"pos": [
+				70.0,
+				240.0
+			],
+			"props": {
+				"var_name": "distance"
+			},
+			"type": "var/get"
+		},
+		{
+			"id": 6,
+			"inputs": {},
+			"pos": [
+				70.0,
+				360.0
+			],
+			"props": {
+				"var_name": "height"
+			},
+			"type": "var/get"
+		},
+		{
+			"id": 7,
+			"inputs": {},
+			"pos": [
+				70.0,
+				480.0
+			],
+			"props": {
+				"var_name": "smoothness"
+			},
+			"type": "var/get"
+		},
+		{
+			"id": 8,
+			"inputs": {
+				"sensitivity": 0.004
+			},
+			"pos": [
+				390.0,
+				120.0
+			],
+			"props": {
+				"avoid_walls": true,
+				"max_pitch": -10.0,
+				"min_pitch": -65.0,
+				"rmb_only": true,
+				"target_group": "player"
+			},
+			"type": "cam/third_person_orbit"
+		},
+		{
+			"id": 9,
+			"inputs": {},
+			"pos": [
+				70.0,
+				665.0
+			],
+			"props": {
+				"func_name": "trigger_shake"
+			},
+			"type": "event/function"
+		},
+		{
+			"id": 10,
+			"inputs": {
+				"decay": 3.5,
+				"strength": 0.45
+			},
+			"pos": [
+				390.0,
+				665.0
+			],
+			"props": {},
+			"type": "cam/screen_shake"
+		}
+	],
+	"output_path": "res://scripts/smart_camera.gd",
+	"target_language": "gdscript",
+	"variables": [
+		{
+			"default": 10.5,
+			"exported": true,
+			"id": 1,
+			"name": "distance",
+			"type": "float"
+		},
+		{
+			"default": 2.0,
+			"exported": true,
+			"id": 2,
+			"name": "height",
+			"type": "float"
+		},
+		{
+			"default": 9.0,
+			"exported": true,
+			"id": 3,
+			"name": "smoothness",
+			"type": "float"
+		}
+	]
+}

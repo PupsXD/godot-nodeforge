@@ -1,0 +1,82 @@
+{
+	"format_version": 1,
+	"graph_name": "NavDroneAI",
+	"base_class": "CharacterBody3D",
+	"target_language": "gdscript",
+	"output_path": "res://scripts/nav_drone_ai.gd",
+	"next_id": 40,
+	"variables": [
+		{ "id": 1, "name": "move_speed", "type": "float", "default": 4.8, "exported": true },
+		{ "id": 2, "name": "turn_speed", "type": "float", "default": 6.0, "exported": true },
+		{ "id": 3, "name": "stop_distance", "type": "float", "default": 2.4, "exported": true }
+	],
+	"nodes": [
+		{ "id": 10, "type": "event/physics_process", "pos": [40, 100], "props": {}, "inputs": {} },
+		{ "id": 11, "type": "nav3d/get_group_node_pos", "pos": [40, 260], "props": { "group": "player" }, "inputs": {} },
+		{ "id": 12, "type": "nav3d/set_target", "pos": [340, 100], "props": { "agent_path": "NavigationAgent3D" }, "inputs": {} },
+
+		{ "id": 13, "type": "node3d/get_global_position", "pos": [340, 290], "props": {}, "inputs": {} },
+		{ "id": 14, "type": "math/vec3_distance", "pos": [590, 260], "props": {}, "inputs": {} },
+		{ "id": 15, "type": "var/get", "pos": [590, 380], "props": { "var_name": "stop_distance" }, "inputs": {} },
+		{ "id": 16, "type": "logic/compare", "pos": [820, 290], "props": { "op": ">" }, "inputs": {} },
+		{ "id": 17, "type": "flow/branch", "pos": [650, 100], "props": {}, "inputs": {} },
+
+		{ "id": 18, "type": "nav3d/get_next_pos", "pos": [840, 440], "props": { "agent_path": "NavigationAgent3D" }, "inputs": {} },
+		{ "id": 19, "type": "math/sub", "pos": [1100, 440], "props": {}, "inputs": {} },
+		{ "id": 20, "type": "val/break_vec3", "pos": [1300, 440], "props": {}, "inputs": {} },
+		{ "id": 21, "type": "val/vec3", "pos": [1520, 440], "props": {}, "inputs": { "y": 0.0 } },
+		{ "id": 22, "type": "math/vec3_normalize", "pos": [1740, 440], "props": {}, "inputs": {} },
+		{ "id": 23, "type": "var/get", "pos": [1740, 560], "props": { "var_name": "move_speed" }, "inputs": {} },
+		{ "id": 24, "type": "math/mul", "pos": [1960, 460], "props": {}, "inputs": {} },
+		{ "id": 25, "type": "body3d/set_velocity", "pos": [1040, 80], "props": {}, "inputs": {} },
+
+		{ "id": 26, "type": "math/atan2", "pos": [1520, 620], "props": {}, "inputs": {} },
+		{ "id": 27, "type": "node3d/get_rotation_y", "pos": [1520, 740], "props": {}, "inputs": {} },
+		{ "id": 28, "type": "var/get", "pos": [1520, 840], "props": { "var_name": "turn_speed" }, "inputs": {} },
+		{ "id": 29, "type": "math/mul", "pos": [1740, 800], "props": {}, "inputs": {} },
+		{ "id": 30, "type": "math/lerp_angle", "pos": [1960, 660], "props": {}, "inputs": {} },
+		{ "id": 31, "type": "node3d/set_rotation_y", "pos": [1320, 80], "props": {}, "inputs": {} },
+		{ "id": 32, "type": "body3d/move_and_slide", "pos": [1600, 80], "props": {}, "inputs": {} },
+
+		{ "id": 33, "type": "val/vec3", "pos": [1040, 260], "props": {}, "inputs": { "x": 0.0, "y": 0.0, "z": 0.0 } },
+		{ "id": 34, "type": "body3d/set_velocity", "pos": [1280, 240], "props": {}, "inputs": {} },
+		{ "id": 35, "type": "body3d/move_and_slide", "pos": [1540, 240], "props": {}, "inputs": {} }
+	],
+	"connections": [
+		{ "from_node": 10, "from_port": "out", "to_node": 12, "to_port": "in" },
+		{ "from_node": 11, "from_port": "value", "to_node": 12, "to_port": "target" },
+		{ "from_node": 12, "from_port": "out", "to_node": 17, "to_port": "in" },
+
+		{ "from_node": 11, "from_port": "value", "to_node": 14, "to_port": "a" },
+		{ "from_node": 13, "from_port": "value", "to_node": 14, "to_port": "b" },
+		{ "from_node": 14, "from_port": "value", "to_node": 16, "to_port": "a" },
+		{ "from_node": 15, "from_port": "value", "to_node": 16, "to_port": "b" },
+		{ "from_node": 16, "from_port": "value", "to_node": 17, "to_port": "cond" },
+
+		{ "from_node": 17, "from_port": "true", "to_node": 25, "to_port": "in" },
+		{ "from_node": 18, "from_port": "value", "to_node": 19, "to_port": "a" },
+		{ "from_node": 13, "from_port": "value", "to_node": 19, "to_port": "b" },
+		{ "from_node": 19, "from_port": "value", "to_node": 20, "to_port": "vec" },
+		{ "from_node": 20, "from_port": "x", "to_node": 21, "to_port": "x" },
+		{ "from_node": 20, "from_port": "z", "to_node": 21, "to_port": "z" },
+		{ "from_node": 21, "from_port": "value", "to_node": 22, "to_port": "v" },
+		{ "from_node": 22, "from_port": "value", "to_node": 24, "to_port": "a" },
+		{ "from_node": 23, "from_port": "value", "to_node": 24, "to_port": "b" },
+		{ "from_node": 24, "from_port": "value", "to_node": 25, "to_port": "vel" },
+
+		{ "from_node": 25, "from_port": "out", "to_node": 31, "to_port": "in" },
+		{ "from_node": 20, "from_port": "x", "to_node": 26, "to_port": "y" },
+		{ "from_node": 20, "from_port": "z", "to_node": 26, "to_port": "x" },
+		{ "from_node": 27, "from_port": "value", "to_node": 30, "to_port": "from" },
+		{ "from_node": 26, "from_port": "value", "to_node": 30, "to_port": "to" },
+		{ "from_node": 10, "from_port": "delta", "to_node": 29, "to_port": "a" },
+		{ "from_node": 28, "from_port": "value", "to_node": 29, "to_port": "b" },
+		{ "from_node": 29, "from_port": "value", "to_node": 30, "to_port": "t" },
+		{ "from_node": 30, "from_port": "value", "to_node": 31, "to_port": "angle" },
+		{ "from_node": 31, "from_port": "out", "to_node": 32, "to_port": "in" },
+
+		{ "from_node": 17, "from_port": "false", "to_node": 34, "to_port": "in" },
+		{ "from_node": 33, "from_port": "value", "to_node": 34, "to_port": "vel" },
+		{ "from_node": 34, "from_port": "out", "to_node": 35, "to_port": "in" }
+	]
+}

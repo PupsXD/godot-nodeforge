@@ -1,0 +1,13 @@
+# Godot 4 generated cache
+.godot/
+*.translation
+
+# Local test logs & backups
+*.log
+*.bak*
+*.tmp
+
+# OS junk
+.DS_Store
+Thumbs.db
+desktop.ini

@@ -1,0 +1,140 @@
+{
+	"connections": [
+		{
+			"from_node": 4,
+			"from_port": "value",
+			"to_node": 6,
+			"to_port": "a"
+		},
+		{
+			"from_node": 3,
+			"from_port": "value",
+			"to_node": 6,
+			"to_port": "b"
+		},
+		{
+			"from_node": 5,
+			"from_port": "top_mask",
+			"to_node": 6,
+			"to_port": "t"
+		},
+		{
+			"from_node": 6,
+			"from_port": "color",
+			"to_node": 7,
+			"to_port": "albedo"
+		}
+	],
+	"cull_mode": "back",
+	"format_version": 1,
+	"groups": [
+		{
+			"color": [
+				0.239999994635582,
+				0.419999986886978,
+				0.579999983310699,
+				0.400000005960464
+			],
+			"id": 8,
+			"pos": [
+				25.0,
+				68.0
+			],
+			"size": [
+				675.0,
+				480.0
+			],
+			"title": "World-Space Upward-Facing Snow / Moss Coat"
+		}
+	],
+	"next_id": 9,
+	"nodes": [
+		{
+			"id": 3,
+			"inputs": {},
+			"pos": [
+				50.0,
+				110.0
+			],
+			"props": {
+				"uniform_name": "top_color"
+			},
+			"type": "in/uniform"
+		},
+		{
+			"id": 4,
+			"inputs": {},
+			"pos": [
+				50.0,
+				240.0
+			],
+			"props": {
+				"uniform_name": "rock_color"
+			},
+			"type": "in/uniform"
+		},
+		{
+			"id": 5,
+			"inputs": {
+				"offset": 0.25,
+				"sharpness": 5.0
+			},
+			"pos": [
+				50.0,
+				385.0
+			],
+			"props": {},
+			"type": "in/normal_world"
+		},
+		{
+			"id": 6,
+			"inputs": {},
+			"pos": [
+				395.0,
+				180.0
+			],
+			"props": {},
+			"type": "col/mix"
+		},
+		{
+			"id": 7,
+			"inputs": {
+				"metallic": 0.1,
+				"roughness": 0.55
+			},
+			"pos": [
+				730.0,
+				165.0
+			],
+			"props": {},
+			"type": "out/spatial"
+		}
+	],
+	"output_path": "res://shaders/snow_top_fx.gdshader",
+	"render_mode": "opaque",
+	"shader_name": "snow_top_fx",
+	"uniforms": [
+		{
+			"default": [
+				0.88,
+				0.96,
+				1.0,
+				1.0
+			],
+			"id": 1,
+			"name": "top_color",
+			"type": "color"
+		},
+		{
+			"default": [
+				0.16,
+				0.18,
+				0.24,
+				1.0
+			],
+			"id": 2,
+			"name": "rock_color",
+			"type": "color"
+		}
+	]
+}

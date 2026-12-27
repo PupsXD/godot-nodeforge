@@ -1,0 +1,89 @@
+{
+	"connections": [
+		{
+			"from_node": 1,
+			"from_port": "glow",
+			"to_node": 2,
+			"to_port": "albedo"
+		},
+		{
+			"from_node": 1,
+			"from_port": "glow",
+			"to_node": 2,
+			"to_port": "emission"
+		},
+		{
+			"from_node": 1,
+			"from_port": "alpha",
+			"to_node": 2,
+			"to_port": "alpha"
+		}
+	],
+	"cull_mode": "disabled",
+	"format_version": 1,
+	"groups": [
+		{
+			"color": [
+				0.680000007152557,
+				0.259999990463257,
+				0.119999997317791,
+				0.400000005960464
+			],
+			"id": 3,
+			"pos": [
+				70.0,
+				68.0
+			],
+			"size": [
+				720.0,
+				340.0
+			],
+			"title": "Rising Stylized Fire / Plasma Flame"
+		}
+	],
+	"next_id": 4,
+	"nodes": [
+		{
+			"id": 1,
+			"inputs": {
+				"hot_color": [
+					1.0,
+					0.94,
+					0.45,
+					1.0
+				],
+				"mid_color": [
+					1.0,
+					0.34,
+					0.04,
+					1.0
+				],
+				"scale": 5.5,
+				"speed": 2.8
+			},
+			"pos": [
+				110.0,
+				115.0
+			],
+			"props": {},
+			"type": "fx/stylized_fire"
+		},
+		{
+			"id": 2,
+			"inputs": {
+				"metallic": 0.0,
+				"roughness": 0.2
+			},
+			"pos": [
+				495.0,
+				120.0
+			],
+			"props": {},
+			"type": "out/spatial"
+		}
+	],
+	"output_path": "res://shaders/stylized_fire_fx.gdshader",
+	"render_mode": "transparent_unshaded",
+	"shader_name": "stylized_fire_fx",
+	"uniforms": []
+}

@@ -1,0 +1,1414 @@
+@tool
+extends Control
+## Main screen editor panel for NodeForge v2.1 ("Visual Logic for Humans"):
+## - Simple / Pro mode toggle (clean beginner UX by default, full ClassDB + C#/C++ in Pro)
+## - Unreal Blueprints Smart Context Drop + Auto-Wire Delta Time!
+## - Full Undo / Redo (Ctrl+Z / Ctrl+Y), Duplicate (Ctrl+D), Save & Compile (Ctrl+S)
+## - 1-Click "Attach to Selected" Scene Tree integration
+## - Live Beginner Graph Validator Banner with 1-Click Auto-Fix
+## - Inline Variable Default Value editors + Colored Comment Group Boxes (GraphFrame)
+
+const Compat = preload("res://addons/nodeforge/core/compat.gd")
+const T = preload("res://addons/nodeforge/core/graph_types.gd")
+const Registry = preload("res://addons/nodeforge/core/node_registry.gd")
+const GraphModel = preload("res://addons/nodeforge/core/graph_model.gd")
+const Templates = preload("res://addons/nodeforge/core/graph_templates.gd")
+const Validator = preload("res://addons/nodeforge/core/graph_validator.gd")
+const Compiler = preload("res://addons/nodeforge/core/compiler.gd")
+const NodeWidget = preload("res://addons/nodeforge/editor/graph_node_widget.gd")
+const SearchPopup = preload("res://addons/nodeforge/editor/node_search_popup.gd")
+
+const MAX_UNDO := 60
+
+var plugin: EditorPlugin = null
+var current_graph: RefCounted = null
+var _widgets: Dictionary = {} # node_id -> NodeWidget
+var _group_frames: Dictionary = {} # group_id -> GraphFrame
+var _pending_spawn_pos: Vector2 = Vector2(240, 160)
+var _pending_wire: Dictionary = {} # Smart Context Drop state
+var _suppress_graph_signals: bool = false
+var _pro_mode: bool = false
+
+# Undo / Redo stacks (JSON-safe Dictionary snapshots)
+var _undo_stack: Array = []
+var _redo_stack: Array = []
+var _current_issues: Array = []
+var _fit_frames_left: int = 0
+
+# UI controls
+var _graph_list: ItemList
+var _var_list_box: VBoxContainer
+var _graph_edit: GraphEdit
+var _code_panel: VBoxContainer
+var _settings_bar: HBoxContainer
+var _validator_bar: PanelContainer
+var _validator_lbl: Label
+var _validator_fix_btn: Button
+var _code_preview: CodeEdit
+var _header_preview: CodeEdit
+var _code_tabs: TabContainer
+var _status_label: Label
+var _btn_undo: Button
+var _btn_redo: Button
+var _mode_btn: Button
+var _code_btn: Button
+var _settings_btn: Button
+var _base_class_opt: OptionButton
+var _lang_opt: OptionButton
+var _output_edit: LineEdit
+var _graph_name_edit: LineEdit
+var _search_popup: PopupPanel
+var _new_var_name: LineEdit
+var _new_var_type: OptionButton
+
+# Dialogs
+var _tpl_dialog: ConfirmationDialog
+var _tpl_list: ItemList
+var _tpl_desc_lbl: Label
+var _tpl_name_edit: LineEdit
+var _tpl_base_opt: OptionButton
+var _group_dialog: ConfirmationDialog
+var _group_title_edit: LineEdit
+var _node_ctx_menu: PopupMenu
+var _ctx_node_id: int = -1
+
+func _ready() -> void:
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_build_ui()
+	_apply_mode_visibility()
+	_refresh_project_graphs()
+	if _graph_list.item_count > 0:
+		var pick_idx := 0
+		for i in _graph_list.item_count:
+			if str(_graph_list.get_item_text(i)).begins_with("smart_camera"):
+				pick_idx = i
+				break
+		_graph_list.select(pick_idx)
+		_open_graph_file(str(_graph_list.get_item_metadata(pick_idx)))
+	else:
+		_load_graph_model(Templates.create_from_template("camera_orbit_3rd", "smart_camera"))
+
+func _shortcut_input(event: InputEvent) -> void:
+	if not visible or not (event is InputEventKey) or not event.pressed or event.echo:
+		return
+	var ke := event as InputEventKey
+	if ke.ctrl_pressed:
+		if ke.keycode == KEY_Z:
+			if ke.shift_pressed:
+				redo()
+			else:
+				undo()
+			accept_event()
+		elif ke.keycode == KEY_Y:
+			redo()
+			accept_event()
+		elif ke.keycode == KEY_S:
+			save_and_compile_current()
+			accept_event()
+		elif ke.keycode == KEY_D:
+			duplicate_selected_nodes()
+			accept_event()
+		elif ke.keycode == KEY_G:
+			_open_group_dialog()
+			accept_event()
+	elif ke.shift_pressed and ke.keycode == KEY_A:
+		_pending_wire.clear()
+		_pending_spawn_pos = (_graph_edit.scroll_offset + _graph_edit.size * 0.35) / maxf(0.25, _graph_edit.zoom)
+		_search_popup.open_at(Vector2i(get_screen_position() + Vector2(280, 120)), str(current_graph.base_class) if current_graph else "Node3D", _pro_mode)
+		accept_event()
+	elif not ke.ctrl_pressed and not ke.alt_pressed and not ke.shift_pressed and ke.keycode == KEY_F:
+		var fo := get_viewport().gui_get_focus_owner()
+		if not (fo is LineEdit or fo is TextEdit or fo is CodeEdit):
+			fit_view()
+			accept_event()
+
+func _build_ui() -> void:
+	var root_vb := VBoxContainer.new()
+	root_vb.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	root_vb.add_theme_constant_override("separation", 4)
+	add_child(root_vb)
+
+	# --- PRIMARY CLEAN TOOLBAR ---
+	var tb := HBoxContainer.new()
+	tb.add_theme_constant_override("separation", 5)
+	root_vb.add_child(tb)
+
+	var btn_tpl := Button.new()
+	btn_tpl.text = "+ Template"
+	btn_tpl.tooltip_text = "Create a ready-to-use system (3rd-Person Camera, FPS, WASD Player, NavMesh AI, Raycast Gun, Health...)"
+	btn_tpl.pressed.connect(_open_template_dialog)
+	tb.add_child(btn_tpl)
+
+	var btn_add := Button.new()
+	btn_add.text = "+ Add Node"
+	btn_add.tooltip_text = "Add a node (or right-click anywhere, or drag a wire into empty space!)"
+	btn_add.pressed.connect(func():
+		_pending_wire.clear()
+		_pending_spawn_pos = (_graph_edit.scroll_offset + _graph_edit.size * 0.35) / maxf(0.25, _graph_edit.zoom)
+		_search_popup.open_at(Vector2i(get_screen_position() + Vector2(280, 110)), str(current_graph.base_class) if current_graph else "Node3D", _pro_mode)
+	)
+	tb.add_child(btn_add)
+
+	var btn_group := Button.new()
+	btn_group.text = "+ Group"
+	btn_group.tooltip_text = "Wrap selected nodes in a colored comment box"
+	btn_group.pressed.connect(_open_group_dialog)
+	tb.add_child(btn_group)
+
+	var btn_layout := Button.new()
+	btn_layout.text = "Tidy"
+	btn_layout.tooltip_text = "Auto-arrange nodes cleanly left-to-right"
+	btn_layout.pressed.connect(_auto_layout)
+	tb.add_child(btn_layout)
+
+	var btn_fit := Button.new()
+	btn_fit.text = "Fit"
+	btn_fit.tooltip_text = "Fit entire graph cleanly inside the viewport (F)"
+	btn_fit.pressed.connect(fit_view)
+	tb.add_child(btn_fit)
+
+	_btn_undo = Button.new()
+	_btn_undo.text = "↶"
+	_btn_undo.tooltip_text = "Undo (Ctrl+Z)"
+	_btn_undo.disabled = true
+	_btn_undo.pressed.connect(undo)
+	tb.add_child(_btn_undo)
+
+	_btn_redo = Button.new()
+	_btn_redo.text = "↷"
+	_btn_redo.tooltip_text = "Redo (Ctrl+Y)"
+	_btn_redo.disabled = true
+	_btn_redo.pressed.connect(redo)
+	tb.add_child(_btn_redo)
+
+	tb.add_child(VSeparator.new())
+
+	var btn_save := Button.new()
+	btn_save.text = "Save & Compile"
+	btn_save.tooltip_text = "Save graph & compile zero-overhead script (Ctrl+S)"
+	btn_save.pressed.connect(save_and_compile_current)
+	tb.add_child(btn_save)
+
+	var btn_attach := Button.new()
+	btn_attach.text = "Attach to Selected"
+	btn_attach.tooltip_text = "Compile & attach this graph's script to the currently selected node in Godot's Scene Tree!"
+	btn_attach.pressed.connect(attach_to_selected_scene_node)
+	tb.add_child(btn_attach)
+
+	tb.add_child(VSeparator.new())
+
+	_mode_btn = Button.new()
+	_mode_btn.toggle_mode = true
+	_mode_btn.button_pressed = false
+	_mode_btn.text = "Mode: Simple"
+	_mode_btn.tooltip_text = "Simple hides raw Engine APIs & code clutter. Pro unlocks 300+ ClassDB nodes & C#/C++ targets."
+	_mode_btn.toggled.connect(func(on: bool):
+		_pro_mode = on
+		_apply_mode_visibility()
+	)
+	tb.add_child(_mode_btn)
+
+	_code_btn = Button.new()
+	_code_btn.toggle_mode = true
+	_code_btn.button_pressed = false
+	_code_btn.text = "</> Code"
+	_code_btn.tooltip_text = "Peek at the live compiled GDScript / C# / C++ code"
+	_code_btn.toggled.connect(func(on: bool):
+		if _code_panel:
+			_code_panel.visible = on
+	)
+	tb.add_child(_code_btn)
+
+	_settings_btn = Button.new()
+	_settings_btn.toggle_mode = true
+	_settings_btn.button_pressed = false
+	_settings_btn.text = "⚙ Settings"
+	_settings_btn.tooltip_text = "Show/hide Node Type, Compile Target (GDScript / C# / C++), and Output Path"
+	_settings_btn.toggled.connect(func(on: bool):
+		if _settings_bar:
+			_settings_bar.visible = on
+	)
+	tb.add_child(_settings_btn)
+
+	var spacer := Control.new()
+	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tb.add_child(spacer)
+
+	_status_label = Label.new()
+	_status_label.text = "Ready"
+	_status_label.add_theme_color_override("font_color", Color(0.45, 0.95, 0.60))
+	tb.add_child(_status_label)
+
+	# --- COLLAPSIBLE SETTINGS BAR ---
+	_settings_bar = HBoxContainer.new()
+	_settings_bar.add_theme_constant_override("separation", 6)
+	_settings_bar.visible = false
+	root_vb.add_child(_settings_bar)
+
+	var lbl_cls := Label.new()
+	lbl_cls.text = "Node Type:"
+	_settings_bar.add_child(lbl_cls)
+	_base_class_opt = OptionButton.new()
+	for bc in T.BASE_CLASSES:
+		_base_class_opt.add_item(bc)
+	_base_class_opt.item_selected.connect(_on_base_class_changed)
+	_settings_bar.add_child(_base_class_opt)
+
+	var lbl_lang := Label.new()
+	lbl_lang.text = "Compile To:"
+	_settings_bar.add_child(lbl_lang)
+	_lang_opt = OptionButton.new()
+	_lang_opt.add_item("GDScript (Typed)")
+	_lang_opt.add_item("C# (.NET)")
+	_lang_opt.add_item("C++ (GDExtension)")
+	_lang_opt.item_selected.connect(_on_lang_changed)
+	_settings_bar.add_child(_lang_opt)
+
+	_graph_name_edit = LineEdit.new()
+	_graph_name_edit.placeholder_text = "ClassName"
+	_graph_name_edit.custom_minimum_size = Vector2(120, 0)
+	_graph_name_edit.text_changed.connect(func(v: String):
+		if current_graph:
+			current_graph.graph_name = v
+			_update_code_preview()
+	)
+	_settings_bar.add_child(_graph_name_edit)
+
+	_output_edit = LineEdit.new()
+	_output_edit.placeholder_text = "res://scripts/out.gd"
+	_output_edit.custom_minimum_size = Vector2(180, 0)
+	_output_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_output_edit.text_changed.connect(func(v: String):
+		if current_graph:
+			current_graph.output_path = v
+	)
+	_settings_bar.add_child(_output_edit)
+
+	var btn_open_script := Button.new()
+	btn_open_script.text = "Open Script"
+	btn_open_script.pressed.connect(_open_generated_script)
+	_settings_bar.add_child(btn_open_script)
+
+	# --- LIVE BEGINNER VALIDATOR BANNER (hidden when 0 issues!) ---
+	_validator_bar = PanelContainer.new()
+	_validator_bar.visible = false
+	var vsb := StyleBoxFlat.new()
+	vsb.bg_color = Color(0.24, 0.16, 0.08, 0.92)
+	vsb.border_color = Color(0.95, 0.65, 0.22, 0.90)
+	vsb.set_border_width_all(1)
+	vsb.set_corner_radius_all(4)
+	vsb.content_margin_left = 10
+	vsb.content_margin_right = 10
+	vsb.content_margin_top = 4
+	vsb.content_margin_bottom = 4
+	_validator_bar.add_theme_stylebox_override("panel", vsb)
+	root_vb.add_child(_validator_bar)
+
+	var vrow := HBoxContainer.new()
+	vrow.add_theme_constant_override("separation", 8)
+	_validator_bar.add_child(vrow)
+
+	_validator_lbl = Label.new()
+	_validator_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_validator_lbl.add_theme_font_size_override("font_size", 12)
+	_validator_lbl.add_theme_color_override("font_color", Color(1.0, 0.88, 0.56))
+	vrow.add_child(_validator_lbl)
+
+	_validator_fix_btn = Button.new()
+	_validator_fix_btn.text = "Auto-Fix"
+	_validator_fix_btn.pressed.connect(_apply_first_validator_fix)
+	vrow.add_child(_validator_fix_btn)
+
+	# --- MAIN 3-PANE SPLIT ---
+	var main_split := HSplitContainer.new()
+	main_split.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	root_vb.add_child(main_split)
+
+	# LEFT SIDEBAR: Project Graphs + Variables (with inline default editors!)
+	var left_vb := VBoxContainer.new()
+	left_vb.custom_minimum_size = Vector2(235, 0)
+	left_vb.add_theme_constant_override("separation", 6)
+	main_split.add_child(left_vb)
+
+	var lbl_g := Label.new()
+	lbl_g.text = "Project Graphs"
+	lbl_g.add_theme_color_override("font_color", Color(0.55, 0.88, 1.0))
+	left_vb.add_child(lbl_g)
+
+	_graph_list = ItemList.new()
+	_graph_list.custom_minimum_size = Vector2(0, 145)
+	_graph_list.item_selected.connect(func(idx: int):
+		_open_graph_file(str(_graph_list.get_item_metadata(idx)))
+	)
+	left_vb.add_child(_graph_list)
+
+	var btn_rescan := Button.new()
+	btn_rescan.text = "Refresh Graphs"
+	btn_rescan.pressed.connect(_refresh_project_graphs)
+	left_vb.add_child(btn_rescan)
+
+	left_vb.add_child(HSeparator.new())
+
+	var lbl_v := Label.new()
+	lbl_v.text = "Variables (Inspector Sliders)"
+	lbl_v.add_theme_color_override("font_color", Color(0.55, 0.95, 0.72))
+	left_vb.add_child(lbl_v)
+
+	var add_var_row := HBoxContainer.new()
+	_new_var_name = LineEdit.new()
+	_new_var_name.placeholder_text = "var name"
+	_new_var_name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_new_var_name.text_submitted.connect(func(_t): _on_add_variable())
+	add_var_row.add_child(_new_var_name)
+	_new_var_type = OptionButton.new()
+	for vt in T.VARIABLE_TYPES:
+		_new_var_type.add_item(vt)
+	add_var_row.add_child(_new_var_type)
+	var btn_add_var := Button.new()
+	btn_add_var.text = "+"
+	btn_add_var.pressed.connect(_on_add_variable)
+	add_var_row.add_child(btn_add_var)
+	left_vb.add_child(add_var_row)
+
+	var var_scroll := ScrollContainer.new()
+	var_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_var_list_box = VBoxContainer.new()
+	_var_list_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_var_list_box.add_theme_constant_override("separation", 6)
+	var_scroll.add_child(_var_list_box)
+	left_vb.add_child(var_scroll)
+
+	# CENTER + RIGHT SPLIT (GraphEdit + Collapsible Live Code Preview)
+	var right_split := HSplitContainer.new()
+	right_split.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	right_split.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	main_split.add_child(right_split)
+
+	var canvas_vb := VBoxContainer.new()
+	canvas_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	canvas_vb.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	canvas_vb.add_theme_constant_override("separation", 2)
+	right_split.add_child(canvas_vb)
+
+	_graph_edit = GraphEdit.new()
+	_graph_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_graph_edit.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_graph_edit.right_disconnects = true
+	_graph_edit.show_grid = true
+	_graph_edit.snapping_enabled = true
+	_graph_edit.snapping_distance = 20
+	if _graph_edit.has_method("set_connection_lines_thickness"):
+		_graph_edit.set_connection_lines_thickness(3.0)
+	if _graph_edit.has_method("set_show_minimap_button"):
+		_graph_edit.set_show_minimap_button(true)
+	T.register_graph_connections(_graph_edit)
+	_graph_edit.connection_request.connect(_on_connection_request)
+	_graph_edit.disconnection_request.connect(_on_disconnection_request)
+	_graph_edit.delete_nodes_request.connect(_on_delete_nodes_request)
+	_graph_edit.popup_request.connect(_on_popup_request)
+	if _graph_edit.has_signal("connection_to_empty"):
+		_graph_edit.connection_to_empty.connect(_on_connection_to_empty)
+	if _graph_edit.has_signal("connection_from_empty"):
+		_graph_edit.connection_from_empty.connect(_on_connection_from_empty)
+	if _graph_edit.has_signal("duplicate_nodes_request"):
+		_graph_edit.duplicate_nodes_request.connect(duplicate_selected_nodes)
+	if _graph_edit.has_signal("begin_node_move"):
+		_graph_edit.begin_node_move.connect(_push_undo)
+	if _graph_edit.has_signal("end_node_move"):
+		_graph_edit.end_node_move.connect(_sync_frame_rects)
+	_graph_edit.gui_input.connect(_on_graph_gui_input)
+	canvas_vb.add_child(_graph_edit)
+
+	var tip_lbl := Label.new()
+	tip_lbl.text = "  Tip: Drag wire to empty -> Smart Connect (Delta auto-wires!)  •  Double-click wire -> Insert Reroute Dot  •  F Fit View  •  Ctrl+Z/Y Undo  •  Ctrl+D Duplicate"
+	tip_lbl.add_theme_font_size_override("font_size", 11)
+	tip_lbl.modulate = Color(0.68, 0.78, 0.90)
+	canvas_vb.add_child(tip_lbl)
+
+	# RIGHT: COLLAPSIBLE LIVE CODE PREVIEW
+	_code_panel = VBoxContainer.new()
+	_code_panel.custom_minimum_size = Vector2(360, 0)
+	_code_panel.visible = false
+	right_split.add_child(_code_panel)
+	right_split.split_offset = -380
+
+	var lbl_code := Label.new()
+	lbl_code.text = "Live Compiled Output (Zero Runtime Overhead)"
+	lbl_code.add_theme_color_override("font_color", Color(1.0, 0.84, 0.42))
+	_code_panel.add_child(lbl_code)
+
+	_code_tabs = TabContainer.new()
+	_code_tabs.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_code_panel.add_child(_code_tabs)
+
+	_code_preview = CodeEdit.new()
+	_code_preview.name = "Source"
+	_code_preview.editable = false
+	_code_preview.gutters_draw_line_numbers = true
+	_code_preview.add_theme_font_size_override("font_size", 12)
+	_code_tabs.add_child(_code_preview)
+
+	_header_preview = CodeEdit.new()
+	_header_preview.name = "Header (.h)"
+	_header_preview.editable = false
+	_header_preview.gutters_draw_line_numbers = true
+	_header_preview.add_theme_font_size_override("font_size", 12)
+	_code_tabs.add_child(_header_preview)
+
+	# Search Popup & Dialogs
+	_search_popup = SearchPopup.new()
+	_search_popup.node_chosen.connect(_on_node_chosen)
+	add_child(_search_popup)
+
+	_build_template_dialog()
+
+	_group_dialog = ConfirmationDialog.new()
+	_group_dialog.title = "Add Comment Group Frame"
+	var gvb := VBoxContainer.new()
+	_group_title_edit = LineEdit.new()
+	_group_title_edit.placeholder_text = "e.g. Camera Orbit & Shake"
+	gvb.add_child(_group_title_edit)
+	_group_dialog.add_child(gvb)
+	_group_dialog.confirmed.connect(_on_confirm_add_group)
+	add_child(_group_dialog)
+
+	_node_ctx_menu = PopupMenu.new()
+	_node_ctx_menu.add_item("Duplicate Node (Ctrl+D)", 1)
+	_node_ctx_menu.add_item("Disconnect All Wires", 2)
+	_node_ctx_menu.add_item("Wrap Selected in Group (Ctrl+G)", 3)
+	_node_ctx_menu.add_separator()
+	_node_ctx_menu.add_item("Delete Node", 4)
+	_node_ctx_menu.id_pressed.connect(_on_node_ctx_action)
+	add_child(_node_ctx_menu)
+
+func _build_template_dialog() -> void:
+	_tpl_dialog = ConfirmationDialog.new()
+	_tpl_dialog.title = "New Graph From Starter Template"
+	_tpl_dialog.ok_button_text = "Create Graph"
+
+	var vb := VBoxContainer.new()
+	vb.custom_minimum_size = Vector2(480, 360)
+	vb.add_theme_constant_override("separation", 8)
+	_tpl_dialog.add_child(vb)
+
+	var lbl_pick := Label.new()
+	lbl_pick.text = "Pick a ready-to-use game system (every slider is editable inside the blocks!):"
+	lbl_pick.add_theme_font_size_override("font_size", 12)
+	vb.add_child(lbl_pick)
+
+	_tpl_list = ItemList.new()
+	_tpl_list.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	var tpls := Templates.list_templates()
+	for t in tpls:
+		var idx := _tpl_list.add_item(str(t.title))
+		_tpl_list.set_item_metadata(idx, t)
+	_tpl_list.item_selected.connect(_on_template_selected)
+	vb.add_child(_tpl_list)
+
+	_tpl_desc_lbl = Label.new()
+	_tpl_desc_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_tpl_desc_lbl.add_theme_font_size_override("font_size", 11)
+	_tpl_desc_lbl.add_theme_color_override("font_color", Color(0.76, 0.90, 1.0))
+	vb.add_child(_tpl_desc_lbl)
+
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	var l_nm := Label.new()
+	l_nm.text = "Name:"
+	row.add_child(l_nm)
+	_tpl_name_edit = LineEdit.new()
+	_tpl_name_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(_tpl_name_edit)
+
+	var l_bc := Label.new()
+	l_bc.text = "Node:"
+	row.add_child(l_bc)
+	_tpl_base_opt = OptionButton.new()
+	for bc in T.BASE_CLASSES:
+		_tpl_base_opt.add_item(bc)
+	row.add_child(_tpl_base_opt)
+	vb.add_child(row)
+
+	_tpl_dialog.confirmed.connect(_on_confirm_template)
+	add_child(_tpl_dialog)
+
+func _sync_frame_rects() -> void:
+	if current_graph == null:
+		return
+	for grp in current_graph.groups:
+		var gid := int(grp.get("id", 0))
+		if _group_frames.has(gid) and is_instance_valid(_group_frames[gid]):
+			var gf = _group_frames[gid]
+			grp["pos"] = [snappedf(gf.position_offset.x, 1.0), snappedf(gf.position_offset.y, 1.0)]
+			grp["size"] = [snappedf(gf.size.x, 1.0), snappedf(gf.size.y, 1.0)]
+
+# --- UNDO / REDO ---
+func _push_undo() -> void:
+	if current_graph == null:
+		return
+	_sync_frame_rects()
+	_undo_stack.append(current_graph.to_dict().duplicate(true))
+	if _undo_stack.size() > MAX_UNDO:
+		_undo_stack.pop_front()
+	_redo_stack.clear()
+	_sync_undo_buttons()
+
+func _sync_undo_buttons() -> void:
+	if _btn_undo:
+		_btn_undo.disabled = _undo_stack.is_empty()
+	if _btn_redo:
+		_btn_redo.disabled = _redo_stack.is_empty()
+
+func undo() -> bool:
+	if current_graph == null or _undo_stack.is_empty():
+		return false
+	_redo_stack.append(current_graph.to_dict().duplicate(true))
+	var prev: Dictionary = _undo_stack.pop_back()
+	current_graph.apply_dict(prev)
+	_reload_ui_from_current_graph()
+	_sync_undo_buttons()
+	return true
+
+func redo() -> bool:
+	if current_graph == null or _redo_stack.is_empty():
+		return false
+	_undo_stack.append(current_graph.to_dict().duplicate(true))
+	var nxt: Dictionary = _redo_stack.pop_back()
+	current_graph.apply_dict(nxt)
+	_reload_ui_from_current_graph()
+	_sync_undo_buttons()
+	return true
+
+func duplicate_selected_nodes() -> int:
+	if current_graph == null:
+		return 0
+	var sel_ids: Array[int] = []
+	for id in _widgets:
+		var w: NodeWidget = _widgets[id]
+		if w.selected:
+			sel_ids.append(int(id))
+	if sel_ids.is_empty():
+		return 0
+	_push_undo()
+	var id_map: Dictionary = {} # old_id -> new_id
+	for old_id in sel_ids:
+		var orig: Dictionary = current_graph.find_node(old_id)
+		if orig.is_empty():
+			continue
+		var p = orig.get("pos", [0.0, 0.0])
+		var new_pos := Vector2(float(p[0]) + 40.0, float(p[1]) + 40.0)
+		var cloned: Dictionary = current_graph.add_node(
+			str(orig.get("type", "")),
+			new_pos,
+			orig.get("props", {}),
+			orig.get("inputs", {})
+		)
+		id_map[old_id] = int(cloned.id)
+	# Also duplicate internal wires connecting duplicated nodes!
+	var orig_conns: Array = current_graph.connections.duplicate(true)
+	for c in orig_conns:
+		var fn := int(c.from_node)
+		var tn := int(c.to_node)
+		if id_map.has(fn) and id_map.has(tn):
+			current_graph.add_connection(int(id_map[fn]), str(c.from_port), int(id_map[tn]), str(c.to_port), false)
+	_rebuild_canvas()
+	for new_id in id_map.values():
+		if _widgets.has(int(new_id)):
+			_widgets[int(new_id)].selected = true
+	_update_code_preview()
+	return id_map.size()
+
+func _apply_mode_visibility() -> void:
+	_mode_btn.text = "Mode: Pro" if _pro_mode else "Mode: Simple"
+	_code_btn.set_pressed_no_signal(_pro_mode)
+	_settings_btn.set_pressed_no_signal(_pro_mode)
+	_code_panel.visible = _pro_mode
+	_settings_bar.visible = _pro_mode
+
+func _refresh_project_graphs() -> void:
+	_graph_list.clear()
+	var found: Array[String] = []
+	_scan_dir_for_graphs("res://", found)
+	found.sort()
+	for p in found:
+		var idx := _graph_list.add_item(p.get_file())
+		_graph_list.set_item_metadata(idx, p)
+		_graph_list.set_item_tooltip(idx, p)
+
+func _scan_dir_for_graphs(dir_path: String, out: Array[String]) -> void:
+	var da := DirAccess.open(dir_path)
+	if not da:
+		return
+	da.list_dir_begin()
+	var fname := da.get_next()
+	while not fname.is_empty():
+		if fname.begins_with(".") or fname == "addons":
+			fname = da.get_next()
+			continue
+		var full := dir_path.path_join(fname)
+		if da.current_is_dir():
+			_scan_dir_for_graphs(full, out)
+		elif fname.ends_with(".nfg.json"):
+			out.append(full)
+		fname = da.get_next()
+	da.list_dir_end()
+
+func _open_graph_file(path: String) -> void:
+	var g = GraphModel.load_from_file(path)
+	if g:
+		_load_graph_model(g)
+
+func _process(_delta: float) -> void:
+	if _fit_frames_left > 0 and visible:
+		_fit_frames_left -= 1
+		if _fit_frames_left == 0:
+			fit_view()
+
+func request_fit_view() -> void:
+	_fit_frames_left = 2
+
+func _load_graph_model(graph: RefCounted) -> void:
+	current_graph = graph
+	_undo_stack.clear()
+	_redo_stack.clear()
+	_sync_undo_buttons()
+	_reload_ui_from_current_graph()
+	request_fit_view()
+
+func fit_view() -> void:
+	if _graph_edit == null or _widgets.is_empty():
+		return
+	var min_p := Vector2(INF, INF)
+	var max_p := Vector2(-INF, -INF)
+	for id in _widgets:
+		var w: NodeWidget = _widgets[id]
+		if not is_instance_valid(w):
+			continue
+		var sz := Vector2(maxf(250.0, w.size.x), maxf(115.0, w.size.y))
+		min_p.x = minf(min_p.x, w.position_offset.x)
+		min_p.y = minf(min_p.y, w.position_offset.y)
+		max_p.x = maxf(max_p.x, w.position_offset.x + sz.x)
+		max_p.y = maxf(max_p.y, w.position_offset.y + sz.y)
+	for gid in _group_frames:
+		var gf = _group_frames[gid]
+		if not is_instance_valid(gf):
+			continue
+		min_p.x = minf(min_p.x, gf.position_offset.x)
+		min_p.y = minf(min_p.y, gf.position_offset.y)
+		max_p.x = maxf(max_p.x, gf.position_offset.x + gf.size.x)
+		max_p.y = maxf(max_p.y, gf.position_offset.y + gf.size.y)
+	if min_p.x == INF:
+		return
+	var vp := _graph_edit.size
+	if vp.x < 120.0 or vp.y < 120.0:
+		vp = Vector2(960.0, 720.0)
+	var span := (max_p - min_p).max(Vector2(200.0, 150.0))
+	var z := clampf(minf((vp.x - 80.0) / span.x, (vp.y - 110.0) / span.y), 0.45, 1.0)
+	_graph_edit.zoom = z
+	var center := (min_p + max_p) * 0.5
+	_graph_edit.scroll_offset = center * z - Vector2(vp.x * 0.5, vp.y * 0.5 + 18.0)
+
+func _on_graph_gui_input(event: InputEvent) -> void:
+	if current_graph == null or not (event is InputEventMouseButton):
+		return
+	var mb := event as InputEventMouseButton
+	if mb.button_index == MOUSE_BUTTON_LEFT and mb.pressed and mb.double_click and _graph_edit.has_method("get_closest_connection_at_point"):
+		var hit: Dictionary = _graph_edit.get_closest_connection_at_point(mb.position, 14.0)
+		if hit.is_empty():
+			return
+		var fw := _find_widget_by_name(hit.get("from_node", &""))
+		var tw := _find_widget_by_name(hit.get("to_node", &""))
+		if not fw or not tw:
+			return
+		var fp := int(hit.get("from_port", -1))
+		var tp := int(hit.get("to_port", -1))
+		var fn := fw.get_output_port_name(fp)
+		var tn := tw.get_input_port_name(tp)
+		if fn.is_empty() or tn.is_empty():
+			return
+		_push_undo()
+		var is_ex := fw.is_output_exec(fp)
+		current_graph.remove_connection(fw.node_id, fn, tw.node_id, tn)
+		var spawn_pos := (_graph_edit.scroll_offset + mb.position) / maxf(0.25, _graph_edit.zoom) - Vector2(24.0, 18.0)
+		var dot_nd: Dictionary = current_graph.add_node("flow/reroute" if is_ex else "util/reroute", spawn_pos)
+		current_graph.add_connection(fw.node_id, fn, int(dot_nd.id), "in", is_ex)
+		current_graph.add_connection(int(dot_nd.id), "out", tw.node_id, tn, is_ex)
+		_rebuild_canvas()
+		_update_code_preview()
+		accept_event()
+
+func _reload_ui_from_current_graph() -> void:
+	if current_graph == null:
+		return
+	_suppress_graph_signals = true
+	_graph_name_edit.text = str(current_graph.graph_name)
+	_output_edit.text = str(current_graph.output_path)
+
+	var bc_idx := T.BASE_CLASSES.find(str(current_graph.base_class))
+	_base_class_opt.selected = maxi(0, bc_idx)
+
+	var lang_idx := T.TARGET_LANGUAGES.find(str(current_graph.target_language))
+	_lang_opt.selected = maxi(0, lang_idx)
+
+	_rebuild_variable_panel()
+	_rebuild_canvas()
+	_suppress_graph_signals = false
+	_update_code_preview()
+
+func _rebuild_variable_panel() -> void:
+	for ch in _var_list_box.get_children():
+		ch.queue_free()
+	if not current_graph:
+		return
+	for v in current_graph.variables:
+		var vname := str(v.get("name", ""))
+		var vtype := str(v.get("type", T.FLOAT))
+		var card := VBoxContainer.new()
+		card.add_theme_constant_override("separation", 3)
+
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 4)
+
+		var dot := ColorRect.new()
+		dot.color = T.port_color(vtype)
+		dot.custom_minimum_size = Vector2(8, 8)
+		dot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		row.add_child(dot)
+
+		var lbl := Label.new()
+		lbl.text = vname
+		lbl.tooltip_text = "%s (%s)" % [vname, T.friendly_type(vtype)]
+		lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		lbl.add_theme_font_size_override("font_size", 11)
+		row.add_child(lbl)
+
+		var exp_cb := CheckBox.new()
+		exp_cb.tooltip_text = "Show slider in Godot Inspector (@export)"
+		exp_cb.button_pressed = bool(v.get("exported", true))
+		exp_cb.toggled.connect(func(on: bool):
+			_push_undo()
+			v["exported"] = on
+			_update_code_preview()
+		)
+		row.add_child(exp_cb)
+
+		var btn_get := Button.new()
+		btn_get.text = "Get"
+		btn_get.pressed.connect(func(): _spawn_var_node("var/get", vname))
+		row.add_child(btn_get)
+
+		var btn_set := Button.new()
+		btn_set.text = "Set"
+		btn_set.pressed.connect(func(): _spawn_var_node("var/set", vname))
+		row.add_child(btn_set)
+
+		var btn_del := Button.new()
+		btn_del.text = "×"
+		btn_del.pressed.connect(func():
+			_push_undo()
+			current_graph.remove_variable(vname)
+			_rebuild_variable_panel()
+			_rebuild_canvas()
+			_update_code_preview()
+		)
+		row.add_child(btn_del)
+		card.add_child(row)
+
+		# Inline default value editor so users can tune variable defaults right in NodeForge!
+		var val_ed := _create_var_default_editor(v)
+		if val_ed:
+			var val_row := HBoxContainer.new()
+			val_row.add_theme_constant_override("separation", 4)
+			var dlbl := Label.new()
+			dlbl.text = "  Default:"
+			dlbl.add_theme_font_size_override("font_size", 10)
+			dlbl.modulate = Color(0.68, 0.76, 0.86)
+			val_row.add_child(dlbl)
+			val_ed.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			val_row.add_child(val_ed)
+			card.add_child(val_row)
+
+		_var_list_box.add_child(card)
+
+func _create_var_default_editor(v: Dictionary) -> Control:
+	var vtype := str(v.get("type", T.FLOAT))
+	var cur = v.get("default", T.default_value(vtype))
+	match vtype:
+		T.FLOAT:
+			var sb := SpinBox.new()
+			sb.min_value = -100000.0
+			sb.max_value = 100000.0
+			sb.step = 0.1
+			sb.value = float(cur) if cur != null else 0.0
+			sb.value_changed.connect(func(nv: float):
+				v["default"] = nv
+				_update_code_preview()
+			)
+			return sb
+		T.INT:
+			var sb := SpinBox.new()
+			sb.min_value = -100000
+			sb.max_value = 100000
+			sb.step = 1
+			sb.rounded = true
+			sb.value = int(cur) if cur != null else 0
+			sb.value_changed.connect(func(nv: float):
+				v["default"] = int(nv)
+				_update_code_preview()
+			)
+			return sb
+		T.BOOL:
+			var cb := CheckBox.new()
+			cb.text = "True"
+			cb.button_pressed = bool(cur)
+			cb.toggled.connect(func(nv: bool):
+				v["default"] = nv
+				_update_code_preview()
+			)
+			return cb
+		T.STRING, T.NODE_PATH:
+			var le := LineEdit.new()
+			le.text = str(cur) if cur != null else ""
+			le.text_changed.connect(func(nv: String):
+				v["default"] = nv
+				_update_code_preview()
+			)
+			return le
+		T.VEC3:
+			var arr := [0.0, 0.0, 0.0]
+			if cur is Array and cur.size() >= 3:
+				arr = [float(cur[0]), float(cur[1]), float(cur[2])]
+			var hb := HBoxContainer.new()
+			hb.add_theme_constant_override("separation", 2)
+			for i in 3:
+				var sb := SpinBox.new()
+				sb.min_value = -10000.0
+				sb.max_value = 10000.0
+				sb.step = 0.25
+				sb.value = float(arr[i])
+				sb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+				var idx := i
+				sb.value_changed.connect(func(nv: float):
+					var a = v.get("default", [0.0, 0.0, 0.0])
+					if not (a is Array) or a.size() < 3:
+						a = [0.0, 0.0, 0.0]
+					a[idx] = nv
+					v["default"] = a
+					_update_code_preview()
+				)
+				hb.add_child(sb)
+			return hb
+	return null
+
+func _spawn_var_node(node_type: String, vname: String) -> void:
+	if not current_graph:
+		return
+	_push_undo()
+	var pos := (_graph_edit.scroll_offset + _graph_edit.size * 0.35) / maxf(0.25, _graph_edit.zoom)
+	current_graph.add_node(node_type, pos, { "var_name": vname })
+	_rebuild_canvas()
+	_update_code_preview()
+
+func _rebuild_canvas() -> void:
+	_sync_frame_rects()
+	_graph_edit.clear_connections()
+	for id in _widgets:
+		var w = _widgets[id]
+		if is_instance_valid(w):
+			_graph_edit.remove_child(w)
+			w.queue_free()
+	_widgets.clear()
+	for gid in _group_frames:
+		var gf = _group_frames[gid]
+		if is_instance_valid(gf):
+			_graph_edit.remove_child(gf)
+			gf.queue_free()
+	_group_frames.clear()
+	if not current_graph:
+		return
+
+	# 1. Render Comment Group Frames behind nodes
+	if ClassDB.class_exists("GraphFrame"):
+		for grp in current_graph.groups:
+			var gf = ClassDB.instantiate("GraphFrame")
+			if gf == null:
+				continue
+			var gid := int(grp.get("id", 0))
+			gf.name = "NFGroup_%d" % gid
+			gf.title = str(grp.get("title", "Group"))
+			var p = grp.get("pos", [40.0, 40.0])
+			var s = grp.get("size", [520.0, 260.0])
+			var c = grp.get("color", [0.20, 0.34, 0.56, 0.42])
+			gf.position_offset = Vector2(float(p[0]), float(p[1]))
+			gf.size = Vector2(float(s[0]), float(s[1]))
+			gf.autoshrink_enabled = false
+			gf.tint_color_enabled = true
+			gf.tint_color = Color(float(c[0]), float(c[1]), float(c[2]), float(c[3]))
+			gf.dragged.connect(func(_from_pos: Vector2, to_pos: Vector2):
+				grp["pos"] = [snappedf(to_pos.x, 1.0), snappedf(to_pos.y, 1.0)]
+			)
+			if gf.has_signal("resize_end"):
+				gf.resize_end.connect(func(new_sz: Vector2):
+					grp["size"] = [snappedf(new_sz.x, 1.0), snappedf(new_sz.y, 1.0)]
+				)
+			_graph_edit.add_child(gf)
+			_group_frames[gid] = gf
+
+	# 2. Render GraphNodes
+	for nd in current_graph.nodes:
+		var w := NodeWidget.new()
+		w.setup(nd, current_graph)
+		w.data_changed.connect(_update_code_preview)
+		w.dragged.connect(func(_from_pos: Vector2, to_pos: Vector2):
+			nd["pos"] = [snappedf(to_pos.x, 1.0), snappedf(to_pos.y, 1.0)]
+		)
+		_graph_edit.add_child(w)
+		_widgets[int(nd.id)] = w
+
+	# Auto-attach nodes enclosed in Comment Group Frames so dragging a frame drags its nodes!
+	if _graph_edit.has_method("attach_graph_element_to_frame"):
+		for gid in _group_frames:
+			var gf = _group_frames[gid]
+			var rect := Rect2(gf.position_offset, gf.size)
+			for nid in _widgets:
+				var w: NodeWidget = _widgets[nid]
+				if rect.has_point(w.position_offset + Vector2(24, 24)):
+					_graph_edit.attach_graph_element_to_frame(w.name, gf.name)
+
+	# 3. Restore wires
+	for c in current_graph.connections:
+		var fw: NodeWidget = _widgets.get(int(c.from_node), null)
+		var tw: NodeWidget = _widgets.get(int(c.to_node), null)
+		if fw and tw:
+			var fp := fw.find_output_port_index(str(c.from_port))
+			var tp := tw.find_input_port_index(str(c.to_port))
+			if fp >= 0 and tp >= 0:
+				_graph_edit.connect_node(fw.name, fp, tw.name, tp)
+
+func _find_widget_by_name(wname: StringName) -> NodeWidget:
+	for id in _widgets:
+		var w: NodeWidget = _widgets[id]
+		if w.name == wname:
+			return w
+	return null
+
+func _find_group_id_by_name(gname: StringName) -> int:
+	for gid in _group_frames:
+		if _group_frames[gid].name == gname:
+			return int(gid)
+	return -1
+
+## Beginner Quality-of-Life: when wiring an exec pin from Every Frame / Every Physics Tick
+## (or any chain descending from one) into a node that accepts `delta`, auto-connect Delta Time!
+func _auto_wire_delta_if_helpful(from_node_id: int, to_node_id: int) -> void:
+	if current_graph == null:
+		return
+	var to_nd: Dictionary = current_graph.find_node(to_node_id)
+	if to_nd.is_empty():
+		return
+	var to_def := Registry.get_def(str(to_nd.get("type", "")), str(current_graph.base_class))
+	var wants_delta := false
+	for ip in to_def.get("inputs", []):
+		if str(ip.name) == "delta":
+			wants_delta = true
+			break
+	if not wants_delta or not current_graph.get_input_connection(to_node_id, "delta").is_empty():
+		return
+	var from_nd: Dictionary = current_graph.find_node(from_node_id)
+	var ft := str(from_nd.get("type", ""))
+	if ft == "event/process" or ft == "event/physics_process":
+		current_graph.add_connection(from_node_id, "delta", to_node_id, "delta", false)
+	else:
+		var up_evt := Validator._find_upstream_delta_event(current_graph, from_node_id, 0)
+		if up_evt > 0:
+			current_graph.add_connection(up_evt, "delta", to_node_id, "delta", false)
+
+func _on_connection_request(from_node: StringName, from_port: int, to_node: StringName, to_port: int) -> void:
+	if _suppress_graph_signals or not current_graph:
+		return
+	var fw := _find_widget_by_name(from_node)
+	var tw := _find_widget_by_name(to_node)
+	if not fw or not tw or fw == tw:
+		return
+	var f_name := fw.get_output_port_name(from_port)
+	var t_name := tw.get_input_port_name(to_port)
+	if f_name.is_empty() or t_name.is_empty():
+		return
+	_push_undo()
+	var is_exec := fw.is_output_exec(from_port)
+	current_graph.add_connection(fw.node_id, f_name, tw.node_id, t_name, is_exec)
+	if is_exec:
+		_auto_wire_delta_if_helpful(fw.node_id, tw.node_id)
+	_rebuild_canvas()
+	_update_code_preview()
+
+func _on_disconnection_request(from_node: StringName, from_port: int, to_node: StringName, to_port: int) -> void:
+	if _suppress_graph_signals or not current_graph:
+		return
+	var fw := _find_widget_by_name(from_node)
+	var tw := _find_widget_by_name(to_node)
+	if not fw or not tw:
+		return
+	_push_undo()
+	current_graph.remove_connection(fw.node_id, fw.get_output_port_name(from_port), tw.node_id, tw.get_input_port_name(to_port))
+	_rebuild_canvas()
+	_update_code_preview()
+
+func _on_connection_to_empty(from_node: StringName, from_port: int, release_position: Vector2) -> void:
+	if not current_graph:
+		return
+	var fw := _find_widget_by_name(from_node)
+	if not fw:
+		return
+	var p_name := fw.get_output_port_name(from_port)
+	var p_type := fw.get_nf_output_port_type(from_port)
+	if p_name.is_empty():
+		return
+	_pending_spawn_pos = (_graph_edit.scroll_offset + release_position) / maxf(0.25, _graph_edit.zoom)
+	_pending_wire = {
+		"node_id": fw.node_id,
+		"port_name": p_name,
+		"port_type": p_type,
+		"from_output": true,
+	}
+	var screen_pt := Vector2i(_graph_edit.get_screen_position() + release_position)
+	_search_popup.open_filtered(screen_pt, str(current_graph.base_class), p_type, true, _pro_mode)
+
+func _on_connection_from_empty(to_node: StringName, to_port: int, release_position: Vector2) -> void:
+	if not current_graph:
+		return
+	var tw := _find_widget_by_name(to_node)
+	if not tw:
+		return
+	var p_name := tw.get_input_port_name(to_port)
+	var p_type := tw.get_nf_input_port_type(to_port)
+	if p_name.is_empty():
+		return
+	_pending_spawn_pos = (_graph_edit.scroll_offset + release_position) / maxf(0.25, _graph_edit.zoom) - Vector2(220.0, 0.0)
+	_pending_wire = {
+		"node_id": tw.node_id,
+		"port_name": p_name,
+		"port_type": p_type,
+		"from_output": false,
+	}
+	var screen_pt := Vector2i(_graph_edit.get_screen_position() + release_position)
+	_search_popup.open_filtered(screen_pt, str(current_graph.base_class), p_type, false, _pro_mode)
+
+func _on_delete_nodes_request(node_names: Array[StringName]) -> void:
+	if not current_graph or node_names.is_empty():
+		return
+	_push_undo()
+	for nm in node_names:
+		var w := _find_widget_by_name(nm)
+		if w:
+			current_graph.remove_node(w.node_id)
+		else:
+			var gid := _find_group_id_by_name(nm)
+			if gid >= 0:
+				current_graph.remove_group(gid)
+	_rebuild_canvas()
+	_update_code_preview()
+
+func _on_popup_request(at_position: Vector2) -> void:
+	if not current_graph:
+		return
+	var click_graph_pos := (_graph_edit.scroll_offset + at_position) / maxf(0.25, _graph_edit.zoom)
+	for id in _widgets:
+		var w: NodeWidget = _widgets[id]
+		if is_instance_valid(w) and Rect2(w.position_offset, w.size).has_point(click_graph_pos):
+			_ctx_node_id = int(id)
+			w.selected = true
+			_node_ctx_menu.position = Vector2i(_graph_edit.get_screen_position() + at_position)
+			_node_ctx_menu.popup()
+			return
+	_pending_wire.clear()
+	_pending_spawn_pos = click_graph_pos
+	var screen_pt := Vector2i(_graph_edit.get_screen_position() + at_position)
+	_search_popup.open_at(screen_pt, str(current_graph.base_class), _pro_mode)
+
+func _on_node_ctx_action(action_id: int) -> void:
+	if current_graph == null or _ctx_node_id <= 0:
+		return
+	match action_id:
+		1:
+			duplicate_selected_nodes()
+		2:
+			_push_undo()
+			for i in range(current_graph.connections.size() - 1, -1, -1):
+				var c: Dictionary = current_graph.connections[i]
+				if int(c.from_node) == _ctx_node_id or int(c.to_node) == _ctx_node_id:
+					current_graph.connections.remove_at(i)
+			_rebuild_canvas()
+			_update_code_preview()
+		3:
+			_open_group_dialog()
+		4:
+			_push_undo()
+			current_graph.remove_node(_ctx_node_id)
+			_rebuild_canvas()
+			_update_code_preview()
+
+func _on_node_chosen(node_type: String) -> void:
+	if not current_graph:
+		return
+	_push_undo()
+	var new_nd: Dictionary = current_graph.add_node(node_type, _pending_spawn_pos)
+	if not _pending_wire.is_empty():
+		var def := Registry.get_def(node_type, str(current_graph.base_class))
+		var from_output := bool(_pending_wire.get("from_output", true))
+		var p_type := str(_pending_wire.get("port_type", T.VARIANT))
+		var compat_port := Registry.find_compatible_port(def, p_type, from_output)
+		if not compat_port.is_empty():
+			var is_exec := (p_type == T.EXEC)
+			if from_output:
+				current_graph.add_connection(int(_pending_wire.node_id), str(_pending_wire.port_name), int(new_nd.id), compat_port, is_exec)
+				if is_exec:
+					_auto_wire_delta_if_helpful(int(_pending_wire.node_id), int(new_nd.id))
+			else:
+				current_graph.add_connection(int(new_nd.id), compat_port, int(_pending_wire.node_id), str(_pending_wire.port_name), is_exec)
+				if is_exec:
+					_auto_wire_delta_if_helpful(int(new_nd.id), int(_pending_wire.node_id))
+		_pending_wire.clear()
+	_rebuild_canvas()
+	_update_code_preview()
+
+func _on_add_variable() -> void:
+	if not current_graph:
+		return
+	var vn := _new_var_name.text.strip_edges()
+	if vn.is_empty():
+		return
+	_push_undo()
+	var vt := T.VARIABLE_TYPES[_new_var_type.selected]
+	current_graph.add_variable(vn, vt, T.default_value(vt), true)
+	_new_var_name.text = ""
+	_rebuild_variable_panel()
+	_rebuild_canvas()
+	_update_code_preview()
+
+func _on_base_class_changed(idx: int) -> void:
+	if _suppress_graph_signals or not current_graph:
+		return
+	_push_undo()
+	current_graph.base_class = T.BASE_CLASSES[idx]
+	_update_code_preview()
+
+func _on_lang_changed(idx: int) -> void:
+	if _suppress_graph_signals or not current_graph:
+		return
+	_push_undo()
+	current_graph.target_language = T.TARGET_LANGUAGES[idx]
+	current_graph.sync_output_extension()
+	_output_edit.text = str(current_graph.output_path)
+	_update_code_preview()
+
+func _auto_layout() -> void:
+	if not current_graph:
+		return
+	_push_undo()
+	var y_cursor := 70.0
+	var placed := {}
+	for n in current_graph.nodes:
+		if str(n.get("type", "")).begins_with("event/"):
+			_layout_chain(int(n.id), 70.0, y_cursor, placed)
+			y_cursor += 300.0
+	var orphan_x := 70.0
+	for n in current_graph.nodes:
+		if not placed.has(int(n.id)):
+			n["pos"] = [orphan_x, y_cursor]
+			orphan_x += 290.0
+	_rebuild_canvas()
+
+func _layout_chain(node_id: int, x: float, y: float, placed: Dictionary) -> void:
+	if placed.has(node_id):
+		return
+	placed[node_id] = true
+	var n: Dictionary = current_graph.find_node(node_id)
+	if n.is_empty():
+		return
+	n["pos"] = [x, y]
+	var sub_y := y + 145.0
+	for c in current_graph.connections:
+		if int(c.to_node) == node_id and not placed.has(int(c.from_node)):
+			_layout_chain(int(c.from_node), maxf(20.0, x - 270.0), sub_y, placed)
+			sub_y += 120.0
+	var next_y := y
+	for c in current_graph.connections:
+		if int(c.from_node) == node_id and str(c.from_port) in ["out", "true", "false", "collected", "hurt", "died", "hit", "miss", "then_0", "then_1", "then_2", "body", "done"]:
+			_layout_chain(int(c.to_node), x + 330.0, next_y, placed)
+			next_y += 180.0
+
+func _refresh_validator_banner() -> void:
+	if not current_graph:
+		_validator_bar.visible = false
+		return
+	_current_issues = Validator.validate(current_graph)
+	if _current_issues.is_empty():
+		_validator_bar.visible = false
+		return
+	# Prioritize errors > warnings > tips
+	var chosen: Dictionary = _current_issues[0]
+	for iss in _current_issues:
+		if str(iss.severity) == "error":
+			chosen = iss
+			break
+	var icon := "✖ " if str(chosen.severity) == "error" else ("⚠ " if str(chosen.severity) == "warning" else "💡 ")
+	var extra := (" (+%d more)" % (_current_issues.size() - 1)) if _current_issues.size() > 1 else ""
+	_validator_lbl.text = "%s%s%s" % [icon, str(chosen.message), extra]
+	_validator_fix_btn.visible = not str(chosen.get("fix_kind", "")).is_empty()
+	_validator_bar.visible = true
+
+func _apply_first_validator_fix() -> void:
+	if current_graph == null or _current_issues.is_empty():
+		return
+	var target_issue: Dictionary = {}
+	for iss in _current_issues:
+		if str(iss.severity) == "error" and not str(iss.get("fix_kind", "")).is_empty():
+			target_issue = iss
+			break
+	if target_issue.is_empty():
+		for iss in _current_issues:
+			if not str(iss.get("fix_kind", "")).is_empty():
+				target_issue = iss
+				break
+	if target_issue.is_empty():
+		return
+	_push_undo()
+	if Validator.apply_fix(current_graph, target_issue):
+		_reload_ui_from_current_graph()
+
+func _update_code_preview() -> void:
+	if not current_graph:
+		return
+	var res := Compiler.compile_graph(current_graph)
+	_code_preview.text = str(res.get("code", ""))
+	_header_preview.text = str(res.get("header", "// Header only generated for C++ (GDExtension) target"))
+	if res.get("ok", false):
+		_status_label.text = "OK (%s · %.2f ms)" % [str(res.language).to_upper(), float(res.elapsed_ms)]
+		_status_label.add_theme_color_override("font_color", Color(0.42, 0.96, 0.58))
+	else:
+		var errs: Array = res.get("errors", [])
+		_status_label.text = "Errors (%d): %s" % [errs.size(), str(errs[0]) if not errs.is_empty() else ""]
+		_status_label.add_theme_color_override("font_color", Color(1.0, 0.42, 0.42))
+	_refresh_validator_banner()
+
+func save_and_compile_current() -> void:
+	if not current_graph:
+		return
+	_sync_frame_rects()
+	current_graph.save_to_file()
+	var res := Compiler.compile_and_write(current_graph)
+	_update_code_preview()
+	if res.get("written", false):
+		_status_label.text = "Saved -> %s (%.2f ms)" % [str(res.output_path).get_file(), float(res.elapsed_ms)]
+		Compat.scan_filesystem(plugin)
+		_refresh_project_graphs()
+
+func attach_to_selected_scene_node() -> void:
+	if not current_graph:
+		return
+	if str(current_graph.target_language) != "gdscript":
+		_status_label.text = "Attach works with GDScript target (switch in ⚙ Settings)"
+		_status_label.add_theme_color_override("font_color", Color(1.0, 0.78, 0.35))
+		return
+	save_and_compile_current()
+	var selected := Compat.get_selected_nodes(plugin)
+	if selected.is_empty():
+		_status_label.text = "Select a node in the Scene Tree first, then click Attach!"
+		_status_label.add_theme_color_override("font_color", Color(1.0, 0.78, 0.35))
+		return
+	var target_node: Node = selected[0] as Node
+	if target_node == null:
+		return
+	var req_cls := str(current_graph.base_class)
+	if not ClassDB.is_parent_class(target_node.get_class(), req_cls) and target_node.get_class() != req_cls:
+		_status_label.text = "Cannot attach '%s' graph to '%s' (%s)" % [req_cls, target_node.name, target_node.get_class()]
+		_status_label.add_theme_color_override("font_color", Color(1.0, 0.42, 0.42))
+		return
+	var scr := ResourceLoader.load(str(current_graph.output_path), "", ResourceLoader.CACHE_MODE_REPLACE)
+	if scr:
+		target_node.set_script(scr)
+		Compat.inspect_object(plugin, target_node)
+		_status_label.text = "Attached %s -> %s!" % [str(current_graph.output_path).get_file(), target_node.name]
+		_status_label.add_theme_color_override("font_color", Color(0.40, 0.96, 1.0))
+
+func _open_generated_script() -> void:
+	if not current_graph:
+		return
+	if FileAccess.file_exists(str(current_graph.output_path)):
+		var res := ResourceLoader.load(str(current_graph.output_path))
+		if res:
+			Compat.edit_resource(plugin, res)
+
+func _open_template_dialog() -> void:
+	if _tpl_list.item_count > 0:
+		_tpl_list.select(0)
+		_on_template_selected(0)
+	_tpl_dialog.popup_centered(Vector2i(520, 440))
+
+func _on_template_selected(idx: int) -> void:
+	var meta: Dictionary = _tpl_list.get_item_metadata(idx)
+	_tpl_desc_lbl.text = str(meta.get("desc", ""))
+	_tpl_name_edit.text = str(meta.get("default_name", "my_behavior"))
+	var bc := str(meta.get("base_class", "Node3D"))
+	var bc_idx := T.BASE_CLASSES.find(bc)
+	_tpl_base_opt.selected = maxi(0, bc_idx)
+
+func _on_confirm_template() -> void:
+	var sel := _tpl_list.get_selected_items()
+	var idx := sel[0] if not sel.is_empty() else 0
+	var meta: Dictionary = _tpl_list.get_item_metadata(idx)
+	var tpl_id := str(meta.get("id", "blank"))
+	var nm := T.sanitize_ident(_tpl_name_edit.text.strip_edges(), str(meta.get("default_name", "my_behavior")))
+	var bc := T.BASE_CLASSES[_tpl_base_opt.selected]
+	var g = Templates.create_from_template(tpl_id, nm, bc)
+	g.save_to_file()
+	Compiler.compile_and_write(g)
+	_refresh_project_graphs()
+	_load_graph_model(g)
+	Compat.scan_filesystem(plugin)
+
+func _open_group_dialog() -> void:
+	if not current_graph:
+		return
+	_group_title_edit.text = "My Logic Group"
+	_group_dialog.popup_centered(Vector2i(320, 120))
+	_group_title_edit.grab_focus()
+	_group_title_edit.select_all()
+
+func _on_confirm_add_group() -> void:
+	if not current_graph:
+		return
+	_push_undo()
+	var title_txt := _group_title_edit.text.strip_edges()
+	if title_txt.is_empty():
+		title_txt = "Logic Group"
+	var min_p := Vector2(INF, INF)
+	var max_p := Vector2(-INF, -INF)
+	var sel_cnt := 0
+	for id in _widgets:
+		var w: NodeWidget = _widgets[id]
+		if w.selected:
+			sel_cnt += 1
+			min_p.x = minf(min_p.x, w.position_offset.x)
+			min_p.y = minf(min_p.y, w.position_offset.y)
+			max_p.x = maxf(max_p.x, w.position_offset.x + maxf(240.0, w.size.x))
+			max_p.y = maxf(max_p.y, w.position_offset.y + maxf(140.0, w.size.y))
+	var gpos := Vector2(80, 60)
+	var gsz := Vector2(560, 280)
+	if sel_cnt > 0:
+		gpos = min_p - Vector2(36.0, 52.0)
+		gsz = (max_p - min_p) + Vector2(72.0, 88.0)
+	else:
+		gpos = (_graph_edit.scroll_offset + _graph_edit.size * 0.20) / maxf(0.25, _graph_edit.zoom)
+	var palette := [
+		Color(0.20, 0.34, 0.62, 0.42),
+		Color(0.16, 0.48, 0.46, 0.42),
+		Color(0.52, 0.24, 0.48, 0.42),
+		Color(0.54, 0.38, 0.16, 0.42),
+	]
+	var col: Color = palette[current_graph.groups.size() % palette.size()]
+	current_graph.add_group(title_txt, gpos, gsz, col)
+	_rebuild_canvas()

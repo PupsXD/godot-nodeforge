@@ -1,0 +1,102 @@
+{
+	"connections": [
+		{
+			"from_node": 2,
+			"from_port": "value",
+			"to_node": 3,
+			"to_port": "base_color"
+		},
+		{
+			"from_node": 3,
+			"from_port": "albedo",
+			"to_node": 4,
+			"to_port": "albedo"
+		},
+		{
+			"from_node": 3,
+			"from_port": "sheen",
+			"to_node": 4,
+			"to_port": "emission"
+		}
+	],
+	"cull_mode": "back",
+	"format_version": 1,
+	"groups": [
+		{
+			"color": [
+				0.46000000834465,
+				0.239999994635582,
+				0.560000002384186,
+				0.400000005960464
+			],
+			"id": 5,
+			"pos": [
+				25.0,
+				68.0
+			],
+			"size": [
+				680.0,
+				340.0
+			],
+			"title": "Iridescent Metallic Foil (View-Angle Rainbow)"
+		}
+	],
+	"next_id": 6,
+	"nodes": [
+		{
+			"id": 2,
+			"inputs": {},
+			"pos": [
+				55.0,
+				125.0
+			],
+			"props": {
+				"uniform_name": "armor_tint"
+			},
+			"type": "in/uniform"
+		},
+		{
+			"id": 3,
+			"inputs": {
+				"power": 1.7,
+				"shift": 0.42,
+				"strength": 1.35
+			},
+			"pos": [
+				360.0,
+				110.0
+			],
+			"props": {},
+			"type": "fx/iridescent_foil"
+		},
+		{
+			"id": 4,
+			"inputs": {
+				"metallic": 0.82,
+				"roughness": 0.18
+			},
+			"pos": [
+				740.0,
+				125.0
+			],
+			"props": {},
+			"type": "out/spatial"
+		}
+	],
+	"output_path": "res://shaders/iridescent_armor_fx.gdshader",
+	"render_mode": "opaque",
+	"shader_name": "iridescent_armor_fx",
+	"uniforms": [
+		{
+			"default": [
+				0.1,
+				0.14,
+				0.28,
+				1.0
+			],
+			"id": 1,
+			"name": "armor_tint",
+			"type": "color"
+		}
+	]
+}

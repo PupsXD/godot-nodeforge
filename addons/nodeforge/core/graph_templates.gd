@@ -1,0 +1,230 @@
+@tool
+extends RefCounted
+## Starter Templates for NodeForge v2.0 — 1-click working game systems in clean, readable graphs!
+
+const T = preload("res://addons/nodeforge/core/graph_types.gd")
+const GraphModel = preload("res://addons/nodeforge/core/graph_model.gd")
+
+static func list_templates() -> Array:
+	return [
+		{
+			"id": "camera_orbit_3rd",
+			"title": "Camera: 3rd-Person Orbit + Shake",
+			"base_class": "Camera3D",
+			"default_name": "smart_camera",
+			"desc": "GTA / Souls-style 3rd-person orbit camera (hold RMB + scroll zoom) with smooth follow and screen shake on hits/jumps. Just 4 blocks!",
+		},
+		{
+			"id": "camera_topdown",
+			"title": "Camera: Top-Down / Isometric Smooth",
+			"base_class": "Camera3D",
+			"default_name": "topdown_camera",
+			"desc": "Smooth fixed-angle camera following the player from above (editable X/Y/Z offset right on the block) + screen shake event.",
+		},
+		{
+			"id": "camera_fps",
+			"title": "Camera: First-Person Look (FPS)",
+			"base_class": "Camera3D",
+			"default_name": "fps_camera",
+			"desc": "First-person mouse-look camera that pitches smoothly and rotates the parent player body.",
+		},
+		{
+			"id": "player_simple",
+			"title": "3D Player: WASD + Sprint + Jump (2 Blocks!)",
+			"base_class": "CharacterBody3D",
+			"default_name": "simple_player",
+			"desc": "Camera-relative 3D character controller with walk, sprint, jump, gravity, and auto-turn — literally 2 connected blocks.",
+		},
+		{
+			"id": "enemy_nav_chase",
+			"title": "Enemy AI: NavMesh Chaser",
+			"base_class": "CharacterBody3D",
+			"default_name": "enemy_chaser",
+			"desc": "Navigates around walls via Godot NavMesh to chase the player, with an 'In Range' branch ready for attacks.",
+		},
+		{
+			"id": "pickup_crystal",
+			"title": "Collectible Loot / Coin (Spin + Shake)",
+			"base_class": "Node3D",
+			"default_name": "loot_pickup",
+			"desc": "Spins & floats smoothly, detects when the player walks near, adds score, triggers camera shake, and destroys itself.",
+		},
+		{
+			"id": "hitscan_shooter",
+			"title": "Interact / Raycast Gun (Aim + Shake)",
+			"base_class": "Node3D",
+			"default_name": "raycast_shooter",
+			"desc": "Press Left Mouse / Fire to shoot a 3D raycast from the center of the camera with cooldown, hit detection, and screen shake.",
+		},
+		{
+			"id": "health_system",
+			"title": "Health & Death System (HP + Delay)",
+			"base_class": "Node3D",
+			"default_name": "health_component",
+			"desc": "Tracks Max HP, triggers screen shake when hurt, and waits 1.2s before destroying the object when HP hits 0.",
+		},
+		{
+			"id": "player_2d_topdown",
+			"title": "2D Player: Top-Down WASD + Sprint (2 Blocks!)",
+			"base_class": "CharacterBody2D",
+			"default_name": "player_2d",
+			"desc": "Instant 2D top-down character controller (WASD + Arrows + Shift Sprint) — works in any 2D scene with zero setup!",
+		},
+		{
+			"id": "blank",
+			"title": "Blank Graph (Start From Scratch)",
+			"base_class": "Node3D",
+			"default_name": "my_behavior",
+			"desc": "Clean empty canvas with When Game Starts and Every Frame ready for your own logic.",
+		},
+	]
+
+static func create_from_template(template_id: String, name_str: String, custom_base_class: String = "") -> RefCounted:
+	var snake := T.sanitize_ident(name_str.to_snake_case(), "my_behavior")
+	var src_path := "res://graphs/%s.nfg.json" % snake
+	var out_path := "res://scripts/%s.gd" % snake
+
+	var g = load("res://addons/nodeforge/core/graph_model.gd").new()
+	g.graph_name = T.to_pascal_case(name_str)
+	g.target_language = "gdscript"
+	g.source_path = src_path
+	g.output_path = out_path
+
+	match template_id:
+		"camera_orbit_3rd":
+			g.base_class = custom_base_class if not custom_base_class.is_empty() else "Camera3D"
+			g.add_variable("distance", T.FLOAT, 10.5, true)
+			g.add_variable("height", T.FLOAT, 2.0, true)
+			g.add_variable("smoothness", T.FLOAT, 9.0, true)
+			var n_proc: Dictionary = g.add_node("event/process", Vector2(70, 120))
+			var n_vdist: Dictionary = g.add_node("var/get", Vector2(70, 240), {"var_name": "distance"})
+			var n_vhgt: Dictionary = g.add_node("var/get", Vector2(70, 360), {"var_name": "height"})
+			var n_vsmooth: Dictionary = g.add_node("var/get", Vector2(70, 480), {"var_name": "smoothness"})
+			var n_orbit: Dictionary = g.add_node("cam/third_person_orbit", Vector2(390, 120), {
+				"target_group": "player", "rmb_only": true, "avoid_walls": true, "min_pitch": -65.0, "max_pitch": -10.0,
+			}, {"sensitivity": 0.004})
+			g.add_connection(int(n_proc.id), "out", int(n_orbit.id), "in", true)
+			g.add_connection(int(n_proc.id), "delta", int(n_orbit.id), "delta", false)
+			g.add_connection(int(n_vdist.id), "value", int(n_orbit.id), "distance", false)
+			g.add_connection(int(n_vhgt.id), "value", int(n_orbit.id), "height", false)
+			g.add_connection(int(n_vsmooth.id), "value", int(n_orbit.id), "smoothness", false)
+
+			var n_fn: Dictionary = g.add_node("event/function", Vector2(70, 665), {"func_name": "trigger_shake"})
+			var n_shk: Dictionary = g.add_node("cam/screen_shake", Vector2(390, 665), {}, {"strength": 0.45, "decay": 3.5})
+			g.add_connection(int(n_fn.id), "out", int(n_shk.id), "in", true)
+			g.add_connection(int(n_fn.id), "arg", int(n_shk.id), "strength", false)
+
+			g.add_group("3rd-Person Orbit & Smooth Follow (Hold RMB + Scroll)", Vector2(40, 72), Vector2(730, 520), Color(0.20, 0.30, 0.62, 0.42))
+			g.add_group("Juicy Screen Shake (Called on Pickup / Hit)", Vector2(40, 615), Vector2(730, 215), Color(0.55, 0.22, 0.45, 0.42))
+
+		"camera_topdown":
+			g.base_class = custom_base_class if not custom_base_class.is_empty() else "Camera3D"
+			var n_proc: Dictionary = g.add_node("event/process", Vector2(60, 90))
+			var n_fol: Dictionary = g.add_node("cam/smooth_follow", Vector2(360, 90), {"target_group": "player"}, {
+				"offset": [0.0, 9.5, 11.5], "smoothness": 7.0, "look_height": 1.2,
+			})
+			g.add_connection(int(n_proc.id), "out", int(n_fol.id), "in", true)
+			g.add_connection(int(n_proc.id), "delta", int(n_fol.id), "delta", false)
+
+			var n_fn: Dictionary = g.add_node("event/function", Vector2(60, 380), {"func_name": "trigger_shake"})
+			var n_shk: Dictionary = g.add_node("cam/screen_shake", Vector2(360, 380), {}, {"strength": 0.4, "decay": 3.5})
+			g.add_connection(int(n_fn.id), "out", int(n_shk.id), "in", true)
+			g.add_connection(int(n_fn.id), "arg", int(n_shk.id), "strength", false)
+
+			g.add_group("Top-Down / Isometric Follow Camera", Vector2(30, 40), Vector2(690, 290), Color(0.20, 0.32, 0.62, 0.42))
+			g.add_group("Screen Shake Event", Vector2(30, 345), Vector2(690, 195), Color(0.55, 0.22, 0.45, 0.42))
+
+		"camera_fps":
+			g.base_class = custom_base_class if not custom_base_class.is_empty() else "Camera3D"
+			var n_ready: Dictionary = g.add_node("event/ready", Vector2(60, 90))
+			var n_fps: Dictionary = g.add_node("cam/first_person_look", Vector2(350, 90), {"rmb_only": true}, {"sensitivity": 0.003, "max_pitch": 82.0})
+			g.add_connection(int(n_ready.id), "out", int(n_fps.id), "in", true)
+			g.add_group("First-Person Mouse Look (Attach to Camera3D inside Player)", Vector2(30, 40), Vector2(650, 230), Color(0.22, 0.36, 0.66, 0.42))
+
+		"player_simple":
+			g.base_class = custom_base_class if not custom_base_class.is_empty() else "CharacterBody3D"
+			var n_phys: Dictionary = g.add_node("event/physics_process", Vector2(60, 90))
+			var n_wasd: Dictionary = g.add_node("move/wasd_character", Vector2(350, 90), {
+				"camera_relative": true, "face_move_dir": true,
+			}, {"speed": 8.0, "sprint_speed": 13.0, "jump_force": 8.5, "gravity": 22.0})
+			g.add_connection(int(n_phys.id), "out", int(n_wasd.id), "in", true)
+			g.add_connection(int(n_phys.id), "delta", int(n_wasd.id), "delta", false)
+			g.add_group("Complete 3D Movement (WASD + Shift Sprint + Space Jump)", Vector2(30, 40), Vector2(670, 320), Color(0.14, 0.42, 0.68, 0.42))
+
+		"enemy_nav_chase":
+			g.base_class = custom_base_class if not custom_base_class.is_empty() else "CharacterBody3D"
+			var n_phys: Dictionary = g.add_node("event/physics_process", Vector2(60, 90))
+			var n_chase: Dictionary = g.add_node("ai/nav_chase", Vector2(330, 90), {
+				"target_group": "player", "agent_path": "NavigationAgent3D",
+			}, {"speed": 4.8, "stop_dist": 1.6})
+			var n_if: Dictionary = g.add_node("flow/branch", Vector2(680, 90))
+			var n_cd: Dictionary = g.add_node("flow/cooldown", Vector2(930, 90), {}, {"seconds": 1.2})
+			var n_shk: Dictionary = g.add_node("scene/call_group", Vector2(1190, 90), {"group": "camera", "method": "trigger_shake"}, {"arg": 0.35})
+			g.add_connection(int(n_phys.id), "out", int(n_chase.id), "in", true)
+			g.add_connection(int(n_phys.id), "delta", int(n_chase.id), "delta", false)
+			g.add_connection(int(n_chase.id), "out", int(n_if.id), "in", true)
+			g.add_connection(int(n_chase.id), "in_range", int(n_if.id), "cond", false)
+			g.add_connection(int(n_if.id), "true", int(n_cd.id), "in", true)
+			g.add_connection(int(n_cd.id), "out", int(n_shk.id), "in", true)
+			g.add_group("NavMesh Chase + Hit Feedback When In Range", Vector2(30, 40), Vector2(1440, 290), Color(0.12, 0.48, 0.56, 0.42))
+
+		"pickup_crystal":
+			g.base_class = custom_base_class if not custom_base_class.is_empty() else "Node3D"
+			var n_proc: Dictionary = g.add_node("event/process", Vector2(60, 90))
+			var n_bob: Dictionary = g.add_node("move/float_bob", Vector2(320, 90), {}, {"spin_speed": 2.4, "bob_height": 0.30, "bob_speed": 3.0})
+			var n_pk: Dictionary = g.add_node("game/pickup_when_near", Vector2(640, 90), {"target_group": "player"}, {"radius": 1.8})
+			var n_score: Dictionary = g.add_node("scene/call_group", Vector2(940, 60), {"group": "game_manager", "method": "on_crystal_collected"}, {"arg": 1})
+			var n_shk: Dictionary = g.add_node("scene/call_group", Vector2(940, 230), {"group": "camera", "method": "trigger_shake"}, {"arg": 0.42})
+			var n_seq: Dictionary = g.add_node("flow/sequence", Vector2(940, -100)) # Unused; chain cleanly instead!
+			g.remove_node(int(n_seq.id))
+			var n_del: Dictionary = g.add_node("scene/queue_free", Vector2(1240, 120))
+			g.add_connection(int(n_proc.id), "out", int(n_bob.id), "in", true)
+			g.add_connection(int(n_proc.id), "delta", int(n_bob.id), "delta", false)
+			g.add_connection(int(n_bob.id), "out", int(n_pk.id), "in", true)
+			g.add_connection(int(n_pk.id), "collected", int(n_score.id), "in", true)
+			g.add_connection(int(n_score.id), "out", int(n_shk.id), "in", true)
+			g.add_connection(int(n_shk.id), "out", int(n_del.id), "in", true)
+			g.add_group("Floating Collectible -> Add Score -> Camera Shake -> Destroy", Vector2(30, 20), Vector2(1430, 370), Color(0.46, 0.26, 0.66, 0.42))
+
+		"hitscan_shooter":
+			g.base_class = custom_base_class if not custom_base_class.is_empty() else "Node3D"
+			var n_key: Dictionary = g.add_node("event/on_key_pressed", Vector2(60, 90), {"action": "fire"})
+			var n_cd: Dictionary = g.add_node("flow/cooldown", Vector2(320, 90), {}, {"seconds": 0.18})
+			var n_ray: Dictionary = g.add_node("phys/raycast_camera", Vector2(580, 90), {}, {"distance": 65.0})
+			var n_shk: Dictionary = g.add_node("scene/call_group", Vector2(920, 60), {"group": "camera", "method": "trigger_shake"}, {"arg": 0.28})
+			var n_prt: Dictionary = g.add_node("util/print", Vector2(1220, 60))
+			g.add_connection(int(n_key.id), "out", int(n_cd.id), "in", true)
+			g.add_connection(int(n_cd.id), "out", int(n_ray.id), "in", true)
+			g.add_connection(int(n_ray.id), "hit", int(n_shk.id), "in", true)
+			g.add_connection(int(n_shk.id), "out", int(n_prt.id), "in", true)
+			g.add_connection(int(n_ray.id), "hit_pos", int(n_prt.id), "text", false)
+			g.add_group("Hitscan Raycast Gun / Camera Interact (LMB)", Vector2(30, 25), Vector2(1460, 280), Color(0.58, 0.26, 0.34, 0.42))
+
+		"health_system":
+			g.base_class = custom_base_class if not custom_base_class.is_empty() else "Node3D"
+			var n_evt: Dictionary = g.add_node("event/function", Vector2(60, 100), {"func_name": "take_damage"})
+			var n_hp: Dictionary = g.add_node("game/health_damage", Vector2(340, 100), {}, {"damage": 25.0, "max_hp": 100.0})
+			var n_shk: Dictionary = g.add_node("scene/call_group", Vector2(680, 60), {"group": "camera", "method": "trigger_shake"}, {"arg": 0.35})
+			var n_wait: Dictionary = g.add_node("flow/wait", Vector2(680, 230), {}, {"seconds": 1.2})
+			var n_die: Dictionary = g.add_node("scene/queue_free", Vector2(960, 230))
+			g.add_connection(int(n_evt.id), "out", int(n_hp.id), "in", true)
+			g.add_connection(int(n_evt.id), "arg", int(n_hp.id), "damage", false)
+			g.add_connection(int(n_hp.id), "hurt", int(n_shk.id), "in", true)
+			g.add_connection(int(n_hp.id), "died", int(n_wait.id), "in", true)
+			g.add_connection(int(n_wait.id), "out", int(n_die.id), "in", true)
+			g.add_group("Health & Death Flow (Trigger via Call Group 'take_damage')", Vector2(30, 68), Vector2(1180, 355), Color(0.62, 0.20, 0.28, 0.42))
+
+		"player_2d_topdown":
+			g.base_class = custom_base_class if not custom_base_class.is_empty() else "CharacterBody2D"
+			var n_p2: Dictionary = g.add_node("event/physics_process", Vector2(70, 120))
+			var n_w2: Dictionary = g.add_node("move/topdown_2d_wasd", Vector2(380, 120), {"rotate_to_move": true}, {"speed": 280.0, "sprint_speed": 440.0})
+			g.add_connection(int(n_p2.id), "out", int(n_w2.id), "in", true)
+			g.add_connection(int(n_p2.id), "delta", int(n_w2.id), "delta", false)
+			g.add_group("2D Top-Down Character (WASD + Shift Sprint)", Vector2(40, 68), Vector2(690, 295), Color(0.14, 0.48, 0.62, 0.42))
+
+		_:
+			g.base_class = custom_base_class if not custom_base_class.is_empty() else "Node3D"
+			g.add_node("event/ready", Vector2(80, 100))
+			g.add_node("event/process", Vector2(80, 280))
+
+	return g

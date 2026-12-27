@@ -1,0 +1,204 @@
+{
+	"connections": [
+		{
+			"from_node": 2,
+			"from_port": "value",
+			"to_node": 4,
+			"to_port": "color"
+		},
+		{
+			"from_node": 3,
+			"from_port": "edges",
+			"to_node": 5,
+			"to_port": "a"
+		},
+		{
+			"from_node": 2,
+			"from_port": "value",
+			"to_node": 6,
+			"to_port": "a"
+		},
+		{
+			"from_node": 5,
+			"from_port": "out",
+			"to_node": 6,
+			"to_port": "b"
+		},
+		{
+			"from_node": 4,
+			"from_port": "glow",
+			"to_node": 8,
+			"to_port": "a"
+		},
+		{
+			"from_node": 6,
+			"from_port": "out",
+			"to_node": 8,
+			"to_port": "b"
+		},
+		{
+			"from_node": 4,
+			"from_port": "mask",
+			"to_node": 7,
+			"to_port": "a"
+		},
+		{
+			"from_node": 3,
+			"from_port": "edges",
+			"to_node": 7,
+			"to_port": "b"
+		},
+		{
+			"from_node": 2,
+			"from_port": "value",
+			"to_node": 9,
+			"to_port": "albedo"
+		},
+		{
+			"from_node": 8,
+			"from_port": "out",
+			"to_node": 9,
+			"to_port": "emission"
+		},
+		{
+			"from_node": 7,
+			"from_port": "out",
+			"to_node": 9,
+			"to_port": "alpha"
+		}
+	],
+	"cull_mode": "disabled",
+	"format_version": 1,
+	"groups": [
+		{
+			"color": [
+				0.119999997317791,
+				0.5,
+				0.479999989271164,
+				0.400000005960464
+			],
+			"id": 10,
+			"pos": [
+				25.0,
+				68.0
+			],
+			"size": [
+				1185.0,
+				550.0
+			],
+			"title": "Honeycomb Hex Shield + Fresnel Rim"
+		}
+	],
+	"next_id": 11,
+	"nodes": [
+		{
+			"id": 2,
+			"inputs": {},
+			"pos": [
+				50.0,
+				115.0
+			],
+			"props": {
+				"uniform_name": "hex_color"
+			},
+			"type": "in/uniform"
+		},
+		{
+			"id": 3,
+			"inputs": {
+				"line_width": 0.085,
+				"scale": 8.0
+			},
+			"pos": [
+				50.0,
+				320.0
+			],
+			"props": {},
+			"type": "pat/hex_grid"
+		},
+		{
+			"id": 4,
+			"inputs": {
+				"intensity": 2.4,
+				"power": 2.3
+			},
+			"pos": [
+				375.0,
+				110.0
+			],
+			"props": {},
+			"type": "fx/fresnel_rim"
+		},
+		{
+			"id": 5,
+			"inputs": {
+				"b": 2.1
+			},
+			"pos": [
+				375.0,
+				370.0
+			],
+			"props": {},
+			"type": "math/mul"
+		},
+		{
+			"id": 6,
+			"inputs": {},
+			"pos": [
+				690.0,
+				265.0
+			],
+			"props": {},
+			"type": "math/mul"
+		},
+		{
+			"id": 7,
+			"inputs": {},
+			"pos": [
+				690.0,
+				445.0
+			],
+			"props": {},
+			"type": "math/add"
+		},
+		{
+			"id": 8,
+			"inputs": {},
+			"pos": [
+				970.0,
+				130.0
+			],
+			"props": {},
+			"type": "math/add"
+		},
+		{
+			"id": 9,
+			"inputs": {
+				"metallic": 0.15,
+				"roughness": 0.12
+			},
+			"pos": [
+				1245.0,
+				165.0
+			],
+			"props": {},
+			"type": "out/spatial"
+		}
+	],
+	"output_path": "res://shaders/hex_shield_fx.gdshader",
+	"render_mode": "transparent",
+	"shader_name": "hex_shield_fx",
+	"uniforms": [
+		{
+			"default": [
+				0.18,
+				0.95,
+				0.82,
+				1.0
+			],
+			"id": 1,
+			"name": "hex_color",
+			"type": "color"
+		}
+	]
+}
