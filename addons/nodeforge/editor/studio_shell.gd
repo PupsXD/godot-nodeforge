@@ -49,7 +49,7 @@ func _ready() -> void:
 	bar_panel.add_child(hb)
 
 	var brand := Label.new()
-	brand.text = "NODEFORGE v4.0"
+	brand.text = "NODEFORGE v4.1"
 	brand.add_theme_font_size_override("font_size", 13)
 	brand.add_theme_color_override("font_color", Color(0.38, 0.90, 1.0))
 	hb.add_child(brand)
@@ -99,6 +99,8 @@ func _ready() -> void:
 	qp.add_item("Setup Standard InputMap (WASD + Jump + Fire)", 2)
 	qp.add_item("Drop 32m Proto Floor + Baked NavMesh", 3)
 	qp.add_item("Drop Player + SmartCamera Rig", 4)
+	qp.add_separator()
+	qp.add_item("Drop 3D Shader Showcase Gallery (10 Live Materials!)", 5)
 	qp.id_pressed.connect(_on_quick_tool)
 	hb.add_child(quick_btn)
 
@@ -176,6 +178,7 @@ func _on_quick_tool(id: int) -> void:
 		2: res = QuickTools.setup_standard_input_map()
 		3: res = QuickTools.drop_proto_navmesh_floor(plugin)
 		4: res = QuickTools.drop_player_and_camera_rig(plugin)
+		5: res = QuickTools.drop_shader_showcase_gallery(plugin)
 	if _install_lbl:
 		_install_lbl.text = str(res.get("message", ""))
 		_install_lbl.add_theme_color_override("font_color", Color(0.45, 0.96, 0.65) if bool(res.get("ok", false)) else Color(1.0, 0.78, 0.36))

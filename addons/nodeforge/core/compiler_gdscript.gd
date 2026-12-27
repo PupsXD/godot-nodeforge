@@ -75,15 +75,17 @@ func compile(graph: RefCounted) -> Dictionary:
 	if _uses_shake_trigger and not _has_cam_shake_apply and not _has_process_event:
 		bodies.append(
 			"func _process(delta: float) -> void:\n" +
+			"\tvar _shk_self: Node = self\n" +
+			"\tvar _shk_cam := _shk_self as Camera3D\n" +
 			"\tif _nf_shake_trauma > 0.001:\n" +
 			"\t\tvar _shk: float = _nf_shake_trauma * _nf_shake_trauma * 0.45\n" +
-			"\t\tif self is Camera3D:\n" +
-			"\t\t\t(self as Camera3D).h_offset = randf_range(-_shk, _shk)\n" +
-			"\t\t\t(self as Camera3D).v_offset = randf_range(-_shk, _shk)\n" +
+			"\t\tif _shk_cam != null:\n" +
+			"\t\t\t_shk_cam.h_offset = randf_range(-_shk, _shk)\n" +
+			"\t\t\t_shk_cam.v_offset = randf_range(-_shk, _shk)\n" +
 			"\t\t_nf_shake_trauma = maxf(0.0, _nf_shake_trauma - delta * _nf_shake_decay)\n" +
-			"\telif self is Camera3D:\n" +
-			"\t\t(self as Camera3D).h_offset = 0.0\n" +
-			"\t\t(self as Camera3D).v_offset = 0.0"
+			"\telif _shk_cam != null:\n" +
+			"\t\t_shk_cam.h_offset = 0.0\n" +
+			"\t\t_shk_cam.v_offset = 0.0"
 		)
 
 	# Append auto-generated internal state fields (shake trauma, orbit yaw/pitch, cooldowns, etc.)
@@ -576,7 +578,13 @@ func _emit_exec_chain(node_id: int, indent: String, out: Array[String], depth: i
 			var t_m := _next_tmp("sm_node")
 			var t_mat := _next_tmp("sm_mat")
 			if mpath.is_empty():
-				out.append("%svar %s := self as GeometryInstance3D" % [indent, t_m])
+				var t_sn := _next_tmp("sm_self")
+				var t_ch := _next_tmp("sm_ch")
+				out.append("%svar %s: Node = self" % [indent, t_sn])
+				out.append("%svar %s := %s as GeometryInstance3D" % [indent, t_m, t_sn])
+				out.append("%sif %s == null:" % [indent, t_m])
+				out.append("%s\tvar %s := find_children(\"*\", \"GeometryInstance3D\", true, false)" % [indent, t_ch])
+				out.append("%s\tif not %s.is_empty(): %s = %s[0] as GeometryInstance3D" % [indent, t_ch, t_m, t_ch])
 			else:
 				out.append("%svar %s := get_node_or_null(%s) as GeometryInstance3D" % [indent, t_m, JSON.stringify(mpath)])
 			out.append("%sif %s != null:" % [indent, t_m])
@@ -597,7 +605,9 @@ func _emit_exec_chain(node_id: int, indent: String, out: Array[String], depth: i
 				out.append("%s\t\tvar %s := %s.instantiate()" % [indent, t_in, t_pk])
 				out.append("%s\t\tget_tree().current_scene.add_child(%s)" % [indent, t_in])
 				if use_self:
-					out.append("%s\t\tif %s is Node3D and self is Node3D: (%s as Node3D).global_position = (self as Node3D).global_position" % [indent, t_in, t_in])
+					var t_sn := _next_tmp("vfx_self")
+					out.append("%s\t\tvar %s: Node = self" % [indent, t_sn])
+					out.append("%s\t\tif %s is Node3D and %s is Node3D: (%s as Node3D).global_position = (%s as Node3D).global_position" % [indent, t_in, t_sn, t_in, t_sn])
 				else:
 					out.append("%s\t\tif %s is Node3D: (%s as Node3D).global_position = %s" % [indent, t_in, t_in, pos_e])
 				out.append("%s\t\tif %s is GPUParticles3D:" % [indent, t_in])
@@ -609,12 +619,14 @@ func _emit_exec_chain(node_id: int, indent: String, out: Array[String], depth: i
 			var dur := _eval_input(node, "duration", T.FLOAT)
 			var t_tw := _next_tmp("tw_p")
 			var t_sc := _next_tmp("sc_p")
+			var t_sn := _next_tmp("tw_self")
 			out.append("%svar %s := create_tween()" % [indent, t_tw])
 			out.append("%svar %s: float = float(%s)" % [indent, t_sc, boost])
-			out.append("%sif self is Node3D:" % indent)
+			out.append("%svar %s: Node = self" % [indent, t_sn])
+			out.append("%sif %s is Node3D:" % [indent, t_sn])
 			out.append("%s\t%s.tween_property(self, \"scale\", Vector3(%s, %s, %s), maxf(0.02, float(%s) * 0.4)).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)" % [indent, t_tw, t_sc, t_sc, t_sc, dur])
 			out.append("%s\t%s.tween_property(self, \"scale\", Vector3.ONE, maxf(0.02, float(%s) * 0.6)).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)" % [indent, t_tw, dur])
-			out.append("%selif self is CanvasItem:" % indent)
+			out.append("%selif %s is CanvasItem:" % [indent, t_sn])
 			out.append("%s\t%s.tween_property(self, \"scale\", Vector2(%s, %s), maxf(0.02, float(%s) * 0.4)).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)" % [indent, t_tw, t_sc, t_sc, dur])
 			out.append("%s\t%s.tween_property(self, \"scale\", Vector2.ONE, maxf(0.02, float(%s) * 0.6)).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)" % [indent, t_tw, dur])
 
@@ -624,7 +636,13 @@ func _emit_exec_chain(node_id: int, indent: String, out: Array[String], depth: i
 			var t_m := _next_tmp("hf_m")
 			var t_fm := _next_tmp("hf_mat")
 			if mpath.is_empty():
-				out.append("%svar %s := self as GeometryInstance3D" % [indent, t_m])
+				var t_sn := _next_tmp("hf_self")
+				var t_ch := _next_tmp("hf_ch")
+				out.append("%svar %s: Node = self" % [indent, t_sn])
+				out.append("%svar %s := %s as GeometryInstance3D" % [indent, t_m, t_sn])
+				out.append("%sif %s == null:" % [indent, t_m])
+				out.append("%s\tvar %s := find_children(\"*\", \"GeometryInstance3D\", true, false)" % [indent, t_ch])
+				out.append("%s\tif not %s.is_empty(): %s = %s[0] as GeometryInstance3D" % [indent, t_ch, t_m, t_ch])
 			else:
 				out.append("%svar %s := get_node_or_null(%s) as GeometryInstance3D" % [indent, t_m, JSON.stringify(mpath)])
 			out.append("%sif %s != null:" % [indent, t_m])

@@ -149,6 +149,101 @@ static func drop_player_and_camera_rig(plugin: EditorPlugin) -> Dictionary:
 	Compat.inspect_object(plugin, plr)
 	return {"ok": true, "message": "Added Player (group 'player') + SmartCamera (group 'camera')!"}
 
+static func drop_shader_showcase_gallery(plugin: EditorPlugin) -> Dictionary:
+	var root := _get_edited_root(plugin)
+	if root == null:
+		return {"ok": false, "message": "Open a 3D scene first!"}
+	var ShaderTemplates = preload("res://addons/nodeforge/shader/shader_templates.gd")
+	var ShaderCompiler = preload("res://addons/nodeforge/shader/shader_compiler.gd")
+
+	var gal := Node3D.new()
+	gal.name = "NodeForgeShaderShowcase"
+	root.add_child(gal)
+	gal.owner = root
+
+	var items := [
+		["refract_crystal", "Prism Glass\n(Screen Refract)"],
+		["magic_potion", "Magic Potion\n(Fill + Wobble)"],
+		["anime_cel_toon", "Anime Cel Toon\n(Custom light())"],
+		["cosmic_nebula", "Cosmic Nebula\n(Domain FBM)"],
+		["ancient_rune_stone", "Ancient Rune Stone\n(3D Bump Relief)"],
+		["molten_magma", "Molten Magma\n(3D Bump Lava)"],
+		["sonar_pulse_barrier", "Sonar Pulse\n(3D Wave + Hex)"],
+		["depth_ocean_foam", "Caustic Ocean\n(Depth Foam)"],
+		["iridescent_armor", "Iridescent Armor\n(Holo Foil)"],
+		["hex_forcefield", "Hex Forcefield\n(Shield Lattice)"],
+	]
+
+	var sc := ShaderCompiler.new()
+	var ped_mat := StandardMaterial3D.new()
+	ped_mat.albedo_color = Color(0.08, 0.10, 0.14)
+	ped_mat.metallic = 0.72
+	ped_mat.roughness = 0.24
+	var core_mat := StandardMaterial3D.new()
+	core_mat.albedo_color = Color(0.14, 0.16, 0.24)
+	core_mat.metallic = 0.92
+	core_mat.roughness = 0.14
+
+	for i in items.size():
+		var tid: String = items[i][0]
+		var caption: String = items[i][1]
+		var col := i % 5
+		var row := i / 5
+		var base_pos := Vector3((col - 2.0) * 3.1, 0.0, (row - 0.5) * 3.6)
+
+		var ped := MeshInstance3D.new()
+		ped.name = "Pedestal_%s" % tid
+		var cyl := CylinderMesh.new()
+		cyl.top_radius = 0.85; cyl.bottom_radius = 1.0; cyl.height = 0.42
+		ped.mesh = cyl
+		ped.position = base_pos + Vector3(0.0, 0.21, 0.0)
+		ped.material_override = ped_mat
+		gal.add_child(ped)
+		ped.owner = root
+
+		var sm_model = ShaderTemplates.create_from_template(tid, tid + "_show")
+		var res := sc.compile(sm_model, -1)
+		var sh := Shader.new()
+		sh.code = str(res.get("code", ""))
+		var mat := ShaderMaterial.new()
+		mat.shader = sh
+
+		var ball := MeshInstance3D.new()
+		ball.name = "ShaderBall_%s" % tid
+		var sp := SphereMesh.new()
+		sp.radius = 0.76; sp.height = 1.52; sp.radial_segments = 48; sp.rings = 24
+		ball.mesh = sp
+		ball.position = base_pos + Vector3(0.0, 1.38, 0.0)
+		ball.rotation_degrees = Vector3(0.0, 180.0, 0.0)
+		ball.material_override = mat
+		gal.add_child(ball)
+		ball.owner = root
+
+		# Inner chrome reference core inside transparent/refractive balls so refraction & depth pop!
+		if tid in ["refract_crystal", "sonar_pulse_barrier", "depth_ocean_foam", "hex_forcefield"]:
+			var core := MeshInstance3D.new()
+			core.name = "Core_%s" % tid
+			var cs := SphereMesh.new()
+			cs.radius = 0.36; cs.height = 0.72
+			core.mesh = cs
+			core.material_override = core_mat
+			ball.add_child(core)
+			core.owner = root
+
+		var lbl := Label3D.new()
+		lbl.name = "Label_%s" % tid
+		lbl.text = caption
+		lbl.font_size = 38
+		lbl.pixel_size = 0.005
+		lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		lbl.modulate = Color(0.86, 0.94, 1.0)
+		lbl.position = base_pos + Vector3(0.0, 2.48, 0.0)
+		gal.add_child(lbl)
+		lbl.owner = root
+
+	Compat.inspect_object(plugin, gal)
+	return {"ok": true, "message": "Dropped 3D Shader Showcase Gallery (10 live materials)!"}
+
 static func _get_edited_root(plugin: EditorPlugin) -> Node:
 	if plugin == null:
 		return null

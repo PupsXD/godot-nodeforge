@@ -9,6 +9,8 @@ var _graph: RefCounted
 var _errors: Array[String] = []
 var _internal_fields: Array[String] = []
 var _internal_field_keys: Dictionary = {}
+var _extra_includes: Dictionary = {}
+var _bound_funcs: Array[String] = []
 var _input_blocks: Array[String] = []
 var _has_orbit_input: bool = false
 var _has_fps_input: bool = false
@@ -21,6 +23,8 @@ func compile(graph: RefCounted) -> Dictionary:
 	_errors.clear()
 	_internal_fields.clear()
 	_internal_field_keys.clear()
+	_extra_includes.clear()
+	_bound_funcs.clear()
 	_input_blocks.clear()
 	_has_orbit_input = false
 	_has_fps_input = false
@@ -29,7 +33,7 @@ func compile(graph: RefCounted) -> Dictionary:
 	_tmp_counter = 0
 
 	var cls_name: String = T.to_pascal_case(str(graph.graph_name))
-	var base_snake: String = str(graph.base_class).to_snake_case()
+	var base_hdr: String = _godot_cpp_header(str(graph.base_class))
 	var hdr_file: String = str(graph.output_path).get_file().get_basename() + ".h"
 
 	var method_decls: Array[String] = []
@@ -54,7 +58,7 @@ func compile(graph: RefCounted) -> Dictionary:
 		h.append("// @nodeforge_source: %s" % str(graph.source_path))
 	h.append("#pragma once")
 	h.append("")
-	h.append("#include <godot_cpp/classes/%s.hpp>" % base_snake)
+	h.append("#include <godot_cpp/classes/%s.hpp>" % base_hdr)
 	h.append("#include <godot_cpp/classes/camera3d.hpp>")
 	h.append("#include <godot_cpp/classes/input.hpp>")
 	h.append("#include <godot_cpp/classes/input_event_mouse_motion.hpp>")
@@ -62,6 +66,10 @@ func compile(graph: RefCounted) -> Dictionary:
 	h.append("#include <godot_cpp/classes/scene_tree.hpp>")
 	h.append("#include <godot_cpp/classes/time.hpp>")
 	h.append("#include <godot_cpp/classes/viewport.hpp>")
+	var sorted_incs: Array = _extra_includes.keys()
+	sorted_incs.sort()
+	for inc in sorted_incs:
+		h.append("#include <%s>" % str(inc))
 	h.append("#include <godot_cpp/variant/utility_functions.hpp>")
 	h.append("")
 	h.append("class %s : public godot::%s {" % [cls_name, str(graph.base_class)])
@@ -103,6 +111,8 @@ func compile(graph: RefCounted) -> Dictionary:
 		c.append("\tClassDB::bind_method(D_METHOD(\"get_%s\"), &%s::get_%s);" % [vname, cls_name, vname])
 		c.append("\tClassDB::bind_method(D_METHOD(\"set_%s\", \"value\"), &%s::set_%s);" % [vname, cls_name, vname])
 		c.append("\tADD_PROPERTY(PropertyInfo(%s, \"%s\"), \"set_%s\", \"get_%s\");" % [_cpp_variant_enum(vtype), vname, vname, vname])
+	for bfn in _bound_funcs:
+		c.append("\tClassDB::bind_method(D_METHOD(\"%s\", \"arg\"), &%s::%s);" % [bfn, cls_name, bfn])
 	c.append("}")
 	c.append("")
 	for mdef in method_defs:
@@ -121,6 +131,12 @@ func _add_field(key: String, decl: String) -> void:
 		return
 	_internal_field_keys[key] = true
 	_internal_fields.append(decl)
+
+func _add_include(hdr: String) -> void:
+	_extra_includes[hdr] = true
+
+func _godot_cpp_header(cls: String) -> String:
+	return cls.to_snake_case().replace("_3d", "3d").replace("_2d", "2d")
 
 func _cpp_variant_enum(vtype: String) -> String:
 	match vtype:
@@ -176,6 +192,8 @@ func _compile_event(evt_node: Dictionary, cls_name: String) -> Dictionary:
 			decl = "void %s(const godot::Variant& arg = godot::Variant());" % fname
 			def_sig = "void %s::%s(const Variant& arg) {" % [cls_name, fname]
 			_event_outputs["%d.arg" % nid] = "arg"
+			if not _bound_funcs.has(fname):
+				_bound_funcs.append(fname)
 		_:
 			decl = "void _unknown_%d();" % nid
 			def_sig = "void %s::_unknown_%d() {" % [cls_name, nid]
@@ -333,52 +351,119 @@ func _emit_exec_chain(node_id: int, indent: String, out: Array[String], depth: i
 			return
 
 		"phys/raycast_camera":
+			_add_include("godot_cpp/classes/physics_ray_query_parameters3d.hpp")
+			_add_include("godot_cpp/classes/physics_direct_space_state3d.hpp")
+			_add_include("godot_cpp/classes/world3d.hpp")
+			var dist := _eval_input(node, "distance", T.FLOAT)
+			var t_cam := _next_tmp("rc_cam")
+			var t_res := _next_tmp("rc_hit")
 			var t_pos := _next_tmp("hit_pos")
 			var t_obj := _next_tmp("hit_obj")
-			out.append("%sVector3 %s(0, 0, 0); Node* %s = nullptr;" % [indent, t_pos, t_obj])
-			out.append("%s// Camera 3D raycast via PhysicsDirectSpaceState3D::intersect_ray (range=%.1f)" % [indent, float(_eval_input(node, "distance", T.FLOAT))])
+			out.append("%sVector3 %s(0, 0, 0); Node* %s = nullptr; Dictionary %s;" % [indent, t_pos, t_obj, t_res])
+			out.append("%sif (Camera3D* %s = get_viewport()->get_camera_3d()) {" % [indent, t_cam])
+			out.append("%s\tVector3 _rc_from = %s->get_global_position();" % [indent, t_cam])
+			out.append("%s\tVector3 _rc_to = _rc_from - %s->get_global_transform().basis.get_column(2) * (real_t)(%s);" % [indent, t_cam, dist])
+			out.append("%s\t%s = get_world_3d()->get_direct_space_state()->intersect_ray(PhysicsRayQueryParameters3D::create(_rc_from, _rc_to));" % [indent, t_res])
+			out.append("%s}" % indent)
+			out.append("%sif (!%s.is_empty()) {" % [indent, t_res])
+			out.append("%s\t%s = %s[\"position\"]; %s = Object::cast_to<Node>(%s[\"collider\"]);" % [indent, t_pos, t_res, t_obj, t_res])
 			_exec_outputs["%d.hit_pos" % node_id] = t_pos
 			_exec_outputs["%d.hit_node" % node_id] = t_obj
 			var hit_link: Dictionary = _graph.get_exec_target(node_id, "hit")
-			if not hit_link.is_empty(): _emit_exec_chain(int(hit_link.to_node), indent, out, depth + 1)
+			if not hit_link.is_empty(): _emit_exec_chain(int(hit_link.to_node), indent + "\t", out, depth + 1)
+			var miss_link: Dictionary = _graph.get_exec_target(node_id, "miss")
+			if not miss_link.is_empty():
+				out.append("%s} else {" % indent)
+				_emit_exec_chain(int(miss_link.to_node), indent + "\t", out, depth + 1)
+			out.append("%s}" % indent)
 			return
 
 		"scene/spawn_scene":
+			_add_include("godot_cpp/classes/packed_scene.hpp")
+			_add_include("godot_cpp/classes/resource_loader.hpp")
+			var spath := str(props.get("scene_path", ""))
 			var t_inst := _next_tmp("inst")
-			out.append("%sNode* %s = nullptr; // ResourceLoader::load(%s)" % [indent, t_inst, JSON.stringify(str(props.get("scene_path", "")))])
+			var t_pk := _next_tmp("pk")
+			out.append("%sNode* %s = nullptr;" % [indent, t_inst])
+			if not spath.is_empty():
+				out.append("%sif (Ref<PackedScene> %s = ResourceLoader::get_singleton()->load(%s); %s.is_valid()) { %s = %s->instantiate(); get_tree()->get_current_scene()->add_child(%s); if (auto* _n3 = Object::cast_to<Node3D>(%s)) _n3->set_global_position(%s); }" % [indent, t_pk, JSON.stringify(spath), t_pk, t_inst, t_pk, t_inst, t_inst, _eval_input(node, "pos", T.VEC3)])
 			_exec_outputs["%d.spawned" % node_id] = t_inst
 
 		"audio/play_sound":
-			out.append("%s// AudioStreamPlayer one-shot: %s" % [indent, JSON.stringify(str(props.get("sound_path", "")))])
+			_add_include("godot_cpp/classes/audio_stream_player.hpp")
+			_add_include("godot_cpp/classes/audio_stream.hpp")
+			_add_include("godot_cpp/classes/resource_loader.hpp")
+			var spath := str(props.get("sound_path", ""))
+			if not spath.is_empty():
+				var t_ap := _next_tmp("sfx")
+				out.append("%s{ auto* %s = new AudioStreamPlayer(); %s->set_stream(ResourceLoader::get_singleton()->load(%s)); %s->set_volume_db((float)(%s)); add_child(%s); %s->play(); }" % [indent, t_ap, t_ap, JSON.stringify(spath), t_ap, _eval_input(node, "volume_db", T.FLOAT), t_ap, t_ap])
 
 		"ui/set_label_text":
-			out.append("%s// Set Label(%s) text = %s" % [indent, JSON.stringify(str(props.get("label_path", ""))), _eval_input(node, "text", T.STRING)])
+			_add_include("godot_cpp/classes/label.hpp")
+			var t_lb := _next_tmp("lbl")
+			out.append("%sif (auto* %s = Object::cast_to<Label>(get_node_or_null(%s))) %s->set_text(%s);" % [indent, t_lb, JSON.stringify(str(props.get("label_path", ""))), t_lb, _eval_input(node, "text", T.STRING)])
 
 		"fx/set_shader_param":
-			out.append("%s// Set ShaderMaterial parameter %s = %s" % [indent, JSON.stringify(str(props.get("param_name", "dissolve_amount"))), _eval_input(node, "value", T.VARIANT)])
+			_add_include("godot_cpp/classes/geometry_instance3d.hpp")
+			_add_include("godot_cpp/classes/shader_material.hpp")
+			var mpath := str(props.get("mesh_path", "")).strip_edges()
+			var t_gm := _next_tmp("gm")
+			var t_sm := _next_tmp("sm")
+			var src_e := "Object::cast_to<GeometryInstance3D>(this)" if mpath.is_empty() else "Object::cast_to<GeometryInstance3D>(get_node_or_null(%s))" % JSON.stringify(mpath)
+			out.append("%sif (auto* %s = %s) { if (Ref<ShaderMaterial> %s = %s->get_material_override(); %s.is_valid()) %s->set_shader_parameter(%s, %s); }" % [indent, t_gm, src_e, t_sm, t_gm, t_sm, t_sm, JSON.stringify(str(props.get("param_name", "dissolve_amount"))), _eval_input(node, "value", T.VARIANT)])
 
 		"fx/spawn_vfx":
-			out.append("%s// Spawn GPUParticles3D VFX prefab: %s" % [indent, JSON.stringify(str(props.get("vfx_path", "")))])
+			_add_include("godot_cpp/classes/packed_scene.hpp")
+			_add_include("godot_cpp/classes/resource_loader.hpp")
+			_add_include("godot_cpp/classes/gpu_particles3d.hpp")
+			var vpath := str(props.get("vfx_path", "res://vfx/loot_pop_vfx.tscn")).strip_edges()
+			if not vpath.is_empty():
+				var t_vp := _next_tmp("vp")
+				var t_vi := _next_tmp("vi")
+				out.append("%sif (ResourceLoader::get_singleton()->exists(%s)) { if (Ref<PackedScene> %s = ResourceLoader::get_singleton()->load(%s); %s.is_valid()) { Node* %s = %s->instantiate(); get_tree()->get_current_scene()->add_child(%s); if (auto* _n3 = Object::cast_to<Node3D>(%s)) if (auto* _s3 = Object::cast_to<Node3D>(this)) _n3->set_global_position(_s3->get_global_position()); if (auto* _gp = Object::cast_to<GPUParticles3D>(%s)) _gp->set_emitting(true); } }" % [indent, JSON.stringify(vpath), t_vp, JSON.stringify(vpath), t_vp, t_vi, t_vp, t_vi, t_vi, t_vi])
 
 		"fx/tween_punch":
-			out.append("%s// Tween scale punch boost=%.2f" % [indent, float(_eval_input(node, "scale_boost", T.FLOAT))])
+			_add_include("godot_cpp/classes/tween.hpp")
+			_add_include("godot_cpp/classes/property_tweener.hpp")
+			var boost := _eval_input(node, "scale_boost", T.FLOAT)
+			var dur := _eval_input(node, "duration", T.FLOAT)
+			var t_tw := _next_tmp("tw")
+			out.append("%sif (Ref<Tween> %s = create_tween(); %s.is_valid()) { real_t _sb = (real_t)(%s); %s->tween_property(this, \"scale\", Vector3(_sb, _sb, _sb), Math::max(0.02, (double)(%s) * 0.4)); %s->tween_property(this, \"scale\", Vector3(1, 1, 1), Math::max(0.02, (double)(%s) * 0.6)); }" % [indent, t_tw, t_tw, boost, t_tw, dur, t_tw, dur])
 
 		"fx/hit_flash":
-			out.append("%s// Damage flash overlay pulse" % indent)
+			_add_include("godot_cpp/classes/geometry_instance3d.hpp")
+			_add_include("godot_cpp/classes/standard_material3d.hpp")
+			var mpath := str(props.get("mesh_path", "")).strip_edges()
+			var t_gm := _next_tmp("hfm")
+			var t_fm := _next_tmp("hfmat")
+			var src_e := "Object::cast_to<GeometryInstance3D>(this)" if mpath.is_empty() else "Object::cast_to<GeometryInstance3D>(get_node_or_null(%s))" % JSON.stringify(mpath)
+			out.append("%sif (auto* %s = %s) { Ref<StandardMaterial3D> %s; %s.instantiate(); %s->set_shading_mode(BaseMaterial3D::SHADING_MODE_UNSHADED); %s->set_albedo(Color(2.5f, 2.5f, 2.5f, 1.0f)); %s->set_material_overlay(%s); }" % [indent, t_gm, src_e, t_fm, t_fm, t_fm, t_fm, t_gm, t_fm])
 
 		"cam/fov_kick":
-			out.append("%sset_fov(Math::lerp((double)get_fov(), (double)(%s), Math::clamp((double)(%s) * (double)(%s), 0.0, 1.0)));" % [indent, _eval_input(node, "target_fov", T.FLOAT), _eval_input(node, "delta", T.FLOAT), _eval_input(node, "speed", T.FLOAT)])
+			out.append("%sset_fov((real_t)Math::lerp((double)get_fov(), (double)(%s), Math::clamp((double)(%s) * (double)(%s), 0.0, 1.0)));" % [indent, _eval_input(node, "target_fov", T.FLOAT), _eval_input(node, "delta", T.FLOAT), _eval_input(node, "speed", T.FLOAT)])
 
 		"ui/progress_bar":
-			out.append("%s// Smooth Range/ProgressBar update (%s)" % [indent, JSON.stringify(str(props.get("bar_path", "")))])
+			_add_include("godot_cpp/classes/range.hpp")
+			_add_include("godot_cpp/classes/tween.hpp")
+			var t_pb := _next_tmp("pb")
+			out.append("%sif (auto* %s = Object::cast_to<Range>(get_node_or_null(%s))) { %s->set_max((double)(%s)); create_tween()->tween_property(%s, \"value\", (double)(%s), 0.16); }" % [indent, t_pb, JSON.stringify(str(props.get("bar_path", ""))), t_pb, _eval_input(node, "max_value", T.FLOAT), t_pb, _eval_input(node, "value", T.FLOAT)])
 
 		"move/topdown_2d_wasd":
+			_add_include("godot_cpp/classes/character_body2d.hpp")
+			var spd := _eval_input(node, "speed", T.FLOAT)
+			var sspd := _eval_input(node, "sprint_speed", T.FLOAT)
+			var t_in := _next_tmp("in2d")
 			var t_mv := _next_tmp("mov2d")
-			out.append("%sbool %s = false; // 2D WASD CharacterBody2D movement (speed=%.1f)" % [indent, t_mv, float(_eval_input(node, "speed", T.FLOAT))])
+			out.append("%sVector2 %s((real_t)((Input::get_singleton()->is_key_pressed(KEY_D) ? 1 : 0) - (Input::get_singleton()->is_key_pressed(KEY_A) ? 1 : 0)), (real_t)((Input::get_singleton()->is_key_pressed(KEY_S) ? 1 : 0) - (Input::get_singleton()->is_key_pressed(KEY_W) ? 1 : 0))); %s = %s.limit_length(1.0f);" % [indent, t_in, t_in, t_in])
+			out.append("%sset_velocity(%s * (real_t)(Input::get_singleton()->is_key_pressed(KEY_SHIFT) ? (%s) : (%s))); move_and_slide();" % [indent, t_in, sspd, spd])
+			out.append("%sbool %s = %s.length() > 0.1f;" % [indent, t_mv, t_in])
 			_exec_outputs["%d.is_moving" % node_id] = t_mv
 
 		"cam/camera2d_follow":
-			out.append("%s// Camera2D smooth follow group %s" % [indent, JSON.stringify(str(props.get("target_group", "player")))])
+			_add_include("godot_cpp/classes/node2d.hpp")
+			var grp := str(props.get("target_group", "player"))
+			var t_tg := _next_tmp("c2t")
+			out.append("%sif (auto* %s = Object::cast_to<Node2D>(get_tree()->get_first_node_in_group(%s))) set_global_position(get_global_position().lerp(%s->get_global_position(), (real_t)Math::clamp((double)(%s) * (double)(%s), 0.0, 1.0)));" % [indent, t_tg, JSON.stringify(grp), t_tg, _eval_input(node, "delta", T.FLOAT), _eval_input(node, "smoothness", T.FLOAT)])
 
 		"flow/wait":
 			out.append("%s// Delay %.2fs (connect SceneTreeTimer::timeout in C++ GDExtension)" % [indent, float(_eval_input(node, "seconds", T.FLOAT))])
@@ -528,7 +613,12 @@ func _eval_output(node_id: int, port_name: String, depth: int) -> String:
 		"val/break_vec2": return "(%s).%s" % [_eval_input(node, "vec", T.VEC2), port_name]
 		"math/add": return "(%s + %s)" % [_eval_input(node, "a", T.FLOAT), _eval_input(node, "b", T.FLOAT)]
 		"math/sub": return "(%s - %s)" % [_eval_input(node, "a", T.FLOAT), _eval_input(node, "b", T.FLOAT)]
-		"math/mul": return "(%s * %s)" % [_eval_input(node, "a", T.FLOAT), _eval_input(node, "b", T.FLOAT)]
+		"math/mul":
+			var ma := _eval_input(node, "a", T.FLOAT)
+			var mb := _eval_input(node, "b", T.FLOAT)
+			if ma.contains("Vector3(") or ma.contains(".normalized()") or ma.contains("get_velocity()"):
+				return "(%s * (real_t)(%s))" % [ma, mb]
+			return "(%s * %s)" % [ma, mb]
 		"math/div": return "(%s / %s)" % [_eval_input(node, "a", T.FLOAT), _eval_input(node, "b", T.FLOAT)]
 		"math/sin": return "std::sin(%s)" % _eval_input(node, "x", T.FLOAT)
 		"math/cos": return "std::cos(%s)" % _eval_input(node, "x", T.FLOAT)

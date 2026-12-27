@@ -1,7 +1,7 @@
-# NodeForge Studio v4.0 for Godot 4
+# NodeForge Studio v4.1 for Godot 4
 
 > **All-in-One Zero-Overhead Visual Creative Suite for Godot 4.x:**  
-> **⚡ Logic Graphs** (`GDScript / C# / C++`) + **✨ Shader Studio** (`Studio Shader Ball -> .gdshader`) + **★ Particle VFX Studio** (`Live 3D GPUParticles3D -> .tscn`) + **⚙ Quick-Setup Tools**.
+> **⚡ Logic Graphs** (`GDScript / C# / C++`) + **✨ Shader Studio** (`Studio Shader Ball -> .gdshader / .tres`) + **★ Particle VFX Studio** (`Live 3D GPUParticles3D -> .tscn`) + **⚙ Quick-Setup Tools**.
 
 ![NodeForge Shader Studio v4.0 — Studio Shader Ball](docs/screenshots/shader_ball_v4.png)
 
@@ -28,9 +28,9 @@
 | :---: | :---: |
 | ![Logic Graphs](docs/screenshots/logic_editor.png) | ![Solo Preview](docs/screenshots/live_godot_solo_preview.png) |
 
-| Live Drag + Double-Click Wire Reroute | 3D Demo Arena (5 Shaders + 3 GPU VFX + NavMesh) |
+| Live Drag + Double-Click Wire Reroute | 3D Shader Showcase v4.1 (Refract, Potion, Cel, Nebula, Rune, Depth Foam) |
 | :---: | :---: |
-| ![Drag and Reroute](docs/screenshots/live_godot_reroute_drag.png) | ![3D Arena VFX](docs/screenshots/arena_vfx.png) |
+| ![Drag and Reroute](docs/screenshots/live_godot_reroute_drag.png) | ![3D Shader Showcase v4.1](docs/screenshots/shader_gallery_v41.png) |
 
 ---
 
@@ -51,17 +51,17 @@
   - `★ UI: Smooth Health / Progress Bar` (плавная анимация шкал HP/XP)
 - **Умный UX:** Smart Context Drop (провод в пустоту + автоподключение `Delta Time`), живой линтер + `Auto-Fix`, кнопка `Attach to Selected`, Undo/Redo (включая перетаскивание нод).
 
-### 2. ✨ Shader Studio v4.0 (`*.nfs.json` → `.gdshader`)
-- **55 нод** с автоматической конвертацией типов (`Float ↔ Vec2 ↔ Vec3 ↔ Color` + `sampler2D`).
-- **Процедурный 3D-рельеф без текстур (`3D Bump Height`):** формула Мортена Миккельсена (`dFdx/dFdy`) превращает любой `Noise`, `FBM`, `Voronoi` или `Hex Grid` в реальный объёмный бамп с физическим освещением.
-- **15 готовых пресетов (`+ Shader Preset`):**
-  - `Forcefield Shield`, `Honeycomb Hex Shield`, `Swirling Portal Vortex`, `Molten Magma / Cracked Lava (3D Bump!)`, `Iridescent Cyber Armor / Holo Foil`, `Pulsing Energy Crystal`, `Triplanar Cyber Neon Grid`, `Hologram Scanlines`, `Dissolve Burn`, `Stylized Water (3D Waves)`, `Stylized Fire / Plasma`, `World-Space Snow / Moss Top`, `Stylized Wind-Sway Foliage`, `Cyber Glitch Terminal`, `Blank`.
+### 2. ✨ Shader Studio v4.1 (`*.nfs.json` → `.gdshader` + `.tres`)
+- **62 ноды** с автоматической конвертацией типов (`Float ↔ Vec2 ↔ Vec3 ↔ Color` + `sampler2D`), **Screen-Space Refraction + RGB Chromatic Split**, **Depth-Buffer Shore/Contact Foam** (`hint_depth_texture`), **настоящим `void light()` Anime Cel-Shading** и **процедурным 3D-рельефом (`3D Bump Height`, Mikkelsen `dFdx/dFdy`)**.
+- **22 готовых пресета (`+ Shader Preset`):**
+  - **Новое в v4.1:** `Refractive Prism Glass / Ice Crystal`, `Caustic Ocean (Depth Shore Foam + Waves)`, `Magic Potion / Liquid Tank (Animated Fill + Wobble)`, `Anime / Stylized Cel-Shaded Toon (Real light()!)`, `Cosmic Nebula / Starfield Artifact`, `Sci-Fi Sonar / Energy Pulse Barrier`, `Ancient Glowing Rune Stone (3D Bump!)`.
+  - **Классика v3.5–4.0:** `Forcefield Shield`, `Honeycomb Hex Shield`, `Swirling Portal Vortex`, `Molten Magma / Cracked Lava (3D Bump!)`, `Iridescent Cyber Armor / Holo Foil`, `Pulsing Energy Crystal`, `Triplanar Cyber Neon Grid`, `Hologram Scanlines`, `Dissolve Burn`, `Stylized Water`, `Stylized Fire / Plasma`, `World-Space Snow / Moss Top`, `Stylized Wind-Sway Foliage`, `Cyber Glitch Terminal`, `Blank`.
 - **Pro 3D Material Preview Turntable:**
-  - **7 мешей:** многосоставной **Studio Shader Ball** (внешняя сфера + орбитальное кольцо + внутреннее тёмно-хромовое ядро для проверки прозрачности!), `Sphere`, процедурный гранёный `Crystal`, `Torus`, `Cube`, `Capsule`, `Plane`.
+  - **7 мешей:** многосоставной **Studio Shader Ball** (внешняя сфера + орбитальное кольцо + внутреннее тёмно-хромовое ядро для проверки прозрачности и преломления!), `Sphere`, процедурный гранёный `Crystal`, `Torus`, `Cube`, `Capsule`, `Plane`.
   - **4 схемы света:** `Neon`, `Daylight`, `Sunset`, `Dark`.
   - **3 фона:** `Sky BG`, `Alpha Grid` (шахматная сетка для контроля прозрачности/Dissolve), `Void Black`.
-  - Переключатели `Bloom`, `Wire` (сетка вершин), `Spin`, `Rst`, орбита ЛКМ, зум колёсиком и живой счётчик строк GLSL + бейджи `3D Bump` / `Vertex FX`.
-- **Blender-style `● Solo Preview`** на каждой ноде и 1-клик **`Apply to Selected Mesh`**.
+  - Переключатели `Bloom`, `Wire`, `Spin`, `Rst`, орбита ЛКМ, зум колёсиком и живой счётчик строк GLSL + бейджи `3D Bump` / `Vertex FX` / `Cel Light` / `Refract` / `Depth FX`.
+- **1-клик экспорт:** **`Save .gdshader`**, **`Save .tres Mat`** (готовый drag-and-drop `ShaderMaterial` с выставленными цветами/параметрами!) и **`Apply to Selected Mesh`**.
 
 ### 3. ★ Particle VFX Studio (`*.nfv.json` → `GPUParticles3D .tscn`)
 - **10 готовых 3D VFX пресетов в 1 клик:** `Cyber Portal Vortex Sparks`, `Sci-Fi Energy Explosion`, `Campfire Embers`, `Level-Up Golden Ring Pillar`, `Loot Pickup Pop`, `Hit Impact Sparks`, `Mystic Floating Crystals`, `Toxic Bubbles`, `Snowfall / Ash`, `Cyber Dash Trail`.
@@ -74,6 +74,7 @@
 2. **Setup Standard InputMap (WASD + Jump + Sprint + Fire + Interact)** — прописывает стандартное управление в `project.godot`.
 3. **Drop 32m Proto Floor + Baked NavMesh** — добавляет пол с коллайдером и запечённой навигацией.
 4. **Drop Player + SmartCamera Rig** — создаёт готовые `Player` (`player`) и `SmartCamera` (`camera`).
+5. **Drop 3D Shader Showcase Gallery (10 Live Materials!)** — ставит прямо в твою сцену 10 живых Shader Ball на пьедесталах с подписями для мгновенного сравнения материалов в реальном освещении.
 
 ---
 

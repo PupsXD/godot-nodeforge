@@ -200,8 +200,14 @@ func _build_ui() -> void:
 	btn_save.pressed.connect(save_and_compile_current)
 	tb.add_child(btn_save)
 
+	var btn_tres := Button.new()
+	btn_tres.text = "Save .tres Mat"
+	btn_tres.tooltip_text = "Export drag-and-drop ShaderMaterial (.tres) with current parameter values!"
+	btn_tres.pressed.connect(save_material_tres)
+	tb.add_child(btn_tres)
+
 	var btn_apply := Button.new()
-	btn_apply.text = "Apply to Selected Mesh"
+	btn_apply.text = "Apply to Mesh"
 	btn_apply.tooltip_text = "Compile and apply a ShaderMaterial directly onto the selected MeshInstance3D in Godot!"
 	btn_apply.pressed.connect(apply_to_selected_mesh)
 	tb.add_child(btn_apply)
@@ -919,8 +925,12 @@ func _recompile_and_preview() -> void:
 		var tags: Array[String] = ["%d GLSL lines" % int(res.get("line_count", 0))]
 		if bool(res.get("has_bump", false)): tags.append("3D Bump")
 		if bool(res.get("has_vertex", false)): tags.append("Vertex FX")
+		if bool(res.get("has_light", false)): tags.append("Cel Light")
+		var cstr := str(res.code)
+		if cstr.contains("hint_screen_texture"): tags.append("Refract")
+		if cstr.contains("hint_depth_texture"): tags.append("Depth FX")
 		tags.append("LMB Orbit • Wheel Zoom")
-		_preview_vp.apply_shader_code(str(res.code), solo_title, "  •  ".join(tags))
+		_preview_vp.apply_shader_code(cstr, solo_title, "  •  ".join(tags))
 		_status_lbl.text = "Shader OK (%.2f ms)" % float(res.elapsed_ms)
 		_status_lbl.add_theme_color_override("font_color", Color(0.42, 0.96, 0.62))
 	else:
@@ -940,6 +950,49 @@ func save_and_compile_current() -> void:
 		Compat.scan_filesystem(plugin)
 		_refresh_project_shaders()
 
+func _apply_uniform_defaults_to_mat(sm: ShaderMaterial) -> void:
+	if current_shader == null or sm == null:
+		return
+	for u in current_shader.uniforms:
+		var uname := ST.sanitize_ident(str(u.get("name", "")))
+		var utype := str(u.get("type", ST.FLOAT))
+		var d = u.get("default")
+		match utype:
+			ST.COLOR:
+				if d is Array and d.size() >= 3:
+					sm.set_shader_parameter(uname, Color(float(d[0]), float(d[1]), float(d[2]), float(d[3]) if d.size() >= 4 else 1.0))
+			ST.FLOAT:
+				sm.set_shader_parameter(uname, float(d) if d != null else 0.5)
+			ST.VEC2:
+				if d is Array and d.size() >= 2:
+					sm.set_shader_parameter(uname, Vector2(float(d[0]), float(d[1])))
+			ST.VEC3:
+				if d is Array and d.size() >= 3:
+					sm.set_shader_parameter(uname, Vector3(float(d[0]), float(d[1]), float(d[2])))
+
+func save_material_tres() -> Dictionary:
+	if current_shader == null:
+		return {"ok": false}
+	save_and_compile_current()
+	var sh_path := str(current_shader.output_path)
+	var sh := ResourceLoader.load(sh_path, "", ResourceLoader.CACHE_MODE_REPLACE) as Shader
+	if sh == null:
+		sh = Shader.new()
+		sh.code = _code_edit.text
+	var sm := ShaderMaterial.new()
+	sm.shader = sh
+	_apply_uniform_defaults_to_mat(sm)
+	var tres_path := sh_path.get_basename() + ".tres"
+	var err := ResourceSaver.save(sm, tres_path)
+	if err == OK:
+		_status_lbl.text = "Saved Material -> %s (drag onto any 3D mesh!)" % tres_path.get_file()
+		_status_lbl.add_theme_color_override("font_color", Color(0.42, 0.96, 1.0))
+		Compat.scan_filesystem(plugin)
+		return {"ok": true, "path": tres_path}
+	_status_lbl.text = "Failed to save %s (err=%d)" % [tres_path.get_file(), err]
+	_status_lbl.add_theme_color_override("font_color", Color(1.0, 0.45, 0.45))
+	return {"ok": false, "error": err}
+
 func apply_to_selected_mesh() -> void:
 	if current_shader == null: return
 	save_and_compile_current()
@@ -957,6 +1010,7 @@ func apply_to_selected_mesh() -> void:
 	if sh:
 		var sm := ShaderMaterial.new()
 		sm.shader = sh
+		_apply_uniform_defaults_to_mat(sm)
 		mesh_node.material_override = sm
 		Compat.inspect_object(plugin, mesh_node)
 		_status_lbl.text = "Applied %s -> %s!" % [str(current_shader.output_path).get_file(), mesh_node.name]

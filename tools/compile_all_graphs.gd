@@ -73,6 +73,13 @@ func _run_all() -> void:
 		["dissolve_burn", "dissolve_burn_fx"],
 		["stylized_fire", "stylized_fire_fx"],
 		["moss_snow_top", "snow_top_fx"],
+		["refract_crystal", "refract_glass_fx"],
+		["depth_ocean_foam", "caustic_ocean_fx"],
+		["magic_potion", "magic_potion_fx"],
+		["anime_cel_toon", "anime_cel_fx"],
+		["cosmic_nebula", "cosmic_nebula_fx"],
+		["sonar_pulse_barrier", "sonar_barrier_fx"],
+		["ancient_rune_stone", "rune_stone_fx"],
 	]
 	for pair in arena_shaders:
 		var sm = ShaderTemplates.create_from_template(pair[0], pair[1])

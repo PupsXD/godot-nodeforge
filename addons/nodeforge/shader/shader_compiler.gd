@@ -20,6 +20,12 @@ var _need_hsv: bool = false
 var _need_world_pos: bool = false
 var _need_world_normal: bool = false
 var _need_local_pos: bool = false
+var _need_screen_tex: bool = false
+var _need_depth_tex: bool = false
+var _need_cel_light: bool = false
+var _cel_shadow_lit: String = "vec3(0.22, 0.16, 0.38)"
+var _cel_soft_lit: String = "0.04"
+var _cel_spec_lit: String = "0.65"
 var _frag_stmts: Array[String] = []
 var _vert_stmts: Array[String] = []
 var _cache: Dictionary = {} # "stage:node_id.port" -> { "expr": String, "type": String }
@@ -37,6 +43,12 @@ func compile(model: RefCounted, solo_node_id: int = -1) -> Dictionary:
 	_need_world_pos = false
 	_need_world_normal = false
 	_need_local_pos = false
+	_need_screen_tex = false
+	_need_depth_tex = false
+	_need_cel_light = false
+	_cel_shadow_lit = "vec3(0.22, 0.16, 0.38)"
+	_cel_soft_lit = "0.04"
+	_cel_spec_lit = "0.65"
 	_frag_stmts.clear()
 	_vert_stmts.clear()
 	_cache.clear()
@@ -138,6 +150,13 @@ func compile(model: RefCounted, solo_node_id: int = -1) -> Dictionary:
 			u.get("default")
 		))
 	if not model.uniforms.is_empty():
+		lines.append("")
+
+	if _need_screen_tex:
+		lines.append("uniform sampler2D _nf_screen_tex : hint_screen_texture, filter_linear_mipmap;")
+	if _need_depth_tex:
+		lines.append("uniform sampler2D _nf_depth_tex : hint_depth_texture, filter_linear_mipmap;")
+	if _need_screen_tex or _need_depth_tex:
 		lines.append("")
 
 	if _need_world_pos:
@@ -251,6 +270,22 @@ func compile(model: RefCounted, solo_node_id: int = -1) -> Dictionary:
 		lines.append(ft)
 	lines.append("}")
 
+	# Optional custom Anime Cel / Toon Lighting function
+	if _need_cel_light and not is_solo:
+		lines.append("")
+		lines.append("void light() {")
+		lines.append("\tfloat _nf_ndotl = dot(NORMAL, LIGHT);")
+		lines.append("\tfloat _nf_sw = max(0.015, %s);" % _cel_soft_lit)
+		lines.append("\tfloat _nf_b1 = smoothstep(0.02 - _nf_sw, 0.02 + _nf_sw, _nf_ndotl);")
+		lines.append("\tfloat _nf_b2 = smoothstep(0.48 - _nf_sw, 0.48 + _nf_sw, _nf_ndotl);")
+		lines.append("\tfloat _nf_lit = mix(0.18, mix(0.58, 1.0, _nf_b2), _nf_b1);")
+		lines.append("\tvec3 _nf_scol = mix(%s, vec3(1.0), _nf_lit);" % _cel_shadow_lit)
+		lines.append("\tDIFFUSE_LIGHT += ALBEDO * _nf_scol * LIGHT_COLOR * ATTENUATION * 0.31831;")
+		lines.append("\tvec3 _nf_h = normalize(LIGHT + VIEW);")
+		lines.append("\tfloat _nf_sp = smoothstep(0.955, 0.975, max(0.0, dot(NORMAL, _nf_h))) * _nf_b2;")
+		lines.append("\tSPECULAR_LIGHT += LIGHT_COLOR * ATTENUATION * _nf_sp * (%s) * 0.32;" % _cel_spec_lit)
+		lines.append("}")
+
 	var elapsed_ms := float(Time.get_ticks_usec() - t0) / 1000.0
 	var code_str := "\n".join(lines) + "\n"
 	return {
@@ -261,6 +296,7 @@ func compile(model: RefCounted, solo_node_id: int = -1) -> Dictionary:
 		"line_count": lines.size(),
 		"has_vertex": (not vert_tail.is_empty()),
 		"has_bump": code_str.contains("dFdx(_nf_bh)"),
+		"has_light": (_need_cel_light and not is_solo),
 	}
 
 func compile_and_write(model: RefCounted) -> Dictionary:
@@ -610,6 +646,159 @@ func _eval_output(node_id: int, port_name: String, stage: String, depth: int) ->
 				res = {"expr": "vec3(%s, 0.0, %s * 0.55)" % [tw, tw], "type": ST.VEC3}
 			else:
 				res = {"expr": "vec3(0.0)", "type": ST.VEC3}
+
+		"fx/refract_glass":
+			_need_screen_tex = true
+			_need_noise = true
+			var tint := _in_expr(node, "tint", ST.COLOR, stage)
+			var rstr := _in_expr(node, "refract_str", ST.FLOAT, stage)
+			var chrm := _in_expr(node, "chroma", ST.FLOAT, stage)
+			var frst := _in_expr(node, "frost", ST.FLOAT, stage)
+			var tn := _next_tmp("rgn")
+			var toff := _next_tmp("rgoff")
+			var tlod := _next_tmp("rglod")
+			var trgb := _next_tmp("rgrgb")
+			var tfr := _next_tmp("rgfr")
+			_emit_stmt(stage, "vec2 %s = vec2(_nf_noise(UV * 8.0 + TIME * 0.18) - 0.5, _nf_noise(UV * 8.0 - TIME * 0.15 + 4.3) - 0.5);" % tn)
+			_emit_stmt(stage, "vec2 %s = (NORMAL.xy * 0.72 + %s * (%s)) * (%s);" % [toff, tn, frst, rstr])
+			_emit_stmt(stage, "float %s = clamp((%s) * 2.6, 0.0, 4.0);" % [tlod, frst])
+			_emit_stmt(stage, "vec3 %s = vec3(textureLod(_nf_screen_tex, clamp(SCREEN_UV + %s * (1.0 + (%s)), vec2(0.002), vec2(0.998)), %s).r, textureLod(_nf_screen_tex, clamp(SCREEN_UV + %s, vec2(0.002), vec2(0.998)), %s).g, textureLod(_nf_screen_tex, clamp(SCREEN_UV + %s * (1.0 - (%s)), vec2(0.002), vec2(0.998)), %s).b);" % [trgb, toff, chrm, tlod, toff, tlod, toff, chrm, tlod])
+			_emit_stmt(stage, "float %s = pow(1.0 - clamp(dot(normalize(NORMAL), normalize(VIEW)), 0.0, 1.0), 2.8);" % tfr)
+			_cache["%s:%d.color" % [stage, node_id]] = {"expr": "mix(%s * mix(vec3(1.0), %s, 0.45), %s, %s * 0.52)" % [trgb, tint, tint, tfr], "type": ST.COLOR}
+			_cache["%s:%d.glare" % [stage, node_id]] = {"expr": "((%s) * %s * 1.45 + %s * 0.18)" % [tint, tfr, trgb], "type": ST.COLOR}
+			_cache["%s:%d.bump" % [stage, node_id]] = {"expr": "(%s.x + 0.5)" % tn, "type": ST.FLOAT}
+			return _cache[key]
+
+		"fx/depth_foam":
+			_need_depth_tex = true
+			_need_noise = true
+			var fc := _in_expr(node, "foam_color", ST.COLOR, stage)
+			var dr := _in_expr(node, "depth_range", ST.FLOAT, stage)
+			var en := _in_expr(node, "edge_noise", ST.FLOAT, stage)
+			var spd := _in_expr(node, "speed", ST.FLOAT, stage)
+			var traw := _next_tmp("dfraw")
+			var tvw := _next_tmp("dfvw")
+			var tdif := _next_tmp("dfdif")
+			var tn := _next_tmp("dfn")
+			var ted := _next_tmp("dfed")
+			var trng := _next_tmp("dfrng")
+			_emit_stmt(stage, "float %s = texture(_nf_depth_tex, SCREEN_UV).x;" % traw)
+			_emit_stmt(stage, "vec4 %s = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, %s, 1.0);" % [tvw, traw])
+			_emit_stmt(stage, "float %s = max(0.0, -(%s.z / max(0.0001, %s.w)) - (-VERTEX.z));" % [tdif, tvw, tvw])
+			_emit_stmt(stage, "float %s = _nf_noise(UV * 16.0 + vec2(TIME * (%s) * 0.3, -TIME * (%s) * 0.25));" % [tn, spd, spd])
+			_emit_stmt(stage, "float %s = 1.0 - smoothstep(0.0, max(0.04, %s), %s + (%s - 0.5) * (%s) * 0.35);" % [ted, dr, tdif, tn, en])
+			_emit_stmt(stage, "float %s = clamp(smoothstep(0.38, 0.74, %s + 0.16 * sin(%s * 16.0 - TIME * (%s) * 3.0) * %s), 0.0, 1.0);" % [trng, ted, tdif, spd, ted])
+			_cache["%s:%d.foam_mask" % [stage, node_id]] = {"expr": trng, "type": ST.FLOAT}
+			_cache["%s:%d.foam_glow" % [stage, node_id]] = {"expr": "((%s) * %s * 0.92)" % [fc, trng], "type": ST.COLOR}
+			_cache["%s:%d.depth_fade" % [stage, node_id]] = {"expr": "clamp(%s / max(0.04, %s), 0.0, 1.0)" % [tdif, dr], "type": ST.FLOAT}
+			return _cache[key]
+
+		"fx/liquid_potion":
+			_need_local_pos = true
+			_need_noise = true
+			var lc := _in_expr(node, "liquid_color", ST.COLOR, stage)
+			var sc := _in_expr(node, "surface_color", ST.COLOR, stage)
+			var fl := _in_expr(node, "fill", ST.FLOAT, stage)
+			var wb := _in_expr(node, "wobble", ST.FLOAT, stage)
+			var twv := _next_tmp("lqwv")
+			var tlvl := _next_tmp("lqlv")
+			var tin := _next_tmp("lqin")
+			var tmen := _next_tmp("lqmn")
+			var tbub := _next_tmp("lqbb")
+			var tfr := _next_tmp("lqfr")
+			_emit_stmt(stage, "float %s = _nf_local_pos.y + (sin(_nf_local_pos.x * 4.8 + TIME * 3.2) + cos(_nf_local_pos.z * 5.1 - TIME * 2.8)) * 0.5 * (%s);" % [twv, wb])
+			_emit_stmt(stage, "float %s = mix(-0.78, 0.78, clamp(%s, 0.0, 1.0));" % [tlvl, fl])
+			_emit_stmt(stage, "float %s = 1.0 - smoothstep(%s - 0.02, %s + 0.02, %s);" % [tin, tlvl, tlvl, twv])
+			_emit_stmt(stage, "float %s = (1.0 - smoothstep(0.0, 0.09, abs(%s - %s))) * %s;" % [tmen, twv, tlvl, tin])
+			_emit_stmt(stage, "float %s = smoothstep(0.75, 0.89, _nf_noise(vec2(_nf_local_pos.x * 5.5 + _nf_local_pos.z * 3.2, _nf_local_pos.y * 7.0 - TIME * 2.1))) * %s;" % [tbub, tin])
+			_emit_stmt(stage, "float %s = pow(1.0 - clamp(dot(normalize(NORMAL), normalize(VIEW)), 0.0, 1.0), 2.8);" % tfr)
+			_cache["%s:%d.alpha" % [stage, node_id]] = {"expr": tin, "type": ST.FLOAT}
+			_cache["%s:%d.color" % [stage, node_id]] = {"expr": "(FRONT_FACING ? mix((%s) * 0.55, %s, clamp(%s * 0.75 + %s * 0.55 + %s * 0.30, 0.0, 1.0)) : mix((%s) * 0.70, %s, 0.35))" % [lc, sc, tmen, tbub, tfr, lc, sc], "type": ST.COLOR}
+			_cache["%s:%d.emission" % [stage, node_id]] = {"expr": "((FRONT_FACING ? ((%s) * 0.14 + (%s) * (%s * 0.58 + %s * 0.65 + %s * 0.20)) : (%s) * 0.30) * %s)" % [lc, sc, tmen, tbub, tfr, lc, tin], "type": ST.COLOR}
+			return _cache[key]
+
+		"fx/cel_toon":
+			_need_cel_light = true
+			var bc := _in_expr(node, "base_color", ST.COLOR, stage)
+			var rc := _in_expr(node, "rim_color", ST.COLOR, stage)
+			var sh_conn: Dictionary = _model.get_input_connection(node_id, "shadow_tint")
+			if sh_conn.is_empty():
+				_cel_shadow_lit = _in_expr(node, "shadow_tint", ST.COLOR, stage)
+			else:
+				var sn: Dictionary = _model.find_node(int(sh_conn.from_node))
+				if str(sn.get("type", "")) == "in/uniform":
+					_cel_shadow_lit = _in_expr(node, "shadow_tint", ST.COLOR, stage)
+			if _model.get_input_connection(node_id, "softness").is_empty():
+				_cel_soft_lit = _in_expr(node, "softness", ST.FLOAT, stage)
+			if _model.get_input_connection(node_id, "specular").is_empty():
+				_cel_spec_lit = _in_expr(node, "specular", ST.FLOAT, stage)
+			var tfr := _next_tmp("celfr")
+			_emit_stmt(stage, "float %s = smoothstep(0.68, 0.75, 1.0 - clamp(dot(normalize(NORMAL), normalize(VIEW)), 0.0, 1.0));" % tfr)
+			_cache["%s:%d.albedo" % [stage, node_id]] = {"expr": bc, "type": ST.COLOR}
+			_cache["%s:%d.rim_glow" % [stage, node_id]] = {"expr": "((%s) * %s * 0.62)" % [rc, tfr], "type": ST.COLOR}
+			return _cache[key]
+
+		"fx/aurora_nebula":
+			_need_fbm = true
+			_need_noise = true
+			_need_local_pos = true
+			var ca := _in_expr(node, "color_a", ST.COLOR, stage)
+			var cb := _in_expr(node, "color_b", ST.COLOR, stage)
+			var cc := _in_expr(node, "color_c", ST.COLOR, stage)
+			var spd := _in_expr(node, "speed", ST.FLOAT, stage)
+			var strb := _in_expr(node, "stars", ST.FLOAT, stage)
+			var tp := _next_tmp("nbp")
+			var tq := _next_tmp("nbq")
+			var tr := _next_tmp("nbr")
+			var tf := _next_tmp("nbf")
+			var tcell := _next_tmp("nbcl")
+			var tsh := _next_tmp("nbsh")
+			var tst := _next_tmp("nbst")
+			var tneb := _next_tmp("nbcol")
+			_emit_stmt(stage, "vec2 %s = _nf_local_pos.xy + vec2(_nf_local_pos.z * 0.62, -_nf_local_pos.z * 0.48);" % tp)
+			_emit_stmt(stage, "vec2 %s = vec2(_nf_fbm(%s * 1.9 + vec2(TIME * (%s), -TIME * (%s) * 0.6)), _nf_fbm(%s * 1.9 + vec2(5.2, 1.3) - vec2(TIME * (%s) * 0.7, TIME * (%s) * 0.4)));" % [tq, tp, spd, spd, tp, spd, spd])
+			_emit_stmt(stage, "float %s = _nf_fbm(%s * 2.2 + %s * 2.1 + vec2(TIME * (%s) * 0.25));" % [tr, tp, tq, spd])
+			_emit_stmt(stage, "float %s = smoothstep(0.32, 0.80, %s);" % [tf, tr])
+			_emit_stmt(stage, "vec2 %s = %s * 16.0;" % [tcell, tp])
+			_emit_stmt(stage, "float %s = _nf_hash21(floor(%s));" % [tsh, tcell])
+			_emit_stmt(stage, "float %s = step(0.83, %s) * smoothstep(0.22, 0.04, length(fract(%s) - vec2(0.5))) * (0.6 + 0.4 * sin(TIME * 4.2 + %s * 35.0)) * (%s);" % [tst, tsh, tcell, tsh, strb])
+			_emit_stmt(stage, "vec3 %s = mix(%s, %s, clamp(%s.y * 1.4 - 0.15, 0.0, 1.0));" % [tneb, cb, cc, tq])
+			_cache["%s:%d.albedo" % [stage, node_id]] = {"expr": "mix(%s, %s, %s * 0.72)" % [ca, tneb, tf], "type": ST.COLOR}
+			_cache["%s:%d.emission" % [stage, node_id]] = {"expr": "(%s * pow(%s, 1.8) * 1.10 + vec3(0.92, 0.97, 1.0) * %s * 1.55)" % [tneb, tf, tst], "type": ST.COLOR}
+			_cache["%s:%d.mask" % [stage, node_id]] = {"expr": tf, "type": ST.FLOAT}
+			return _cache[key]
+
+		"fx/impact_ripple":
+			_need_local_pos = true
+			var rc := _in_expr(node, "ring_color", ST.COLOR, stage)
+			var fq := _in_expr(node, "frequency", ST.FLOAT, stage)
+			var spd := _in_expr(node, "speed", ST.FLOAT, stage)
+			var sh := _in_expr(node, "sharpness", ST.FLOAT, stage)
+			var tm := _next_tmp("ripm")
+			_emit_stmt(stage, "float %s = pow(0.5 + 0.5 * sin((length(_nf_local_pos) * 1.4 + _nf_local_pos.y) * (%s) - TIME * (%s) * 3.2), max(1.0, %s));" % [tm, fq, spd, sh])
+			_cache["%s:%d.mask" % [stage, node_id]] = {"expr": tm, "type": ST.FLOAT}
+			_cache["%s:%d.glow" % [stage, node_id]] = {"expr": "((%s) * %s * 1.55)" % [rc, tm], "type": ST.COLOR}
+			return _cache[key]
+
+		"fx/carved_stone":
+			_need_voronoi = true
+			_need_fbm = true
+			var sc := _in_expr(node, "stone_color", ST.COLOR, stage)
+			var rc := _in_expr(node, "rune_color", ST.COLOR, stage)
+			var scl := _in_expr(node, "scale", ST.FLOAT, stage)
+			var gp := _in_expr(node, "glow_power", ST.FLOAT, stage)
+			var tv := _next_tmp("stv")
+			var tf := _next_tmp("stf")
+			var tcr := _next_tmp("stcr")
+			var tpls := _next_tmp("stpl")
+			_emit_stmt(stage, "vec2 %s = _nf_voronoi(UV * (%s), 0.35);" % [tv, scl])
+			_emit_stmt(stage, "float %s = _nf_fbm(UV * (%s) * 2.4);" % [tf, scl])
+			_emit_stmt(stage, "float %s = smoothstep(0.38, 0.88, %s.x);" % [tcr, tv])
+			_emit_stmt(stage, "float %s = 0.65 + 0.35 * sin(TIME * 2.4 + %s.y * 6.28318);" % [tpls, tv])
+			_cache["%s:%d.albedo" % [stage, node_id]] = {"expr": "mix((%s) * (0.45 + %s * 0.55), %s, %s * 0.30)" % [sc, tf, rc, tcr], "type": ST.COLOR}
+			_cache["%s:%d.rune_glow" % [stage, node_id]] = {"expr": "((%s) * %s * %s * (%s))" % [rc, tcr, tpls, gp], "type": ST.COLOR}
+			_cache["%s:%d.bump" % [stage, node_id]] = {"expr": "((1.0 - %s) * 0.72 + %s * 0.28)" % [tcr, tf], "type": ST.FLOAT}
+			return _cache[key]
 
 		# --- PATTERNS ---
 		"pat/noise":

@@ -1,0 +1,136 @@
+{
+	"connections": [
+		{
+			"from_node": 4,
+			"from_port": "value",
+			"to_node": 5,
+			"to_port": "liquid_color"
+		},
+		{
+			"from_node": 3,
+			"from_port": "value",
+			"to_node": 5,
+			"to_port": "fill"
+		},
+		{
+			"from_node": 5,
+			"from_port": "color",
+			"to_node": 6,
+			"to_port": "albedo"
+		},
+		{
+			"from_node": 5,
+			"from_port": "emission",
+			"to_node": 6,
+			"to_port": "emission"
+		},
+		{
+			"from_node": 5,
+			"from_port": "alpha",
+			"to_node": 6,
+			"to_port": "alpha"
+		}
+	],
+	"cull_mode": "disabled",
+	"format_version": 1,
+	"groups": [
+		{
+			"color": [
+				0.119999997317791,
+				0.540000021457672,
+				0.340000003576279,
+				0.419999986886978
+			],
+			"id": 7,
+			"pos": [
+				25.0,
+				68.0
+			],
+			"size": [
+				700.0,
+				360.0
+			],
+			"title": "Animated RPG Potion Liquid (Slosh + Fill Slider + Bubbles)"
+		}
+	],
+	"next_id": 8,
+	"nodes": [
+		{
+			"id": 3,
+			"inputs": {},
+			"pos": [
+				50.0,
+				120.0
+			],
+			"props": {
+				"uniform_name": "fill_level"
+			},
+			"type": "in/uniform"
+		},
+		{
+			"id": 4,
+			"inputs": {},
+			"pos": [
+				50.0,
+				255.0
+			],
+			"props": {
+				"uniform_name": "potion_color"
+			},
+			"type": "in/uniform"
+		},
+		{
+			"id": 5,
+			"inputs": {
+				"surface_color": [
+					0.48,
+					1.0,
+					0.72,
+					1.0
+				],
+				"wobble": 0.13
+			},
+			"pos": [
+				360.0,
+				110.0
+			],
+			"props": {},
+			"type": "fx/liquid_potion"
+		},
+		{
+			"id": 6,
+			"inputs": {
+				"metallic": 0.05,
+				"roughness": 0.12
+			},
+			"pos": [
+				760.0,
+				115.0
+			],
+			"props": {},
+			"type": "out/spatial"
+		}
+	],
+	"output_path": "res://shaders/magic_potion_fx.gdshader",
+	"render_mode": "transparent",
+	"shader_name": "magic_potion_fx",
+	"uniforms": [
+		{
+			"default": 0.48,
+			"id": 1,
+			"name": "fill_level",
+			"type": "float"
+		},
+		{
+			"default": [
+				0.05,
+				0.72,
+				0.34,
+				1.0
+			],
+			"id": 2,
+			"name": "potion_color",
+			"type": "color"
+		}
+	]
+}

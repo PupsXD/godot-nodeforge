@@ -44,7 +44,7 @@ albedo_color = Color(1.952, 1.952, 1.952, 0.95)
 material = SubResource("StandardMaterial3D_6tolu")
 size = Vector3(0.52, 1.05, 0.52)
 
-[node name="MysticAuraVfx" type="GPUParticles3D" unique_id=91227023]
+[node name="MysticAuraVfx" type="GPUParticles3D" unique_id=1772561006]
 amount = 75
 lifetime = 2.4
 fixed_fps = 60

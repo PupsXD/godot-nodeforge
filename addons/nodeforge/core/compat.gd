@@ -4,7 +4,7 @@ extends RefCounted
 ## Isolates subtle EditorInterface / GraphEdit API differences behind safe capability checks.
 
 static func get_editor_base_control(plugin: EditorPlugin) -> Control:
-	if Engine.has_singleton("EditorInterface"):
+	if Engine.is_editor_hint() and Engine.has_singleton("EditorInterface"):
 		var ei := Engine.get_singleton("EditorInterface")
 		if ei and ei.has_method("get_base_control"):
 			return ei.call("get_base_control")
@@ -15,7 +15,7 @@ static func get_editor_base_control(plugin: EditorPlugin) -> Control:
 	return null
 
 static func get_editor_main_screen(plugin: EditorPlugin) -> Control:
-	if Engine.has_singleton("EditorInterface"):
+	if Engine.is_editor_hint() and Engine.has_singleton("EditorInterface"):
 		var ei := Engine.get_singleton("EditorInterface")
 		if ei and ei.has_method("get_editor_main_screen"):
 			return ei.call("get_editor_main_screen")
@@ -26,7 +26,7 @@ static func get_editor_main_screen(plugin: EditorPlugin) -> Control:
 	return null
 
 static func get_editor_theme(plugin: EditorPlugin) -> Theme:
-	if Engine.has_singleton("EditorInterface"):
+	if Engine.is_editor_hint() and Engine.has_singleton("EditorInterface"):
 		var ei := Engine.get_singleton("EditorInterface")
 		if ei and ei.has_method("get_editor_theme"):
 			return ei.call("get_editor_theme")
@@ -36,7 +36,7 @@ static func get_editor_theme(plugin: EditorPlugin) -> Theme:
 	return null
 
 static func get_resource_filesystem(plugin: EditorPlugin) -> Object:
-	if Engine.has_singleton("EditorInterface"):
+	if Engine.is_editor_hint() and Engine.has_singleton("EditorInterface"):
 		var ei := Engine.get_singleton("EditorInterface")
 		if ei and ei.has_method("get_resource_filesystem"):
 			return ei.call("get_resource_filesystem")
@@ -49,7 +49,7 @@ static func get_resource_filesystem(plugin: EditorPlugin) -> Object:
 static func edit_resource(plugin: EditorPlugin, res: Resource) -> void:
 	if not res:
 		return
-	if Engine.has_singleton("EditorInterface"):
+	if Engine.is_editor_hint() and Engine.has_singleton("EditorInterface"):
 		var ei := Engine.get_singleton("EditorInterface")
 		if ei and ei.has_method("edit_resource"):
 			ei.call("edit_resource", res)
@@ -94,7 +94,7 @@ static func scan_filesystem(plugin: EditorPlugin) -> void:
 
 static func get_selected_nodes(plugin: EditorPlugin) -> Array:
 	var ei: Object = null
-	if Engine.has_singleton("EditorInterface"):
+	if Engine.is_editor_hint() and Engine.has_singleton("EditorInterface"):
 		ei = Engine.get_singleton("EditorInterface")
 	elif plugin and plugin.has_method("get_editor_interface"):
 		ei = plugin.call("get_editor_interface")
@@ -107,7 +107,7 @@ static func get_selected_nodes(plugin: EditorPlugin) -> Array:
 static func inspect_object(plugin: EditorPlugin, obj: Object) -> void:
 	if obj == null:
 		return
-	if Engine.has_singleton("EditorInterface"):
+	if Engine.is_editor_hint() and Engine.has_singleton("EditorInterface"):
 		var ei := Engine.get_singleton("EditorInterface")
 		if ei and ei.has_method("inspect_object"):
 			ei.call("inspect_object", obj)

@@ -282,6 +282,118 @@ static func _build_defs() -> void:
 		"Plug into Vertex Wave / Offset for swaying grass, trees, flags, and cloaks (anchored at the bottom!).",
 		"wind sway foliage grass tree flag cloth vertex wave", true, "SMART FX")
 
+	_reg(d, "fx/refract_glass", "FX: Refractive Prism / Ice Glass", "Smart FX",
+		[
+			_pin("tint", "Glass Tint", ST.COLOR, [0.62, 0.92, 1.0, 1.0]),
+			_pin("refract_str", "Refraction", ST.FLOAT, 0.055),
+			_pin("chroma", "Rainbow Split", ST.FLOAT, 0.35),
+			_pin("frost", "Frost Blur", ST.FLOAT, 0.22),
+		],
+		[
+			_pin("color", "Refracted Color", ST.COLOR),
+			_pin("glare", "Prism Glare", ST.COLOR),
+			_pin("bump", "Ice Bump", ST.FLOAT),
+		],
+		[], C_FX,
+		"True screen-space refraction with RGB chromatic aberration & frost blur — crystal, diamond, ice & force domes!",
+		"glass crystal ice refraction prism chromatic distortion lens screen", true, "SMART FX")
+
+	_reg(d, "fx/depth_foam", "FX: Depth Shore / Contact Foam", "Smart FX",
+		[
+			_pin("foam_color", "Foam / Rim Color", ST.COLOR, [0.88, 0.98, 1.0, 1.0]),
+			_pin("depth_range", "Contact Width", ST.FLOAT, 1.1),
+			_pin("edge_noise", "Edge Breakup", ST.FLOAT, 0.45),
+			_pin("speed", "Ripple Speed", ST.FLOAT, 1.5),
+		],
+		[
+			_pin("foam_glow", "Contact Glow", ST.COLOR),
+			_pin("foam_mask", "Contact Mask", ST.FLOAT),
+			_pin("depth_fade", "Depth (0..1)", ST.FLOAT),
+		],
+		[], C_FX,
+		"Reads the real 3D Depth Buffer to highlight where water meets shore or a forcefield touches walls/floors!",
+		"depth foam shore intersection contact water shield edge fade", true, "SMART FX")
+
+	_reg(d, "fx/liquid_potion", "FX: Liquid Potion / Fill Tank", "Smart FX",
+		[
+			_pin("liquid_color", "Liquid Color", ST.COLOR, [0.16, 0.95, 0.48, 1.0]),
+			_pin("surface_color", "Meniscus Glow", ST.COLOR, [0.75, 1.0, 0.88, 1.0]),
+			_pin("fill", "Fill Level (0..1)", ST.FLOAT, 0.56),
+			_pin("wobble", "Slosh Wobble", ST.FLOAT, 0.12),
+		],
+		[
+			_pin("color", "Liquid Albedo", ST.COLOR),
+			_pin("emission", "Liquid Glow", ST.COLOR),
+			_pin("alpha", "Fill Cutout", ST.FLOAT),
+		],
+		[], C_FX,
+		"Animated RPG potion / fuel / mana tank with adjustable Fill Level, sloshing top surface, meniscus & bubbles!",
+		"potion liquid bottle tank fill mana health fluid wobble bubbles", true, "SMART FX")
+
+	_reg(d, "fx/cel_toon", "FX: Anime Cel / Toon Shading", "Smart FX",
+		[
+			_pin("base_color", "Base Color", ST.COLOR, [0.96, 0.42, 0.34, 1.0]),
+			_pin("shadow_tint", "Shadow Tint", ST.COLOR, [0.22, 0.16, 0.38, 1.0]),
+			_pin("rim_color", "Rim Accent", ST.COLOR, [0.42, 0.94, 1.0, 1.0]),
+			_pin("softness", "Edge Softness", ST.FLOAT, 0.04),
+			_pin("specular", "Anime Highlight", ST.FLOAT, 0.65),
+		],
+		[
+			_pin("albedo", "Cel Albedo", ST.COLOR),
+			_pin("rim_glow", "Rim Glow", ST.COLOR),
+		],
+		[], C_FX,
+		"True custom light() anime / cel shading! Reacts to real 3D scene lights with crisp 3-band shadows & specular pop.",
+		"cel toon anime comic stylized light shading band rim", true, "SMART FX")
+
+	_reg(d, "fx/aurora_nebula", "FX: Cosmic Nebula / Aurora", "Smart FX",
+		[
+			_pin("color_a", "Deep Space", ST.COLOR, [0.06, 0.03, 0.22, 1.0]),
+			_pin("color_b", "Aurora Cyan", ST.COLOR, [0.14, 0.92, 0.96, 1.0]),
+			_pin("color_c", "Nebula Pink", ST.COLOR, [0.98, 0.20, 0.66, 1.0]),
+			_pin("speed", "Drift Speed", ST.FLOAT, 0.32),
+			_pin("stars", "Star Brightness", ST.FLOAT, 1.4),
+		],
+		[
+			_pin("albedo", "Space Base", ST.COLOR),
+			_pin("emission", "Cosmic Glow", ST.COLOR),
+			_pin("mask", "Cloud Density", ST.FLOAT),
+		],
+		[], C_FX,
+		"Domain-warped cosmic nebula clouds + twinkling starfield — magical artifacts, sky orbs & galaxy weapons!",
+		"nebula galaxy cosmos space stars aurora borealis magic artifact", true, "SMART FX")
+
+	_reg(d, "fx/impact_ripple", "FX: Sonar / Pulse Shockwaves", "Smart FX",
+		[
+			_pin("ring_color", "Pulse Color", ST.COLOR, [0.18, 0.95, 1.0, 1.0]),
+			_pin("frequency", "Wave Density", ST.FLOAT, 5.5),
+			_pin("speed", "Pulse Speed", ST.FLOAT, 2.8),
+			_pin("sharpness", "Ring Sharpness", ST.FLOAT, 7.0),
+		],
+		[
+			_pin("glow", "Wave Glow", ST.COLOR),
+			_pin("mask", "Wave Mask", ST.FLOAT),
+		],
+		[], C_FX,
+		"Seamless 3D energy sonar rings sweeping across any mesh — radar pings, shield hits & cyber pulses!",
+		"sonar ripple pulse wave shockwave ring scan radar impact", true, "SMART FX")
+
+	_reg(d, "fx/carved_stone", "FX: Carved Rune Stone (3D Bump)", "Smart FX",
+		[
+			_pin("stone_color", "Stone Color", ST.COLOR, [0.15, 0.17, 0.21, 1.0]),
+			_pin("rune_color", "Rune / Crack Glow", ST.COLOR, [0.18, 0.92, 0.88, 1.0]),
+			_pin("scale", "Block Scale", ST.FLOAT, 5.0),
+			_pin("glow_power", "Rune Pulse", ST.FLOAT, 1.85),
+		],
+		[
+			_pin("albedo", "Stone Albedo", ST.COLOR),
+			_pin("rune_glow", "Rune Glow", ST.COLOR),
+			_pin("bump", "3D Chisel Bump", ST.FLOAT),
+		],
+		[], C_FX,
+		"Procedural chiseled temple stone with weathered micro-grain, 3D Bump relief, and pulsing arcane fissure glow!",
+		"stone rock brick rune temple dungeon wall ancient bump relief", true, "SMART FX")
+
 	# --- PROCEDURAL PATTERNS & NOISE ---
 	_reg(d, "pat/noise", "Pattern: Smooth Noise", "Patterns & Noise",
 		[

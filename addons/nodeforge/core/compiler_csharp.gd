@@ -13,6 +13,7 @@ var _input_blocks: Array[String] = []
 var _has_orbit_input: bool = false
 var _has_fps_input: bool = false
 var _uses_await: bool = false
+var _need_to_float: bool = false
 var _exec_outputs: Dictionary = {}
 var _event_outputs: Dictionary = {}
 var _tmp_counter: int = 0
@@ -25,6 +26,7 @@ func compile(graph: RefCounted) -> Dictionary:
 	_input_blocks.clear()
 	_has_orbit_input = false
 	_has_fps_input = false
+	_need_to_float = false
 	_exec_outputs.clear()
 	_event_outputs.clear()
 	_tmp_counter = 0
@@ -70,6 +72,14 @@ func compile(graph: RefCounted) -> Dictionary:
 
 	if not graph.variables.is_empty() or not _internal_fields.is_empty():
 		lines.append("")
+
+	if _need_to_float:
+		method_blocks.append(
+			"\tprivate static float _NfToFloat(Variant v) => v.AsSingle();\n" +
+			"\tprivate static float _NfToFloat(float v) => v;\n" +
+			"\tprivate static float _NfToFloat(double v) => (float)v;\n" +
+			"\tprivate static float _NfToFloat(int v) => v;"
+		)
 
 	if method_blocks.is_empty():
 		lines.append("\tpublic override void _Ready() { }")
@@ -214,10 +224,11 @@ func _emit_exec_chain(node_id: int, indent: String, out: Array[String], depth: i
 				_input_blocks.append("\t\tif (@event is InputEventMouseMotion mm && %s) { if (GetParent() is Node3D b) b.RotateY(-mm.Relative.X * _nfFpsSens); var r = Rotation; r.X = Mathf.Clamp(r.X - mm.Relative.Y * _nfFpsSens, Mathf.DegToRad(-_nfFpsMaxPitch), Mathf.DegToRad(_nfFpsMaxPitch)); Rotation = r; }" % guard)
 
 		"cam/screen_shake":
+			_need_to_float = true
 			_add_field("shake_trauma", "private float _nfShakeTrauma = 0f;")
 			_add_field("shake_decay", "private float _nfShakeDecay = 3.5f;")
-			out.append("%s_nfShakeTrauma = Mathf.Clamp(_nfShakeTrauma + Convert.ToSingle(%s), 0f, 1f);" % [indent, _eval_input(node, "strength", T.FLOAT)])
-			out.append("%s_nfShakeDecay = Mathf.Max(0.1f, Convert.ToSingle(%s));" % [indent, _eval_input(node, "decay", T.FLOAT)])
+			out.append("%s_nfShakeTrauma = Mathf.Clamp(_nfShakeTrauma + _NfToFloat(%s), 0f, 1f);" % [indent, _eval_input(node, "strength", T.FLOAT)])
+			out.append("%s_nfShakeDecay = Mathf.Max(0.1f, _NfToFloat(%s));" % [indent, _eval_input(node, "decay", T.FLOAT)])
 
 		"cam/look_at_target":
 			out.append("%sLookAt(%s, Vector3.Up);" % [indent, _eval_input(node, "target", T.VEC3)])
@@ -297,10 +308,11 @@ func _emit_exec_chain(node_id: int, indent: String, out: Array[String], depth: i
 			return
 
 		"game/health_damage":
+			_need_to_float = true
 			_add_field("hp", "private float _nfHp = 100f;")
 			_add_field("hp_init", "private bool _nfHpInit = false;")
-			out.append("%sif (!_nfHpInit) { _nfHp = Convert.ToSingle(%s); _nfHpInit = true; }" % [indent, _eval_input(node, "max_hp", T.FLOAT)])
-			out.append("%s_nfHp = Mathf.Max(0f, _nfHp - Convert.ToSingle(%s));" % [indent, _eval_input(node, "damage", T.FLOAT)])
+			out.append("%sif (!_nfHpInit) { _nfHp = _NfToFloat(%s); _nfHpInit = true; }" % [indent, _eval_input(node, "max_hp", T.FLOAT)])
+			out.append("%s_nfHp = Mathf.Max(0f, _nfHp - _NfToFloat(%s));" % [indent, _eval_input(node, "damage", T.FLOAT)])
 			_exec_outputs["%d.hp_left" % node_id] = "_nfHp"
 			out.append("%sif (_nfHp <= 0f)\n%s{" % [indent, indent])
 			var d_link: Dictionary = _graph.get_exec_target(node_id, "died")
@@ -337,9 +349,11 @@ func _emit_exec_chain(node_id: int, indent: String, out: Array[String], depth: i
 		"scene/spawn_scene":
 			var spath := str(props.get("scene_path", ""))
 			var t_inst := _next_tmp("inst")
+			var t_pk := _next_tmp("pk")
+			var t_n3 := _next_tmp("n3")
 			out.append("%sNode %s = null;" % [indent, t_inst])
 			if not spath.is_empty():
-				out.append("%sif (GD.Load<PackedScene>(%s) is PackedScene _pk) { %s = _pk.Instantiate(); GetTree().CurrentScene.AddChild(%s); if (%s is Node3D n3) n3.GlobalPosition = %s; }" % [indent, JSON.stringify(spath), t_inst, t_inst, t_inst, _eval_input(node, "pos", T.VEC3)])
+				out.append("%sif (GD.Load<PackedScene>(%s) is PackedScene %s) { %s = %s.Instantiate(); GetTree().CurrentScene.AddChild(%s); if (%s is Node3D %s) %s.GlobalPosition = %s; }" % [indent, JSON.stringify(spath), t_pk, t_inst, t_pk, t_inst, t_inst, t_n3, t_n3, _eval_input(node, "pos", T.VEC3)])
 			_exec_outputs["%d.spawned" % node_id] = t_inst
 
 		"audio/play_sound":
@@ -350,33 +364,59 @@ func _emit_exec_chain(node_id: int, indent: String, out: Array[String], depth: i
 
 		"ui/set_label_text":
 			var lpath := str(props.get("label_path", ""))
-			out.append("%sif (GetNodeOrNull<Label>(%s) is Label _lbl) _lbl.Text = %s;" % [indent, JSON.stringify(lpath), _eval_input(node, "text", T.STRING)])
+			var t_lbl := _next_tmp("lbl")
+			out.append("%sif (GetNodeOrNull<Label>(%s) is Label %s) %s.Text = %s;" % [indent, JSON.stringify(lpath), t_lbl, t_lbl, _eval_input(node, "text", T.STRING)])
 
 		"fx/set_shader_param":
 			var mpath := str(props.get("mesh_path", "")).strip_edges()
 			var pname := str(props.get("param_name", "dissolve_amount"))
-			var target_expr := "this as GeometryInstance3D" if mpath.is_empty() else "GetNodeOrNull<GeometryInstance3D>(%s)" % JSON.stringify(mpath)
-			out.append("%sif (%s is GeometryInstance3D _gm && _gm.MaterialOverride is ShaderMaterial _sm) _sm.SetShaderParameter(%s, Variant.From(%s));" % [indent, target_expr, JSON.stringify(pname), _eval_input(node, "value", T.VARIANT)])
+			var t_gm := _next_tmp("gm")
+			var t_sm := _next_tmp("sm")
+			if mpath.is_empty():
+				out.append("%sGeometryInstance3D %s = (this as Node) as GeometryInstance3D;" % [indent, t_gm])
+				out.append("%sif (%s == null) { var _ch = FindChildren(\"*\", \"GeometryInstance3D\", true, false); if (_ch.Count > 0) %s = _ch[0] as GeometryInstance3D; }" % [indent, t_gm, t_gm])
+			else:
+				out.append("%svar %s = GetNodeOrNull<GeometryInstance3D>(%s);" % [indent, t_gm, JSON.stringify(mpath)])
+			out.append("%sif (%s != null) { var %s = %s.MaterialOverride as ShaderMaterial ?? (%s is MeshInstance3D _mi ? _mi.GetActiveMaterial(0) as ShaderMaterial : null); %s?.SetShaderParameter(%s, Variant.From(%s)); }" % [indent, t_gm, t_sm, t_gm, t_gm, t_sm, JSON.stringify(pname), _eval_input(node, "value", T.VARIANT)])
 
 		"fx/spawn_vfx":
 			var vpath := str(props.get("vfx_path", "res://vfx/loot_pop_vfx.tscn")).strip_edges()
+			var use_self := bool(props.get("use_self_pos", true))
+			var pos_e := _eval_input(node, "pos", T.VEC3)
 			if not vpath.is_empty():
-				out.append("%sif (ResourceLoader.Exists(%s) && GD.Load<PackedScene>(%s) is PackedScene _vp) { var _vi = _vp.Instantiate(); GetTree().CurrentScene.AddChild(_vi); if (_vi is Node3D n3 && this is Node3D s3) n3.GlobalPosition = s3.GlobalPosition; if (_vi is GpuParticles3D gp) { gp.Emitting = true; GetTree().CreateTimer(gp.Lifetime + 0.6).Timeout += gp.QueueFree; } }" % [indent, JSON.stringify(vpath), JSON.stringify(vpath)])
+				var t_vp := _next_tmp("vp")
+				var t_vi := _next_tmp("vi")
+				var t_n3 := _next_tmp("vn3")
+				var t_s3 := _next_tmp("vs3")
+				var t_gp := _next_tmp("vgp")
+				var pos_stmt := ("if (%s is Node3D %s && (this as Node) is Node3D %s) %s.GlobalPosition = %s.GlobalPosition;" % [t_vi, t_n3, t_s3, t_n3, t_s3]) if use_self else ("if (%s is Node3D %s) %s.GlobalPosition = %s;" % [t_vi, t_n3, t_n3, pos_e])
+				out.append("%sif (ResourceLoader.Exists(%s) && GD.Load<PackedScene>(%s) is PackedScene %s) { var %s = %s.Instantiate(); GetTree().CurrentScene.AddChild(%s); %s if (%s is GpuParticles3D %s) { %s.Emitting = true; GetTree().CreateTimer(%s.Lifetime + 0.6).Timeout += %s.QueueFree; } }" % [indent, JSON.stringify(vpath), JSON.stringify(vpath), t_vp, t_vi, t_vp, t_vi, pos_stmt, t_vi, t_gp, t_gp, t_gp, t_gp])
 
 		"fx/tween_punch":
 			var boost := _eval_input(node, "scale_boost", T.FLOAT)
 			var dur := _eval_input(node, "duration", T.FLOAT)
-			out.append("%s{ var _tw = CreateTween(); if (this is Node3D) { _tw.TweenProperty(this, \"scale\", Vector3.One * (%s), (%s) * 0.4f); _tw.TweenProperty(this, \"scale\", Vector3.One, (%s) * 0.6f); } }" % [indent, boost, dur, dur])
+			var t_tw := _next_tmp("tw")
+			out.append("%s{ var %s = CreateTween(); if ((this as Node) is Node3D) { %s.TweenProperty(this, \"scale\", Vector3.One * (%s), Mathf.Max(0.02f, (%s) * 0.4f)); %s.TweenProperty(this, \"scale\", Vector3.One, Mathf.Max(0.02f, (%s) * 0.6f)); } else if ((this as Node) is CanvasItem) { %s.TweenProperty(this, \"scale\", Vector2.One * (%s), Mathf.Max(0.02f, (%s) * 0.4f)); %s.TweenProperty(this, \"scale\", Vector2.One, Mathf.Max(0.02f, (%s) * 0.6f)); } }" % [indent, t_tw, t_tw, boost, dur, t_tw, dur, t_tw, boost, dur, t_tw, dur])
 
 		"fx/hit_flash":
-			out.append("%s// Hit flash overlay pulse (duration=%.2fs)" % [indent, float(_eval_input(node, "duration", T.FLOAT))])
+			var mpath := str(props.get("mesh_path", "")).strip_edges()
+			var dur := _eval_input(node, "duration", T.FLOAT)
+			var t_gm := _next_tmp("hfm")
+			var t_fm := _next_tmp("hfMat")
+			if mpath.is_empty():
+				out.append("%sGeometryInstance3D %s = (this as Node) as GeometryInstance3D;" % [indent, t_gm])
+				out.append("%sif (%s == null) { var _ch = FindChildren(\"*\", \"GeometryInstance3D\", true, false); if (_ch.Count > 0) %s = _ch[0] as GeometryInstance3D; }" % [indent, t_gm, t_gm])
+			else:
+				out.append("%svar %s = GetNodeOrNull<GeometryInstance3D>(%s);" % [indent, t_gm, JSON.stringify(mpath)])
+			out.append("%sif (%s != null) { var %s = new StandardMaterial3D { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, AlbedoColor = new Color(2.5f, 2.5f, 2.5f, 1f) }; %s.MaterialOverlay = %s; GetTree().CreateTimer(Mathf.Max(0.02f, %s)).Timeout += () => { if (IsInstanceValid(%s)) %s.MaterialOverlay = null; }; }" % [indent, t_gm, t_fm, t_gm, t_fm, dur, t_gm, t_gm])
 
 		"cam/fov_kick":
 			out.append("%sFov = Mathf.Lerp(Fov, %s, Mathf.Clamp((%s) * (%s), 0f, 1f));" % [indent, _eval_input(node, "target_fov", T.FLOAT), _eval_input(node, "delta", T.FLOAT), _eval_input(node, "speed", T.FLOAT)])
 
 		"ui/progress_bar":
 			var bpath := str(props.get("bar_path", ""))
-			out.append("%sif (GetNodeOrNull<Godot.Range>(%s) is Godot.Range _pb) { _pb.MaxValue = %s; CreateTween().TweenProperty(_pb, \"value\", %s, 0.16); }" % [indent, JSON.stringify(bpath), _eval_input(node, "max_value", T.FLOAT), _eval_input(node, "value", T.FLOAT)])
+			var t_pb := _next_tmp("pb")
+			out.append("%sif (GetNodeOrNull<Godot.Range>(%s) is Godot.Range %s) { %s.MaxValue = %s; CreateTween().TweenProperty(%s, \"value\", %s, 0.16); }" % [indent, JSON.stringify(bpath), t_pb, t_pb, _eval_input(node, "max_value", T.FLOAT), t_pb, _eval_input(node, "value", T.FLOAT)])
 
 		"move/topdown_2d_wasd":
 			var spd := _eval_input(node, "speed", T.FLOAT)
@@ -588,7 +628,8 @@ func _eval_output(node_id: int, port_name: String, depth: int) -> String:
 		"nav3d/get_group_node_pos":
 			var grp := str(props.get("group", "player"))
 			if port_name == "found": return "(GetTree().GetFirstNodeInGroup(%s) != null)" % JSON.stringify(grp)
-			return "(GetTree().GetFirstNodeInGroup(%s) is Node3D _t ? _t.GlobalPosition : GlobalPosition)" % JSON.stringify(grp)
+			var t_gn := _next_tmp("gn")
+			return "(GetTree().GetFirstNodeInGroup(%s) is Node3D %s ? %s.GlobalPosition : GlobalPosition)" % [JSON.stringify(grp), t_gn, t_gn]
 		"scene/get_node": return "GetNodeOrNull(%s)" % JSON.stringify(str(props.get("path", "")))
 		"util/reroute": return _eval_input(node, "in", T.VARIANT)
 		"util/code_expr":

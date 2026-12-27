@@ -1,0 +1,184 @@
+{
+	"connections": [
+		{
+			"from_node": 2,
+			"from_port": "value",
+			"to_node": 3,
+			"to_port": "ring_color"
+		},
+		{
+			"from_node": 2,
+			"from_port": "value",
+			"to_node": 5,
+			"to_port": "color"
+		},
+		{
+			"from_node": 3,
+			"from_port": "glow",
+			"to_node": 6,
+			"to_port": "a"
+		},
+		{
+			"from_node": 5,
+			"from_port": "glow",
+			"to_node": 6,
+			"to_port": "b"
+		},
+		{
+			"from_node": 3,
+			"from_port": "mask",
+			"to_node": 7,
+			"to_port": "a"
+		},
+		{
+			"from_node": 4,
+			"from_port": "edges",
+			"to_node": 7,
+			"to_port": "b"
+		},
+		{
+			"from_node": 2,
+			"from_port": "value",
+			"to_node": 8,
+			"to_port": "albedo"
+		},
+		{
+			"from_node": 6,
+			"from_port": "out",
+			"to_node": 8,
+			"to_port": "emission"
+		},
+		{
+			"from_node": 7,
+			"from_port": "out",
+			"to_node": 8,
+			"to_port": "alpha"
+		}
+	],
+	"cull_mode": "disabled",
+	"format_version": 1,
+	"groups": [
+		{
+			"color": [
+				0.100000001490116,
+				0.5,
+				0.560000002384186,
+				0.419999986886978
+			],
+			"id": 9,
+			"pos": [
+				25.0,
+				65.0
+			],
+			"size": [
+				950.0,
+				520.0
+			],
+			"title": "3D Sonar Shockwave Rings + Hex Lattice Barrier"
+		}
+	],
+	"next_id": 10,
+	"nodes": [
+		{
+			"id": 2,
+			"inputs": {},
+			"pos": [
+				50.0,
+				110.0
+			],
+			"props": {
+				"uniform_name": "pulse_color"
+			},
+			"type": "in/uniform"
+		},
+		{
+			"id": 3,
+			"inputs": {
+				"frequency": 6.5,
+				"sharpness": 7.5,
+				"speed": 2.6
+			},
+			"pos": [
+				360.0,
+				95.0
+			],
+			"props": {},
+			"type": "fx/impact_ripple"
+		},
+		{
+			"id": 4,
+			"inputs": {
+				"line_width": 0.08,
+				"scale": 9.0
+			},
+			"pos": [
+				50.0,
+				315.0
+			],
+			"props": {},
+			"type": "pat/hex_grid"
+		},
+		{
+			"id": 5,
+			"inputs": {
+				"intensity": 1.35,
+				"power": 2.4
+			},
+			"pos": [
+				360.0,
+				355.0
+			],
+			"props": {},
+			"type": "fx/fresnel_rim"
+		},
+		{
+			"id": 6,
+			"inputs": {},
+			"pos": [
+				705.0,
+				155.0
+			],
+			"props": {},
+			"type": "math/add"
+		},
+		{
+			"id": 7,
+			"inputs": {},
+			"pos": [
+				705.0,
+				365.0
+			],
+			"props": {},
+			"type": "math/add"
+		},
+		{
+			"id": 8,
+			"inputs": {
+				"metallic": 0.15,
+				"roughness": 0.1
+			},
+			"pos": [
+				1010.0,
+				175.0
+			],
+			"props": {},
+			"type": "out/spatial"
+		}
+	],
+	"output_path": "res://shaders/sonar_barrier_fx.gdshader",
+	"render_mode": "transparent",
+	"shader_name": "sonar_barrier_fx",
+	"uniforms": [
+		{
+			"default": [
+				0.14,
+				0.92,
+				0.86,
+				1.0
+			],
+			"id": 1,
+			"name": "pulse_color",
+			"type": "color"
+		}
+	]
+}

@@ -92,6 +92,48 @@ static func list_templates() -> Array:
 			"desc": "Horizontal scan-tear glitch bursts + moving CRT scanlines for sci-fi screens & damage states!",
 		},
 		{
+			"id": "refract_crystal",
+			"title": "★ Refractive Prism Glass / Ice Crystal",
+			"default_name": "refract_glass_fx",
+			"desc": "True screen-space refraction + RGB chromatic aberration + ice bump relief! Distorts objects behind it.",
+		},
+		{
+			"id": "depth_ocean_foam",
+			"title": "★ Caustic Ocean (Depth Shore Foam + Waves)",
+			"default_name": "caustic_ocean_fx",
+			"desc": "Stylized water upgraded with real 3D Depth-Buffer shore intersection foam & 3D waves!",
+		},
+		{
+			"id": "magic_potion",
+			"title": "★ Magic Potion / Liquid Tank (Animated Fill)",
+			"default_name": "magic_potion_fx",
+			"desc": "Sloshing glowing liquid bottle with Inspector 'fill_level' slider (0..1), meniscus glow & rising bubbles!",
+		},
+		{
+			"id": "anime_cel_toon",
+			"title": "★ Anime / Stylized Cel-Shaded Toon (Real Light!)",
+			"default_name": "anime_cel_fx",
+			"desc": "True custom light() anime 3-band shading + crisp specular highlight + stylized cyan rim outline!",
+		},
+		{
+			"id": "cosmic_nebula",
+			"title": "★ Cosmic Nebula / Starfield Artifact",
+			"default_name": "cosmic_nebula_fx",
+			"desc": "Domain-warped deep-space aurora clouds + twinkling procedural stars + violet Fresnel halo!",
+		},
+		{
+			"id": "sonar_pulse_barrier",
+			"title": "★ Sci-Fi Sonar / Energy Pulse Barrier",
+			"default_name": "sonar_barrier_fx",
+			"desc": "Sweeping 3D energy shockwave rings combined with a translucent hexagonal shield lattice!",
+		},
+		{
+			"id": "ancient_rune_stone",
+			"title": "★ Ancient Glowing Rune Stone (3D Bump!)",
+			"default_name": "rune_stone_fx",
+			"desc": "Chiseled procedural temple stone with real 3D Bump depth and pulsing turquoise arcane runes!",
+		},
+		{
 			"id": "blank",
 			"title": "Blank 3D Material",
 			"default_name": "custom_material",
@@ -347,6 +389,118 @@ static func create_from_template(template_id: String, name_str: String) -> RefCo
 			m.add_connection(int(n_ml.id), "out", int(n_out.id), "albedo")
 			m.add_connection(int(n_ml.id), "out", int(n_out.id), "emission")
 			m.add_group("Cyberpunk Glitch Tear + CRT Scanlines", Vector2(40, 68), Vector2(890, 415), Color(0.58, 0.14, 0.48, 0.42))
+
+		"refract_crystal":
+			m.render_mode = "opaque"
+			m.cull_mode = "back"
+			m.add_uniform("glass_tint", ST.COLOR, [0.52, 0.92, 1.0, 1.0])
+			var n_gt: Dictionary = m.add_node("in/uniform", Vector2(55, 130), {"uniform_name": "glass_tint"})
+			var n_rf: Dictionary = m.add_node("fx/refract_glass", Vector2(360, 105), {}, {"refract_str": 0.065, "chroma": 0.42, "frost": 0.18})
+			var n_out: Dictionary = m.add_node("out/spatial", Vector2(760, 115), {}, {"roughness": 0.06, "metallic": 0.08, "bump_strength": 0.25})
+			m.add_connection(int(n_gt.id), "value", int(n_rf.id), "tint")
+			m.add_connection(int(n_rf.id), "color", int(n_out.id), "albedo")
+			m.add_connection(int(n_rf.id), "glare", int(n_out.id), "emission")
+			m.add_connection(int(n_rf.id), "bump", int(n_out.id), "bump_height")
+			m.add_group("Screen-Space Prism Refraction + RGB Chromatic Split", Vector2(25, 68), Vector2(700, 360), Color(0.18, 0.48, 0.68, 0.42))
+
+		"depth_ocean_foam":
+			m.render_mode = "transparent"
+			m.cull_mode = "back"
+			var n_w: Dictionary = m.add_node("fx/stylized_water", Vector2(55, 95), {}, {"shallow": [0.06, 0.56, 0.78, 1.0], "deep": [0.015, 0.08, 0.24, 1.0], "speed": 1.6, "height": 0.08})
+			var n_df: Dictionary = m.add_node("fx/depth_foam", Vector2(55, 360), {}, {"foam_color": [0.85, 0.98, 1.0, 1.0], "depth_range": 0.42, "edge_noise": 0.45, "speed": 1.6})
+			var n_add: Dictionary = m.add_node("math/add", Vector2(440, 210))
+			var n_out: Dictionary = m.add_node("out/spatial", Vector2(755, 130), {}, {"roughness": 0.08, "metallic": 0.08, "alpha": 0.86})
+			m.add_connection(int(n_w.id), "foam", int(n_add.id), "a")
+			m.add_connection(int(n_df.id), "foam_glow", int(n_add.id), "b")
+			m.add_connection(int(n_w.id), "color", int(n_out.id), "albedo")
+			m.add_connection(int(n_add.id), "out", int(n_out.id), "emission")
+			m.add_connection(int(n_w.id), "vertex_wave", int(n_out.id), "vertex_offset")
+			m.add_group("Caustic Ocean + Real 3D Depth-Buffer Shore Foam", Vector2(25, 65), Vector2(695, 520), Color(0.08, 0.46, 0.66, 0.42))
+
+		"magic_potion":
+			m.render_mode = "transparent"
+			m.cull_mode = "disabled"
+			m.add_uniform("fill_level", ST.FLOAT, 0.48)
+			m.add_uniform("potion_color", ST.COLOR, [0.05, 0.72, 0.34, 1.0])
+			var n_fl: Dictionary = m.add_node("in/uniform", Vector2(50, 120), {"uniform_name": "fill_level"})
+			var n_pc: Dictionary = m.add_node("in/uniform", Vector2(50, 255), {"uniform_name": "potion_color"})
+			var n_lq: Dictionary = m.add_node("fx/liquid_potion", Vector2(360, 110), {}, {"surface_color": [0.48, 1.0, 0.72, 1.0], "wobble": 0.13})
+			var n_out: Dictionary = m.add_node("out/spatial", Vector2(760, 115), {}, {"roughness": 0.12, "metallic": 0.05})
+			m.add_connection(int(n_pc.id), "value", int(n_lq.id), "liquid_color")
+			m.add_connection(int(n_fl.id), "value", int(n_lq.id), "fill")
+			m.add_connection(int(n_lq.id), "color", int(n_out.id), "albedo")
+			m.add_connection(int(n_lq.id), "emission", int(n_out.id), "emission")
+			m.add_connection(int(n_lq.id), "alpha", int(n_out.id), "alpha")
+			m.add_group("Animated RPG Potion Liquid (Slosh + Fill Slider + Bubbles)", Vector2(25, 68), Vector2(700, 360), Color(0.12, 0.54, 0.34, 0.42))
+
+		"anime_cel_toon":
+			m.render_mode = "opaque"
+			m.cull_mode = "back"
+			m.add_uniform("base_tint", ST.COLOR, [0.92, 0.34, 0.30, 1.0])
+			m.add_uniform("shadow_tint", ST.COLOR, [0.18, 0.12, 0.36, 1.0])
+			var n_bt: Dictionary = m.add_node("in/uniform", Vector2(50, 110), {"uniform_name": "base_tint"})
+			var n_st: Dictionary = m.add_node("in/uniform", Vector2(50, 240), {"uniform_name": "shadow_tint"})
+			var n_cel: Dictionary = m.add_node("fx/cel_toon", Vector2(360, 105), {}, {"rim_color": [0.35, 0.94, 1.0, 1.0], "softness": 0.03, "specular": 0.68})
+			var n_out: Dictionary = m.add_node("out/spatial", Vector2(760, 115), {}, {"roughness": 0.50, "metallic": 0.0})
+			m.add_connection(int(n_bt.id), "value", int(n_cel.id), "base_color")
+			m.add_connection(int(n_st.id), "value", int(n_cel.id), "shadow_tint")
+			m.add_connection(int(n_cel.id), "albedo", int(n_out.id), "albedo")
+			m.add_connection(int(n_cel.id), "rim_glow", int(n_out.id), "emission")
+			m.add_group("True Custom light() Anime Cel-Shading + Rim Pop", Vector2(25, 68), Vector2(700, 360), Color(0.68, 0.28, 0.32, 0.42))
+
+		"cosmic_nebula":
+			m.render_mode = "opaque"
+			m.cull_mode = "back"
+			var n_nb: Dictionary = m.add_node("fx/aurora_nebula", Vector2(60, 100), {}, {
+				"color_a": [0.015, 0.01, 0.06, 1.0],
+				"color_b": [0.08, 0.85, 0.96, 1.0],
+				"color_c": [0.92, 0.14, 0.62, 1.0],
+				"speed": 0.30,
+				"stars": 1.4,
+			})
+			var n_fr: Dictionary = m.add_node("fx/fresnel_rim", Vector2(60, 390), {}, {"color": [0.46, 0.28, 0.98, 1.0], "power": 3.0, "intensity": 0.85})
+			var n_add: Dictionary = m.add_node("math/add", Vector2(455, 225))
+			var n_out: Dictionary = m.add_node("out/spatial", Vector2(755, 130), {}, {"roughness": 0.16, "metallic": 0.20})
+			m.add_connection(int(n_nb.id), "emission", int(n_add.id), "a")
+			m.add_connection(int(n_fr.id), "glow", int(n_add.id), "b")
+			m.add_connection(int(n_nb.id), "albedo", int(n_out.id), "albedo")
+			m.add_connection(int(n_add.id), "out", int(n_out.id), "emission")
+			m.add_group("Domain-Warped Cosmic Nebula + Starfield + Fresnel Halo", Vector2(25, 65), Vector2(695, 535), Color(0.36, 0.14, 0.64, 0.42))
+
+		"sonar_pulse_barrier":
+			m.render_mode = "transparent"
+			m.cull_mode = "disabled"
+			m.add_uniform("pulse_color", ST.COLOR, [0.14, 0.92, 0.86, 1.0])
+			var n_pc: Dictionary = m.add_node("in/uniform", Vector2(50, 110), {"uniform_name": "pulse_color"})
+			var n_rp: Dictionary = m.add_node("fx/impact_ripple", Vector2(360, 95), {}, {"frequency": 6.5, "speed": 2.6, "sharpness": 7.5})
+			var n_hx: Dictionary = m.add_node("pat/hex_grid", Vector2(50, 315), {}, {"scale": 9.0, "line_width": 0.08})
+			var n_fr: Dictionary = m.add_node("fx/fresnel_rim", Vector2(360, 355), {}, {"power": 2.4, "intensity": 1.35})
+			var n_ad1: Dictionary = m.add_node("math/add", Vector2(705, 155))
+			var n_ad2: Dictionary = m.add_node("math/add", Vector2(705, 365))
+			var n_out: Dictionary = m.add_node("out/spatial", Vector2(1010, 175), {}, {"roughness": 0.1, "metallic": 0.15})
+			m.add_connection(int(n_pc.id), "value", int(n_rp.id), "ring_color")
+			m.add_connection(int(n_pc.id), "value", int(n_fr.id), "color")
+			m.add_connection(int(n_rp.id), "glow", int(n_ad1.id), "a")
+			m.add_connection(int(n_fr.id), "glow", int(n_ad1.id), "b")
+			m.add_connection(int(n_rp.id), "mask", int(n_ad2.id), "a")
+			m.add_connection(int(n_hx.id), "edges", int(n_ad2.id), "b")
+			m.add_connection(int(n_pc.id), "value", int(n_out.id), "albedo")
+			m.add_connection(int(n_ad1.id), "out", int(n_out.id), "emission")
+			m.add_connection(int(n_ad2.id), "out", int(n_out.id), "alpha")
+			m.add_group("3D Sonar Shockwave Rings + Hex Lattice Barrier", Vector2(25, 65), Vector2(950, 520), Color(0.10, 0.50, 0.56, 0.42))
+
+		"ancient_rune_stone":
+			m.render_mode = "opaque"
+			m.cull_mode = "back"
+			m.add_uniform("rune_color", ST.COLOR, [0.12, 0.92, 0.88, 1.0])
+			var n_rc: Dictionary = m.add_node("in/uniform", Vector2(55, 130), {"uniform_name": "rune_color"})
+			var n_st: Dictionary = m.add_node("fx/carved_stone", Vector2(360, 105), {}, {"stone_color": [0.09, 0.11, 0.15, 1.0], "scale": 5.2, "glow_power": 1.65})
+			var n_out: Dictionary = m.add_node("out/spatial", Vector2(760, 115), {}, {"roughness": 0.72, "metallic": 0.14, "bump_strength": 0.68})
+			m.add_connection(int(n_rc.id), "value", int(n_st.id), "rune_color")
+			m.add_connection(int(n_st.id), "albedo", int(n_out.id), "albedo")
+			m.add_connection(int(n_st.id), "rune_glow", int(n_out.id), "emission")
+			m.add_connection(int(n_st.id), "bump", int(n_out.id), "bump_height")
+			m.add_group("Chiseled Ancient Rune Stone + Procedural 3D Bump Relief", Vector2(25, 68), Vector2(700, 360), Color(0.18, 0.42, 0.46, 0.42))
 
 		_:
 			var col_n: Dictionary = m.add_node("val/color", Vector2(100, 120), {"color": [0.22, 0.72, 1.0, 1.0]})
