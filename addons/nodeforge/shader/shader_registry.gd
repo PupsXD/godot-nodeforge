@@ -11,6 +11,7 @@ static var _defs: Dictionary = {}
 const CATEGORY_ORDER: Array[String] = [
 	"Smart FX",
 	"2D & Post-FX",
+	"Sky & Particles",
 	"Patterns & Noise",
 	"Colors & Blending",
 	"UV & Inputs",
@@ -120,12 +121,17 @@ static func _build_defs() -> void:
 			_pin("specular", "Specular", ST.FLOAT, 0.5),
 			_pin("clearcoat", "Clearcoat Gloss", ST.FLOAT, 0.0),
 			_pin("backlight", "Subsurface / Backlight", ST.COLOR, [0.0, 0.0, 0.0, 1.0]),
+			_pin("anisotropy", "Anisotropy (Brushed Metal)", ST.FLOAT, 0.0),
+			_pin("rim", "Built-in Rim Velvet", ST.FLOAT, 0.0),
+			_pin("sss_strength", "Subsurface Scattering", ST.FLOAT, 0.0),
+			_pin("fog", "Custom Fog Color", ST.COLOR, [0.0, 0.0, 0.0, 1.0]),
 			_pin("alpha_scissor", "Alpha Scissor Cutout", ST.FLOAT, 0.0),
+			_pin("discard_mask", "Discard Mask (<0.5 Cuts)", ST.FLOAT, 1.0),
 			_pin("vertex_offset", "Vertex Wave / Offset", ST.VEC3, [0.0, 0.0, 0.0]),
 		],
 		[], [], C_OUT,
-		"Full 3D PBR Master Surface: Color, Glow, Roughness, Metallic, Opacity, 3D Bump, Normal Map, AO, Clearcoat, Subsurface, Alpha Scissor & Vertex Wave!",
-		"output master surface albedo emission material bump normal ao clearcoat pbr", true, "OUTPUT")
+		"Full 3D PBR Master Surface: Color, Glow, Roughness, Metallic, Opacity, 3D Bump, Normal Map, AO, Clearcoat, Subsurface, Anisotropy, Rim, Fog, Discard & Vertex Wave!",
+		"output master surface albedo emission material bump normal ao clearcoat anisotropy rim sss fog discard pbr", true, "OUTPUT")
 
 	_reg(d, "out/canvas_item", "Sprite / UI Output (2D)", "Output & Routing",
 		[
@@ -145,6 +151,25 @@ static func _build_defs() -> void:
 		[], [], C_OUT,
 		"Full-Screen Post-Processing Output for a ColorRect overlay (CRT, Night Vision, Pixelate, Vignette!).",
 		"output postfx screen fullscreen filter colorrect", true, "POST-FX")
+
+	_reg(d, "out/sky", "Sky Environment Output (3D)", "Output & Routing",
+		[
+			_pin("color", "Sky Color (HDR RGB)", ST.COLOR, [0.18, 0.45, 0.88, 1.0]),
+		],
+		[], [], C_OUT,
+		"Master 360° Procedural Sky Output for WorldEnvironment -> Sky -> ShaderMaterial (shader_type sky).",
+		"output sky dome environment atmosphere clouds aurora stars 3d", true, "SKY OUTPUT")
+
+	_reg(d, "out/particles", "GPU Particle Output (particles)", "Output & Routing",
+		[
+			_pin("velocity", "Particle Velocity (3D)", ST.VEC3, [0.0, 2.2, 0.0]),
+			_pin("color", "Particle Color (RGB)", ST.COLOR, [0.22, 0.92, 1.0, 1.0]),
+			_pin("scale", "Particle Scale", ST.FLOAT, 1.0),
+			_pin("swirl", "Orbital Swirl", ST.FLOAT, 0.0),
+		],
+		[], [], C_OUT,
+		"Native Godot 4 GPU Particle Compute Shader Output (assign as GPUParticles3D Process Material!).",
+		"output particles gpu compute velocity swirl vortex fountain process", true, "PARTICLES")
 
 	# --- SMART FX (1-node AAA visual effects!) ---
 	_reg(d, "fx/fresnel_rim", "FX: Fresnel Rim Glow", "Smart FX",
@@ -422,6 +447,111 @@ static func _build_defs() -> void:
 		"Procedural chiseled temple stone with weathered micro-grain, 3D Bump relief, and pulsing arcane fissure glow!",
 		"stone rock brick rune temple dungeon wall ancient bump relief", true, "SMART FX")
 
+	_reg(d, "fx/parallax_depth", "FX: Interior Parallax Crystal / Ice", "Smart FX",
+		[
+			_pin("deep_color", "Deep Core", ST.COLOR, [0.05, 0.16, 0.42, 1.0]),
+			_pin("surface_color", "Crystal Cyan", ST.COLOR, [0.42, 0.94, 1.0, 1.0]),
+			_pin("depth", "Parallax Depth", ST.FLOAT, 0.28),
+			_pin("scale", "Crystal Scale", ST.FLOAT, 4.5),
+			_pin("layers", "Depth Layers", ST.FLOAT, 4.0),
+		],
+		[
+			_pin("albedo", "Crystal Albedo", ST.COLOR),
+			_pin("emission", "Inner Glow", ST.COLOR),
+			_pin("bump", "Facet Bump", ST.FLOAT),
+		],
+		[], C_FX,
+		"Multi-layer optical parallax illusion showing frozen internal crystal fractures & glowing depth inside any solid mesh!",
+		"parallax interior depth ice crystal gem galaxy optical fake volume", true, "SMART FX")
+
+	_reg(d, "fx/matcap", "FX: Sculpt / ZBrush Metallic MatCap", "Smart FX",
+		[
+			_pin("base_color", "Sculpt Clay / Metal", ST.COLOR, [0.68, 0.24, 0.18, 1.0]),
+			_pin("spec_color", "Key Reflection", ST.COLOR, [1.0, 0.94, 0.86, 1.0]),
+			_pin("rim_color", "Studio Rim", ST.COLOR, [0.36, 0.72, 1.0, 1.0]),
+			_pin("gloss", "Glossiness", ST.FLOAT, 0.72),
+			_pin("metalness", "Metallic Sheen", ST.FLOAT, 0.55),
+		],
+		[
+			_pin("albedo", "MatCap Color", ST.COLOR),
+			_pin("emission", "MatCap Radiance", ST.COLOR),
+		],
+		[], C_FX,
+		"Instant ZBrush / Blender procedural MatCap studio shading driven by view-space normals — looks awesome on characters & props!",
+		"matcap zbrush blender sculpt clay bronze chrome stylized lighting", true, "SMART FX")
+
+	# --- SKY & GPU PARTICLES SMART BLOCKS ---
+	_reg(d, "in/eye_dir", "Sky View Ray (EYEDIR)", "Sky & Particles",
+		[], [_pin("dir", "Ray XYZ", ST.VEC3), _pin("horizon", "Elevation Y", ST.FLOAT)], [], C_UV,
+		"Normalized 3D ray direction for shader_type sky (EYEDIR.y = -1 ground, 0 horizon, +1 zenith).",
+		"sky eyedir direction ray horizon zenith dome")
+
+	_reg(d, "in/sun_dir", "Sky Sun Direction (LIGHT0)", "Sky & Particles",
+		[], [_pin("dir", "Sun Dir", ST.VEC3), _pin("sun_dot", "Sun Align", ST.FLOAT)], [], C_UV,
+		"Primary scene DirectionalLight3D direction inside shader_type sky (LIGHT0_DIRECTION).",
+		"sky sun light0 direction disk halo")
+
+	_reg(d, "sky/stylized_day", "Sky FX: Stylized Clouds + Sun + Horizon", "Sky & Particles",
+		[
+			_pin("zenith", "Zenith Sky", ST.COLOR, [0.10, 0.22, 0.56, 1.0]),
+			_pin("horizon", "Horizon Glow", ST.COLOR, [0.96, 0.52, 0.28, 1.0]),
+			_pin("ground", "Ground Haze", ST.COLOR, [0.09, 0.08, 0.14, 1.0]),
+			_pin("sun_color", "Sun Disk", ST.COLOR, [1.0, 0.92, 0.68, 1.0]),
+			_pin("cloud_speed", "Cloud Drift", ST.FLOAT, 0.045),
+			_pin("cloud_cover", "Cloud Density", ST.FLOAT, 0.52),
+		],
+		[_pin("color", "Sky HDR Color", ST.COLOR)],
+		[], C_FX,
+		"Complete 360° stylized procedural sky with glowing sun disk, Mie sunset horizon & animated sunlit volumetric-look FBM clouds!",
+		"sky clouds sunset day stylized sun horizon dome environment", true, "SKY FX")
+
+	_reg(d, "sky/cosmic_aurora", "Sky FX: Starry Night + Aurora Borealis", "Sky & Particles",
+		[
+			_pin("night_color", "Midnight Sky", ST.COLOR, [0.015, 0.025, 0.075, 1.0]),
+			_pin("aurora_a", "Aurora Emerald", ST.COLOR, [0.12, 0.96, 0.68, 1.0]),
+			_pin("aurora_b", "Aurora Violet", ST.COLOR, [0.68, 0.20, 0.98, 1.0]),
+			_pin("speed", "Ribbon Speed", ST.FLOAT, 0.45),
+			_pin("star_density", "Star Glow", ST.FLOAT, 1.35),
+		],
+		[_pin("color", "Night Sky HDR", ST.COLOR)],
+		[], C_FX,
+		"360° starry arctic night sky with twinkling procedural stars, Milky Way mist & shimmering animated Aurora Borealis curtains!",
+		"sky night stars aurora borealis northern lights space dome", true, "SKY FX")
+
+	_reg(d, "ptcl/vortex_field", "Particle FX: Orbital Vortex + Color Ramp", "Sky & Particles",
+		[
+			_pin("core_color", "Inner Energy", ST.COLOR, [0.18, 0.96, 1.0, 1.0]),
+			_pin("outer_color", "Outer Plasma", ST.COLOR, [0.76, 0.20, 1.0, 1.0]),
+			_pin("swirl_speed", "Spin Speed", ST.FLOAT, 4.2),
+			_pin("lift_speed", "Upward Lift", ST.FLOAT, 1.85),
+			_pin("radius", "Vortex Radius", ST.FLOAT, 1.15),
+		],
+		[
+			_pin("velocity", "Velocity", ST.VEC3),
+			_pin("color", "Color Ramp", ST.COLOR),
+			_pin("scale", "Size Curve", ST.FLOAT),
+		],
+		[], C_FX,
+		"Custom GPU particle compute field: swirling helical energy tornado with smooth lifetime color gradient & size taper!",
+		"particles gpu vortex tornado swirl orbit spiral field", true, "PARTICLE FX")
+
+	_reg(d, "ptcl/fountain_burst", "Particle FX: Ballistic Fountain + Gravity", "Sky & Particles",
+		[
+			_pin("hot_color", "Launch Spark", ST.COLOR, [1.0, 0.88, 0.32, 1.0]),
+			_pin("cool_color", "Fade Ember", ST.COLOR, [1.0, 0.24, 0.08, 1.0]),
+			_pin("burst_speed", "Launch Speed", ST.FLOAT, 4.6),
+			_pin("gravity", "Gravity", ST.FLOAT, 6.2),
+			_pin("spread", "Cone Spread", ST.FLOAT, 0.45),
+		],
+		[
+			_pin("velocity", "Velocity", ST.VEC3),
+			_pin("color", "Color Ramp", ST.COLOR),
+			_pin("scale", "Size Curve", ST.FLOAT),
+		],
+		[], C_FX,
+		"Ballistic GPU particle fountain with parabolic gravity arc, launch cone spread & fiery spark-to-ember cooling!",
+		"particles gpu fountain sparks fire burst gravity ballistic", true, "PARTICLE FX")
+
 	# --- 2D SPRITE & SCREEN POST-FX SMART BLOCKS ---
 	_reg(d, "fx2d/outline", "2D FX: Crisp Sprite Outline", "2D & Post-FX",
 		[
@@ -562,6 +692,49 @@ static func _build_defs() -> void:
 		[_pin("value", "Gradient (0..1)", ST.FLOAT)], [], C_PAT,
 		"Clean directional 0..1 ramp rotated by any angle.",
 		"gradient linear ramp vertical horizontal fade")
+
+	_reg(d, "pat/brick", "Pattern: Procedural Brick / Tile Wall", "Patterns & Noise",
+		[
+			_pin("uv", "UV", ST.VEC2, [0.0, 0.0]),
+			_pin("cols", "Columns", ST.FLOAT, 4.0),
+			_pin("rows", "Rows", ST.FLOAT, 8.0),
+			_pin("mortar", "Mortar Width", ST.FLOAT, 0.06),
+			_pin("brick_a", "Brick Color A", ST.COLOR, [0.58, 0.22, 0.15, 1.0]),
+			_pin("brick_b", "Brick Color B", ST.COLOR, [0.38, 0.14, 0.10, 1.0]),
+			_pin("mortar_color", "Mortar Color", ST.COLOR, [0.24, 0.24, 0.26, 1.0]),
+		],
+		[_pin("color", "Brick RGB", ST.COLOR), _pin("mask", "Brick Mask", ST.FLOAT), _pin("bump", "3D Bevel Bump", ST.FLOAT)], [], C_PAT,
+		"Staggered running-bond brick wall with per-brick color variation, micro-grain & beveled 3D Bump height!",
+		"brick wall tile masonry mortar stone procedural bump")
+
+	_reg(d, "pat/wave_bands", "Pattern: Wood / Marble Wave Bands", "Patterns & Noise",
+		[
+			_pin("uv", "UV", ST.VEC2, [0.0, 0.0]),
+			_pin("scale", "Ring Scale", ST.FLOAT, 10.0),
+			_pin("distortion", "Swirl Warp", ST.FLOAT, 3.2),
+			_pin("detail", "Fine Grain", ST.FLOAT, 4.0),
+		],
+		[_pin("value", "Bands (0..1)", ST.FLOAT)], [], C_PAT,
+		"Blender-style Wave Texture: organic wood rings, marble veins & topographic contour bands!",
+		"wave wood marble rings bands contours blender procedural")
+
+	_reg(d, "pat/simplex_3d", "Pattern: Seamless 3D Noise (No UV Seams!)", "Patterns & Noise",
+		[
+			_pin("scale", "3D Scale", ST.FLOAT, 3.5),
+			_pin("speed", "Flow Speed", ST.FLOAT, 0.35),
+		],
+		[_pin("value", "3D Noise (0..1)", ST.FLOAT)], [], C_PAT,
+		"True 3D volumetric value noise sampled from local 3D mesh coordinates — ZERO UV seams on spheres & organic models!",
+		"3d noise simplex perlin seamless world volumetric procedural")
+
+	_reg(d, "pat/voronoi_3d", "Pattern: Seamless 3D Cellular Noise", "Patterns & Noise",
+		[
+			_pin("scale", "Cell Scale", ST.FLOAT, 3.8),
+			_pin("speed", "Drift Speed", ST.FLOAT, 0.5),
+		],
+		[_pin("edges", "Cell Cracks", ST.FLOAT), _pin("cells", "Cell Distance", ST.FLOAT)], [], C_PAT,
+		"True 3D cellular Voronoi in local 3D space — seamless rocks, crystals, alien skin & force domes with zero UV seams!",
+		"3d voronoi cellular seamless cracks scales organic procedural")
 
 	# --- COLORS & BLENDING ---
 	_reg(d, "val/color", "Color Constant", "Colors & Blending",
@@ -710,6 +883,37 @@ static func _build_defs() -> void:
 		"Pixel position across the game screen (0..1) — essential for Post-FX & screen-space masks!",
 		"screen uv viewport postfx coordinates")
 
+	_reg(d, "in/normal_view", "View-Space Normal (NORMAL)", "UV & Inputs",
+		[], [_pin("normal", "Normal XYZ", ST.VEC3)], [], C_UV,
+		"Surface normal in camera view space (ideal for MatCaps, lighting & reflections).",
+		"normal view space camera matcap")
+
+	_reg(d, "in/fragcoord", "Pixel Screen Coords (FRAGCOORD)", "UV & Inputs",
+		[], [_pin("xy", "Pixel XY", ST.VEC2), _pin("x", "Pixel X", ST.FLOAT), _pin("y", "Pixel Y", ST.FLOAT)], [], C_UV,
+		"Exact pixel coordinates on screen (for dithering, stipple & screen-space grids!).",
+		"fragcoord pixel screen coordinates dither")
+
+	_reg(d, "in/camera_pos", "Camera World Position (3D)", "UV & Inputs",
+		[], [_pin("pos", "Camera XYZ", ST.VEC3)], [], C_UV,
+		"World-space position of the active 3D Camera (CAMERA_POSITION_WORLD) — great for distance fade!",
+		"camera position world distance fade lod")
+
+	_reg(d, "in/object_pos", "Object World Position (3D)", "UV & Inputs",
+		[], [_pin("pos", "Object XYZ", ST.VEC3)], [], C_UV,
+		"World-space origin of this mesh instance (NODE_POSITION_WORLD) — great for per-instance variation!",
+		"object node position world instance origin")
+
+	_reg(d, "in/front_facing", "Is Front Face? (2-Sided)", "UV & Inputs",
+		[], [_pin("mask", "Front (1/0)", ST.FLOAT)], [], C_UV,
+		"Outputs 1.0 on front faces and 0.0 on back faces (turn on 2-Sided to shade front & back differently!).",
+		"front facing back face two sided double")
+
+	_reg(d, "in/depth_linear", "Linear Depth Fade (0..1)", "UV & Inputs",
+		[_pin("range", "Fade Distance (m)", ST.FLOAT, 1.5)],
+		[_pin("depth", "Depth Fade (0..1)", ST.FLOAT), _pin("edge", "Contact Edge (1..0)", ST.FLOAT)], [], C_UV,
+		"Clean linear depth difference between this pixel and the scene behind it (soft particles, water edge, fog!).",
+		"depth linear fade soft intersection contact water fog")
+
 	# --- PARAMETERS (Shader Uniforms -> Godot Inspector!) ---
 	_reg(d, "in/uniform", "Get Shader Parameter", "Parameters",
 		[], [_pin("value", "Value", ST.ANY)],
@@ -811,6 +1015,46 @@ static func _build_defs() -> void:
 		[_pin("a", "From", ST.ANY, 0.0), _pin("b", "To", ST.ANY, 1.0), _pin("t", "Factor (0..1)", ST.FLOAT, 0.5)],
 		[_pin("out", "Blended", ST.ANY)], [], C_MATH,
 		"Blends smoothly between any two numbers or vectors by Factor (0..1).", "lerp mix blend interpolate")
+	_reg(d, "math/tan", "Tangent (Tan)", "Math",
+		[_pin("x", "Radians", ST.FLOAT, 0.0)], [_pin("out", "Tan", ST.FLOAT)], [], C_MATH,
+		"Trigonometric tangent.", "tan tangent trig")
+	_reg(d, "math/asin", "Arc Sine (Asin)", "Math",
+		[_pin("x", "Value (-1..1)", ST.FLOAT, 0.0)], [_pin("out", "Radians", ST.FLOAT)], [], C_MATH,
+		"Clamped inverse sine (-1..1 -> radians).", "asin arcsin trig")
+	_reg(d, "math/acos", "Arc Cosine (Acos)", "Math",
+		[_pin("x", "Value (-1..1)", ST.FLOAT, 0.0)], [_pin("out", "Radians", ST.FLOAT)], [], C_MATH,
+		"Clamped inverse cosine (-1..1 -> radians).", "acos arccos angle trig")
+	_reg(d, "math/exp", "Exponential (e^X)", "Math",
+		[_pin("x", "Power", ST.FLOAT, 1.0)], [_pin("out", "Exp", ST.FLOAT)], [], C_MATH,
+		"Exponential falloff / growth (great for Beer-Lambert water absorption & fog!).", "exp exponential fog absorption")
+	_reg(d, "math/log", "Natural Log (Log)", "Math",
+		[_pin("x", "Value (>0)", ST.FLOAT, 1.0)], [_pin("out", "Log", ST.FLOAT)], [], C_MATH,
+		"Safe natural logarithm of max(0.0001, X).", "log logarithm")
+	_reg(d, "math/sign", "Sign (-1 / 0 / +1)", "Math",
+		[_pin("x", "Value", ST.FLOAT, 0.0)], [_pin("out", "Sign", ST.FLOAT)], [], C_MATH,
+		"Returns -1 for negative, 0 for zero, +1 for positive.", "sign positive negative")
+	_reg(d, "math/round", "Round Nearest (Round)", "Math",
+		[_pin("x", "Value", ST.ANY, 0.5)], [_pin("out", "Rounded", ST.ANY)], [], C_MATH,
+		"Rounds to the nearest integer.", "round nearest quantize")
+	_reg(d, "math/negate", "Negate (-X)", "Math",
+		[_pin("x", "Value", ST.ANY, 1.0)], [_pin("out", "-X", ST.ANY)], [], C_MATH,
+		"Flips the sign of any number or vector (-X).", "negate minus flip invert")
+	_reg(d, "math/fwidth", "Anti-Alias Width (fwidth)", "Math",
+		[_pin("x", "Signal", ST.FLOAT, 0.5)], [_pin("out", "Width", ST.FLOAT)], [], C_MATH,
+		"Screen-space derivative width (fwidth) for razor-sharp, anti-aliased procedural lines & grids!", "fwidth derivative antialias aa grid line")
+	_reg(d, "math/ddx_ddy", "Screen Derivatives (dFdx / dFdy)", "Math",
+		[_pin("x", "Signal", ST.FLOAT, 0.5)], [_pin("dx", "dFdx", ST.FLOAT), _pin("dy", "dFdy", ST.FLOAT)], [], C_MATH,
+		"Screen-space partial derivatives for custom bump mapping & flat-shaded normals!", "dfdx dfdy ddx ddy derivative bump flat")
+	_reg(d, "math/compare_switch", "If A > B Switch", "Math",
+		[
+			_pin("a", "A", ST.FLOAT, 0.5),
+			_pin("b", "B", ST.FLOAT, 0.5),
+			_pin("on_true", "If A > B", ST.ANY, 1.0),
+			_pin("on_false", "Else", ST.ANY, 0.0),
+		],
+		[_pin("out", "Selected", ST.ANY)], [], C_MATH,
+		"Branchless GPU switch: selects 'If A > B' or 'Else' for any Float, Vector, or Color!",
+		"if switch compare branch select ternary conditional")
 
 	# --- VECTORS (Complete GLSL Vector Toolkit!) ---
 	_reg(d, "vec/dot", "Dot Product", "Vectors",
@@ -843,6 +1087,18 @@ static func _build_defs() -> void:
 		[_pin("v", "Vec2 / UV", ST.VEC2, [0.0, 0.0])],
 		[_pin("x", "X / U", ST.FLOAT), _pin("y", "Y / V", ST.FLOAT)], [], C_MATH,
 		"Splits a UV or Vec2 into separate X and Y floats.", "split break separate uv xy")
+	_reg(d, "vec/reflect", "Reflect Vector", "Vectors",
+		[_pin("incident", "Incident I", ST.VEC3, [0.0, -1.0, 0.0]), _pin("normal", "Normal N", ST.VEC3, [0.0, 1.0, 0.0])],
+		[_pin("out", "Reflected", ST.VEC3)], [], C_MATH,
+		"Computes mirror reflection direction of Incident vector around Normal.", "reflect mirror bounce vector")
+	_reg(d, "vec/refract", "Refract Vector (IOR)", "Vectors",
+		[_pin("incident", "Incident I", ST.VEC3, [0.0, -1.0, 0.0]), _pin("normal", "Normal N", ST.VEC3, [0.0, 1.0, 0.0]), _pin("ior", "Eta Ratio", ST.FLOAT, 0.75)],
+		[_pin("out", "Refracted", ST.VEC3)], [], C_MATH,
+		"Computes glass/water refraction ray direction using refractive index ratio Eta.", "refract glass water ior snell vector")
+	_reg(d, "vec/faceforward", "Faceforward Vector", "Vectors",
+		[_pin("n", "Normal N", ST.VEC3, [0.0, 1.0, 0.0]), _pin("i", "Incident I", ST.VEC3, [0.0, 0.0, -1.0]), _pin("nref", "Ref Normal", ST.VEC3, [0.0, 1.0, 0.0])],
+		[_pin("out", "Oriented N", ST.VEC3)], [], C_MATH,
+		"Orients a normal vector to point away from the incident ray.", "faceforward orient normal vector")
 
 	# --- ROUTING & PRO ---
 	_reg(d, "util/reroute", "• Reroute", "Output & Routing",

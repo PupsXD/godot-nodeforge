@@ -1,0 +1,134 @@
+{
+	"connections": [
+		{
+			"from_node": 3,
+			"from_port": "value",
+			"to_node": 5,
+			"to_port": "zenith"
+		},
+		{
+			"from_node": 4,
+			"from_port": "value",
+			"to_node": 5,
+			"to_port": "horizon"
+		},
+		{
+			"from_node": 5,
+			"from_port": "color",
+			"to_node": 6,
+			"to_port": "color"
+		}
+	],
+	"cull_mode": "back",
+	"format_version": 1,
+	"groups": [
+		{
+			"color": [
+				0.579999983310699,
+				0.340000003576279,
+				0.180000007152557,
+				0.419999986886978
+			],
+			"id": 7,
+			"pos": [
+				25.0,
+				65.0
+			],
+			"size": [
+				710.0,
+				390.0
+			],
+			"title": "360° Stylized Sunset Sky + Drifting Clouds (shader_type sky)"
+		}
+	],
+	"next_id": 8,
+	"nodes": [
+		{
+			"id": 3,
+			"inputs": {},
+			"pos": [
+				55.0,
+				110.0
+			],
+			"props": {
+				"uniform_name": "zenith_color"
+			},
+			"type": "in/uniform"
+		},
+		{
+			"id": 4,
+			"inputs": {},
+			"pos": [
+				55.0,
+				240.0
+			],
+			"props": {
+				"uniform_name": "horizon_color"
+			},
+			"type": "in/uniform"
+		},
+		{
+			"id": 5,
+			"inputs": {
+				"cloud_cover": 0.54,
+				"cloud_speed": 0.045,
+				"ground": [
+					0.08,
+					0.07,
+					0.14,
+					1.0
+				],
+				"sun_color": [
+					1.0,
+					0.9,
+					0.62,
+					1.0
+				]
+			},
+			"pos": [
+				360.0,
+				100.0
+			],
+			"props": {},
+			"type": "sky/stylized_day"
+		},
+		{
+			"id": 6,
+			"inputs": {},
+			"pos": [
+				770.0,
+				130.0
+			],
+			"props": {},
+			"type": "out/sky"
+		}
+	],
+	"output_path": "res://shaders/sky_sunset_clouds_fx.gdshader",
+	"render_mode": "opaque",
+	"shader_name": "sky_sunset_clouds_fx",
+	"shader_type": "sky",
+	"uniforms": [
+		{
+			"default": [
+				0.09,
+				0.22,
+				0.56,
+				1.0
+			],
+			"id": 1,
+			"name": "zenith_color",
+			"type": "color"
+		},
+		{
+			"default": [
+				0.96,
+				0.5,
+				0.24,
+				1.0
+			],
+			"id": 2,
+			"name": "horizon_color",
+			"type": "color"
+		}
+	]
+}

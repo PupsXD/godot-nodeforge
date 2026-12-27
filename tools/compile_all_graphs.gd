@@ -34,7 +34,7 @@ func _run_all() -> void:
 	var report: Array[String] = []
 	var all_ok := true
 	var vinfo := Engine.get_version_info()
-	report.append("=== NodeForge v5.0 Full-Parity Logic + 3D/2D/Post-FX Shader + Particle VFX Verification ===")
+	report.append("=== NodeForge v6.0 100% Engine Parity Verification (Logic + All 5 Shader Types + Particle VFX) ===")
 	report.append("Godot Version: %s" % str(vinfo.get("string", "unknown")))
 	report.append("Logic Nodes: Simple=%d | Pro=%d  ||  Shader Nodes: %d  ||  VFX Presets: %d" % [
 		Registry.get_all_defs("Camera3D", false).size(),
@@ -86,6 +86,12 @@ func _run_all() -> void:
 		["postfx_crt_retro", "postfx_crt_retro_fx"],
 		["postfx_night_vision", "postfx_night_vision_fx"],
 		["postfx_pixel_screen", "postfx_pixel_screen_fx"],
+		["sky_stylized_clouds", "sky_sunset_clouds_fx"],
+		["sky_cosmic_aurora", "sky_cosmic_aurora_fx"],
+		["particles_vortex_gpu", "particles_vortex_fx"],
+		["brick_wall_pbr", "brick_wall_pbr_fx"],
+		["sculpt_matcap_clay", "sculpt_matcap_fx"],
+		["parallax_ice_gem", "parallax_ice_gem_fx"],
 	]
 	for pair in arena_shaders:
 		var sm = ShaderTemplates.create_from_template(pair[0], pair[1])
@@ -105,13 +111,13 @@ func _run_all() -> void:
 		var solo_ok := true
 		for n in sm.nodes:
 			var nt := str(n.type)
-			if not (nt in ["out/spatial", "out/canvas_item", "out/post_fx"]):
+			if not (nt in ["out/spatial", "out/canvas_item", "out/post_fx", "out/sky", "out/particles"]):
 				var sr := sc.compile(sm, int(n.id))
 				solo_ok = bool(sr.ok) and (str(sr.code).contains("ALBEDO =") or str(sr.code).contains("COLOR ="))
 				break
 		var sh := Shader.new()
 		sh.code = str(res.code)
-		var ok: bool = bool(res.ok) and solo_ok and (str(res.code).contains("shader_type spatial;") or str(res.code).contains("shader_type canvas_item;"))
+		var ok: bool = bool(res.ok) and solo_ok and (str(res.code).contains("shader_type spatial;") or str(res.code).contains("shader_type canvas_item;") or str(res.code).contains("shader_type sky;") or str(res.code).contains("shader_type particles;"))
 		report.append("SHDR [%-18s] nodes=%d groups=%d time=%.2fms solo=%s chars=%d" % [
 			tid, sm.nodes.size(), sm.groups.size(), float(res.elapsed_ms), solo_ok, str(res.code).length()
 		])

@@ -1,0 +1,119 @@
+{
+	"connections": [
+		{
+			"from_node": 1,
+			"from_port": "color",
+			"to_node": 3,
+			"to_port": "albedo"
+		},
+		{
+			"from_node": 1,
+			"from_port": "bump",
+			"to_node": 3,
+			"to_port": "bump_height"
+		},
+		{
+			"from_node": 1,
+			"from_port": "mask",
+			"to_node": 2,
+			"to_port": "x"
+		},
+		{
+			"from_node": 2,
+			"from_port": "out",
+			"to_node": 3,
+			"to_port": "ao"
+		}
+	],
+	"cull_mode": "back",
+	"format_version": 1,
+	"groups": [
+		{
+			"color": [
+				0.620000004768372,
+				0.259999990463257,
+				0.159999996423721,
+				0.419999986886978
+			],
+			"id": 4,
+			"pos": [
+				45.0,
+				60.0
+			],
+			"size": [
+				680.0,
+				420.0
+			],
+			"title": "Procedural Brick Wall PBR (3D Mikkelsen Bump + Mortar AO)"
+		}
+	],
+	"next_id": 5,
+	"nodes": [
+		{
+			"id": 1,
+			"inputs": {
+				"brick_a": [
+					0.62,
+					0.22,
+					0.14,
+					1.0
+				],
+				"brick_b": [
+					0.36,
+					0.13,
+					0.09,
+					1.0
+				],
+				"cols": 5.0,
+				"mortar": 0.065,
+				"mortar_color": [
+					0.22,
+					0.22,
+					0.25,
+					1.0
+				],
+				"rows": 10.0
+			},
+			"pos": [
+				85.0,
+				95.0
+			],
+			"props": {},
+			"type": "pat/brick"
+		},
+		{
+			"id": 2,
+			"inputs": {
+				"in_max": 1.0,
+				"in_min": 0.0,
+				"out_max": 1.0,
+				"out_min": 0.35
+			},
+			"pos": [
+				440.0,
+				290.0
+			],
+			"props": {},
+			"type": "math/remap"
+		},
+		{
+			"id": 3,
+			"inputs": {
+				"bump_strength": 0.85,
+				"metallic": 0.0,
+				"roughness": 0.84
+			},
+			"pos": [
+				760.0,
+				110.0
+			],
+			"props": {},
+			"type": "out/spatial"
+		}
+	],
+	"output_path": "res://shaders/brick_wall_pbr_fx.gdshader",
+	"render_mode": "opaque",
+	"shader_name": "brick_wall_pbr_fx",
+	"shader_type": "spatial",
+	"uniforms": []
+}

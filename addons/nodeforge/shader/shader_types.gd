@@ -51,6 +51,8 @@ const SHADER_TYPES: Array[String] = [
 	"spatial",
 	"canvas_item",
 	"post_fx",
+	"sky",
+	"particles",
 ]
 
 const CULL_MODES: Array[String] = ["back", "disabled"]

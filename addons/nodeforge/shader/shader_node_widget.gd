@@ -39,7 +39,7 @@ func setup(p_node_data: Dictionary, p_shader_model: RefCounted, p_is_solo: bool 
 func _apply_style() -> void:
 	var ntype := str(node_data.get("type", ""))
 	var accent: Color = node_def.get("color", Color(0.28, 0.34, 0.46))
-	var is_fx := str(node_def.get("badge", "")) in ["SMART FX", "OUTPUT", "2D OUTPUT", "POST-FX", "2D FX"]
+	var is_fx := str(node_def.get("badge", "")) in ["SMART FX", "OUTPUT", "2D OUTPUT", "POST-FX", "2D FX", "SKY FX", "SKY OUTPUT", "PARTICLES", "PARTICLE FX"]
 
 	var sb_title := StyleBoxFlat.new()
 	sb_title.bg_color = Color(0.92, 0.68, 0.12) if is_solo_active else accent
@@ -140,7 +140,7 @@ func rebuild() -> void:
 			lbl.add_theme_font_size_override("font_size", 12)
 			left_b.add_child(lbl)
 
-			var skip_inline := str(ip.name) in ["uv", "vertex_offset", "bump_height", "normal_map", "backlight", "ao", "specular", "clearcoat", "normal_depth"]
+			var skip_inline := str(ip.name) in ["uv", "vertex_offset", "bump_height", "normal_map", "backlight", "ao", "specular", "clearcoat", "normal_depth", "anisotropy", "rim", "sss_strength", "fog", "discard_mask", "velocity", "incident", "normal", "nref"]
 			if shader_model and shader_model.get_input_connection(node_id, str(ip.name)).is_empty() and not skip_inline:
 				var ed := _create_inline_editor(str(ip.name), in_t, ip.get("default"))
 				if ed:

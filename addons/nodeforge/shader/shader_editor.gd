@@ -169,7 +169,9 @@ func _build_ui() -> void:
 	_type_opt.add_item("3D Material")
 	_type_opt.add_item("2D Sprite")
 	_type_opt.add_item("Post-FX")
-	_type_opt.tooltip_text = "Switch shader mode: 3D PBR (spatial), 2D Sprite/UI (canvas_item), or Full-Screen Post-FX!"
+	_type_opt.add_item("3D Sky")
+	_type_opt.add_item("GPU Particles")
+	_type_opt.tooltip_text = "Switch shader mode across ALL 5 Godot 4 types: 3D PBR (spatial), 2D Sprite (canvas_item), Post-FX, 3D Sky (sky), or GPU Particles (particles)!"
 	_type_opt.item_selected.connect(_on_shader_type_changed)
 	tb.add_child(_type_opt)
 
@@ -493,7 +495,7 @@ func duplicate_selected_nodes() -> int:
 	for id in _widgets:
 		var w: ShaderNodeWidget = _widgets[id]
 		var wt := str(w.node_data.get("type", ""))
-		if w.selected and not (wt in ["out/spatial", "out/canvas_item", "out/post_fx"]):
+		if w.selected and not (wt in ["out/spatial", "out/canvas_item", "out/post_fx", "out/sky", "out/particles"]):
 			sel_ids.append(int(id))
 	if sel_ids.is_empty(): return 0
 	_push_undo()
@@ -957,7 +959,12 @@ func _recompile_and_preview() -> void:
 		if cstr.contains("hint_screen_texture"): tags.append("Refract/Screen")
 		if cstr.contains("hint_depth_texture"): tags.append("Depth FX")
 		var smode := str(current_shader.shader_type)
-		tags.append("2D Sprite Preview" if smode == "canvas_item" else ("Live Post-FX Overlay" if smode == "post_fx" else "LMB Orbit • Wheel Zoom"))
+		var mode_tip := "LMB Orbit • Wheel Zoom"
+		if smode == "canvas_item": mode_tip = "2D Sprite Preview"
+		elif smode == "post_fx": mode_tip = "Live Post-FX Overlay"
+		elif smode == "sky": mode_tip = "360° Sky Preview (Drag LMB to Look Around!)"
+		elif smode == "particles": mode_tip = "Live GPU Particles Compute Preview"
+		tags.append(mode_tip)
 		_preview_vp.apply_shader_code(cstr, solo_title, "  •  ".join(tags), smode)
 		_status_lbl.text = "Shader OK (%.2f ms)" % float(res.elapsed_ms)
 		_status_lbl.add_theme_color_override("font_color", Color(0.42, 0.96, 0.62))
@@ -1030,25 +1037,43 @@ func apply_to_selected_mesh() -> void:
 		_status_lbl.add_theme_color_override("font_color", Color(1.0, 0.80, 0.36))
 		return
 	var target_node: Node = sel[0]
-	var is_2d_mat := str(current_shader.shader_type) in ["canvas_item", "post_fx"]
+	var smode := str(current_shader.shader_type)
 	var sh := ResourceLoader.load(str(current_shader.output_path), "", ResourceLoader.CACHE_MODE_REPLACE) as Shader
 	if sh == null:
 		return
 	var sm := ShaderMaterial.new()
 	sm.shader = sh
 	_apply_uniform_defaults_to_mat(sm)
-	if is_2d_mat and target_node is CanvasItem:
+	if smode in ["canvas_item", "post_fx"] and target_node is CanvasItem:
 		(target_node as CanvasItem).material = sm
 		Compat.inspect_object(plugin, target_node)
 		_status_lbl.text = "Applied 2D/Post-FX %s -> %s!" % [str(current_shader.output_path).get_file(), target_node.name]
 		_status_lbl.add_theme_color_override("font_color", Color(0.42, 0.96, 1.0))
-	elif (not is_2d_mat) and target_node is GeometryInstance3D:
+	elif smode == "sky" and target_node is WorldEnvironment:
+		var we := target_node as WorldEnvironment
+		if we.environment == null: we.environment = Environment.new()
+		if we.environment.sky == null: we.environment.sky = Sky.new()
+		we.environment.background_mode = Environment.BG_SKY
+		we.environment.sky.sky_material = sm
+		Compat.inspect_object(plugin, target_node)
+		_status_lbl.text = "Applied 360° Sky %s -> %s!" % [str(current_shader.output_path).get_file(), target_node.name]
+		_status_lbl.add_theme_color_override("font_color", Color(0.42, 0.96, 1.0))
+	elif smode == "particles" and target_node is GPUParticles3D:
+		(target_node as GPUParticles3D).process_material = sm
+		Compat.inspect_object(plugin, target_node)
+		_status_lbl.text = "Applied GPU Particles %s -> %s!" % [str(current_shader.output_path).get_file(), target_node.name]
+		_status_lbl.add_theme_color_override("font_color", Color(0.42, 0.96, 1.0))
+	elif smode == "spatial" and target_node is GeometryInstance3D:
 		(target_node as GeometryInstance3D).material_override = sm
 		Compat.inspect_object(plugin, target_node)
 		_status_lbl.text = "Applied 3D %s -> %s!" % [str(current_shader.output_path).get_file(), target_node.name]
 		_status_lbl.add_theme_color_override("font_color", Color(0.42, 0.96, 1.0))
 	else:
-		_status_lbl.text = "Select a %s node to apply this shader!" % ("Sprite2D / ColorRect (CanvasItem)" if is_2d_mat else "MeshInstance3D (GeometryInstance3D)")
+		var need := "MeshInstance3D"
+		if smode in ["canvas_item", "post_fx"]: need = "Sprite2D / ColorRect (CanvasItem)"
+		elif smode == "sky": need = "WorldEnvironment"
+		elif smode == "particles": need = "GPUParticles3D"
+		_status_lbl.text = "Select a %s node to apply this shader!" % need
 		_status_lbl.add_theme_color_override("font_color", Color(1.0, 0.45, 0.45))
 
 func _open_tpl_dialog() -> void:

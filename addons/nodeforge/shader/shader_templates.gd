@@ -170,6 +170,42 @@ static func list_templates() -> Array:
 			"desc": "Full-screen Post-Process: snaps any 3D/2D game to crisp retro pixel resolution & posterized colors!",
 		},
 		{
+			"id": "sky_stylized_clouds",
+			"title": "★ Sky (3D): Stylized Sunset Clouds + Sun Disk",
+			"default_name": "sky_sunset_clouds_fx",
+			"desc": "Native shader_type sky: 360° procedural sunset sky with glowing solar disk, Mie horizon & sunlit drifting FBM clouds!",
+		},
+		{
+			"id": "sky_cosmic_aurora",
+			"title": "★ Sky (3D): Starry Night + Aurora Borealis",
+			"default_name": "sky_cosmic_aurora_fx",
+			"desc": "Native shader_type sky: 360° twinkling arctic starfield & flowing emerald-to-violet Northern Lights ribbons!",
+		},
+		{
+			"id": "particles_vortex_gpu",
+			"title": "★ GPU Particles: Custom Orbital Vortex Shader",
+			"default_name": "particles_vortex_fx",
+			"desc": "Native shader_type particles compute shader: swirling double-helix energy tornado with lifetime color ramp!",
+		},
+		{
+			"id": "brick_wall_pbr",
+			"title": "★ Procedural Brick Wall (3D Bump + AO!)",
+			"default_name": "brick_wall_pbr_fx",
+			"desc": "Staggered running-bond brick wall with per-brick color variance, mortar AO darkening & real 3D Mikkelsen Bump Relief!",
+		},
+		{
+			"id": "sculpt_matcap_clay",
+			"title": "★ Sculpt / ZBrush Metallic MatCap",
+			"default_name": "sculpt_matcap_fx",
+			"desc": "Studio-lit ZBrush / Blender procedural MatCap shading — crisp bronze/crimson sculpt highlights with zero lights needed!",
+		},
+		{
+			"id": "parallax_ice_gem",
+			"title": "★ Parallax Interior Depth Crystal (3D Noise!)",
+			"default_name": "parallax_ice_gem_fx",
+			"desc": "Multi-layer optical parallax frozen gem interior using seamless 3D cellular Voronoi & 3D FBM — zero UV seams!",
+		},
+		{
 			"id": "blank",
 			"title": "Blank 3D Material",
 			"default_name": "custom_material",
@@ -594,6 +630,117 @@ static func create_from_template(template_id: String, name_str: String) -> RefCo
 			var n_out: Dictionary = m.add_node("out/post_fx", Vector2(520, 125), {}, {"strength": 1.0})
 			m.add_connection(int(n_px.id), "color", int(n_out.id), "color")
 			m.add_group("Full-Screen Retro PS1 Pixel Art + Posterize", Vector2(75, 68), Vector2(710, 330), Color(0.46, 0.30, 0.66, 0.42))
+
+		"sky_stylized_clouds":
+			m.shader_type = "sky"
+			m.render_mode = "opaque"
+			m.add_uniform("zenith_color", ST.COLOR, [0.09, 0.22, 0.56, 1.0])
+			m.add_uniform("horizon_color", ST.COLOR, [0.96, 0.50, 0.24, 1.0])
+			var n_z: Dictionary = m.add_node("in/uniform", Vector2(55, 110), {"uniform_name": "zenith_color"})
+			var n_h: Dictionary = m.add_node("in/uniform", Vector2(55, 240), {"uniform_name": "horizon_color"})
+			var n_sk: Dictionary = m.add_node("sky/stylized_day", Vector2(360, 100), {}, {
+				"ground": [0.08, 0.07, 0.14, 1.0],
+				"sun_color": [1.0, 0.90, 0.62, 1.0],
+				"cloud_speed": 0.045,
+				"cloud_cover": 0.54,
+			})
+			var n_out: Dictionary = m.add_node("out/sky", Vector2(770, 130))
+			m.add_connection(int(n_z.id), "value", int(n_sk.id), "zenith")
+			m.add_connection(int(n_h.id), "value", int(n_sk.id), "horizon")
+			m.add_connection(int(n_sk.id), "color", int(n_out.id), "color")
+			m.add_group("360° Stylized Sunset Sky + Drifting Clouds (shader_type sky)", Vector2(25, 65), Vector2(710, 390), Color(0.58, 0.34, 0.18, 0.42))
+
+		"sky_cosmic_aurora":
+			m.shader_type = "sky"
+			m.render_mode = "opaque"
+			m.add_uniform("aurora_primary", ST.COLOR, [0.10, 0.96, 0.68, 1.0])
+			m.add_uniform("aurora_secondary", ST.COLOR, [0.68, 0.20, 0.98, 1.0])
+			var n_a: Dictionary = m.add_node("in/uniform", Vector2(55, 110), {"uniform_name": "aurora_primary"})
+			var n_b: Dictionary = m.add_node("in/uniform", Vector2(55, 240), {"uniform_name": "aurora_secondary"})
+			var n_au: Dictionary = m.add_node("sky/cosmic_aurora", Vector2(360, 100), {}, {
+				"night_color": [0.014, 0.024, 0.078, 1.0],
+				"speed": 0.48,
+				"star_density": 1.45,
+			})
+			var n_out: Dictionary = m.add_node("out/sky", Vector2(770, 130))
+			m.add_connection(int(n_a.id), "value", int(n_au.id), "aurora_a")
+			m.add_connection(int(n_b.id), "value", int(n_au.id), "aurora_b")
+			m.add_connection(int(n_au.id), "color", int(n_out.id), "color")
+			m.add_group("360° Starry Night + Aurora Borealis (shader_type sky)", Vector2(25, 65), Vector2(710, 380), Color(0.14, 0.46, 0.56, 0.42))
+
+		"particles_vortex_gpu":
+			m.shader_type = "particles"
+			m.render_mode = "additive"
+			m.add_uniform("core_color", ST.COLOR, [0.16, 0.95, 1.0, 1.0])
+			m.add_uniform("outer_color", ST.COLOR, [0.82, 0.22, 1.0, 1.0])
+			var n_c: Dictionary = m.add_node("in/uniform", Vector2(55, 110), {"uniform_name": "core_color"})
+			var n_o: Dictionary = m.add_node("in/uniform", Vector2(55, 240), {"uniform_name": "outer_color"})
+			var n_vx: Dictionary = m.add_node("ptcl/vortex_field", Vector2(360, 100), {}, {
+				"swirl_speed": 4.4,
+				"lift_speed": 1.65,
+				"radius": 1.05,
+			})
+			var n_out: Dictionary = m.add_node("out/particles", Vector2(770, 120), {}, {"swirl": 0.8})
+			m.add_connection(int(n_c.id), "value", int(n_vx.id), "core_color")
+			m.add_connection(int(n_o.id), "value", int(n_vx.id), "outer_color")
+			m.add_connection(int(n_vx.id), "velocity", int(n_out.id), "velocity")
+			m.add_connection(int(n_vx.id), "color", int(n_out.id), "color")
+			m.add_connection(int(n_vx.id), "scale", int(n_out.id), "scale")
+			m.add_group("GPU Particle Orbital Vortex Compute Shader (shader_type particles)", Vector2(25, 65), Vector2(710, 380), Color(0.42, 0.20, 0.68, 0.42))
+
+		"brick_wall_pbr":
+			m.render_mode = "opaque"
+			m.cull_mode = "back"
+			var n_bk: Dictionary = m.add_node("pat/brick", Vector2(85, 95), {}, {
+				"cols": 5.0,
+				"rows": 10.0,
+				"mortar": 0.065,
+				"brick_a": [0.62, 0.22, 0.14, 1.0],
+				"brick_b": [0.36, 0.13, 0.09, 1.0],
+				"mortar_color": [0.22, 0.22, 0.25, 1.0],
+			})
+			var n_rm: Dictionary = m.add_node("math/remap", Vector2(440, 290), {}, {"in_min": 0.0, "in_max": 1.0, "out_min": 0.35, "out_max": 1.0})
+			var n_out: Dictionary = m.add_node("out/spatial", Vector2(760, 110), {}, {"roughness": 0.84, "metallic": 0.0, "bump_strength": 0.85})
+			m.add_connection(int(n_bk.id), "color", int(n_out.id), "albedo")
+			m.add_connection(int(n_bk.id), "bump", int(n_out.id), "bump_height")
+			m.add_connection(int(n_bk.id), "mask", int(n_rm.id), "x")
+			m.add_connection(int(n_rm.id), "out", int(n_out.id), "ao")
+			m.add_group("Procedural Brick Wall PBR (3D Mikkelsen Bump + Mortar AO)", Vector2(45, 60), Vector2(680, 420), Color(0.62, 0.26, 0.16, 0.42))
+
+		"sculpt_matcap_clay":
+			m.render_mode = "opaque"
+			m.cull_mode = "back"
+			m.add_uniform("clay_color", ST.COLOR, [0.74, 0.26, 0.18, 1.0])
+			var n_cc: Dictionary = m.add_node("in/uniform", Vector2(55, 130), {"uniform_name": "clay_color"})
+			var n_mc: Dictionary = m.add_node("fx/matcap", Vector2(360, 100), {}, {
+				"spec_color": [1.0, 0.94, 0.84, 1.0],
+				"rim_color": [0.38, 0.78, 1.0, 1.0],
+				"gloss": 0.76,
+				"metalness": 0.58,
+			})
+			var n_out: Dictionary = m.add_node("out/spatial", Vector2(760, 120), {}, {"roughness": 0.35, "metallic": 0.25})
+			m.add_connection(int(n_cc.id), "value", int(n_mc.id), "base_color")
+			m.add_connection(int(n_mc.id), "albedo", int(n_out.id), "albedo")
+			m.add_connection(int(n_mc.id), "emission", int(n_out.id), "emission")
+			m.add_group("ZBrush / Blender Procedural Metallic MatCap Shading", Vector2(25, 65), Vector2(700, 360), Color(0.66, 0.28, 0.22, 0.42))
+
+		"parallax_ice_gem":
+			m.render_mode = "opaque"
+			m.cull_mode = "back"
+			m.add_uniform("gem_color", ST.COLOR, [0.24, 0.90, 1.0, 1.0])
+			var n_gc: Dictionary = m.add_node("in/uniform", Vector2(55, 130), {"uniform_name": "gem_color"})
+			var n_px: Dictionary = m.add_node("fx/parallax_depth", Vector2(360, 100), {}, {
+				"deep_color": [0.02, 0.07, 0.28, 1.0],
+				"depth": 0.32,
+				"scale": 4.2,
+				"layers": 4.0,
+			})
+			var n_out: Dictionary = m.add_node("out/spatial", Vector2(770, 115), {}, {"roughness": 0.14, "metallic": 0.12, "clearcoat": 0.88, "bump_strength": 0.28})
+			m.add_connection(int(n_gc.id), "value", int(n_px.id), "surface_color")
+			m.add_connection(int(n_px.id), "albedo", int(n_out.id), "albedo")
+			m.add_connection(int(n_px.id), "emission", int(n_out.id), "emission")
+			m.add_connection(int(n_px.id), "bump", int(n_out.id), "bump_height")
+			m.add_group("Multi-Layer Interior Parallax Crystal (Seamless 3D Noise)", Vector2(25, 65), Vector2(710, 360), Color(0.14, 0.44, 0.68, 0.42))
 
 		_:
 			var col_n: Dictionary = m.add_node("val/color", Vector2(100, 120), {"color": [0.22, 0.72, 1.0, 1.0]})

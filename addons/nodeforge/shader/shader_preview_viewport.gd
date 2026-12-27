@@ -15,6 +15,7 @@ var _vp: SubViewport
 var _pivot: Node3D
 var _cam: Camera3D
 var _mesh_root: Node3D
+var _bg_ring: MeshInstance3D
 var _mesh_inst: MeshInstance3D
 var _mesh_ring: MeshInstance3D
 var _inner_core: MeshInstance3D
@@ -23,12 +24,17 @@ var _shader_mat: ShaderMaterial
 var _shader: Shader
 var _shader_2d: Shader
 var _shader_mat_2d: ShaderMaterial
+var _sky_shader: Shader
+var _sky_shader_mat: ShaderMaterial
+var _ptcl_shader: Shader
+var _ptcl_shader_mat: ShaderMaterial
+var _gpu_particles: GPUParticles3D
 var _post_layer: CanvasLayer
 var _post_rect: ColorRect
 var _post_demo_mat: StandardMaterial3D
 var _sprite_panel: Control
 var _sprite_rect: TextureRect
-var _preview_mode: String = "spatial" # spatial | canvas_item | post_fx
+var _preview_mode: String = "spatial" # spatial | canvas_item | post_fx | sky | particles
 var _sky_mat: ProceduralSkyMaterial
 var _env: Environment
 var _key_light: DirectionalLight3D
@@ -197,19 +203,19 @@ func _build_preview_ui() -> void:
 	_set_lighting_preset(0)
 
 	# Studio dark metallic pedestal base
-	var bg_ring := MeshInstance3D.new()
+	_bg_ring = MeshInstance3D.new()
 	var bm := CylinderMesh.new()
 	bm.top_radius = 1.15
 	bm.bottom_radius = 1.26
 	bm.height = 0.08
-	bg_ring.mesh = bm
-	bg_ring.position = Vector3(0.0, -1.16, 0.0)
+	_bg_ring.mesh = bm
+	_bg_ring.position = Vector3(0.0, -1.16, 0.0)
 	var ped_mat := StandardMaterial3D.new()
 	ped_mat.albedo_color = Color(0.085, 0.10, 0.15)
 	ped_mat.roughness = 0.25
 	ped_mat.metallic = 0.62
-	bg_ring.material_override = ped_mat
-	_vp.add_child(bg_ring)
+	_bg_ring.material_override = ped_mat
+	_vp.add_child(_bg_ring)
 
 	_pivot = Node3D.new()
 	_vp.add_child(_pivot)
@@ -278,6 +284,38 @@ func _build_preview_ui() -> void:
 	_shader_2d = Shader.new()
 	_shader_mat_2d = ShaderMaterial.new()
 	_shader_mat_2d.shader = _shader_2d
+
+	# Live 360° Procedural Sky + Live GPU Particles preview materials (active in "sky" / "particles" modes!)
+	_sky_shader = Shader.new()
+	_sky_shader_mat = ShaderMaterial.new()
+	_sky_shader_mat.shader = _sky_shader
+
+	_ptcl_shader = Shader.new()
+	_ptcl_shader_mat = ShaderMaterial.new()
+	_ptcl_shader_mat.shader = _ptcl_shader
+
+	_gpu_particles = GPUParticles3D.new()
+	_gpu_particles.amount = 260
+	_gpu_particles.lifetime = 2.4
+	_gpu_particles.preprocess = 1.2
+	_gpu_particles.position = Vector3(0.0, -0.85, 0.0)
+	_gpu_particles.visibility_aabb = AABB(Vector3(-5, -5, -5), Vector3(10, 10, 10))
+	_gpu_particles.process_material = _ptcl_shader_mat
+	var pm := SphereMesh.new()
+	pm.radius = 0.048
+	pm.height = 0.096
+	pm.radial_segments = 12
+	pm.rings = 6
+	var pdraw := StandardMaterial3D.new()
+	pdraw.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	pdraw.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	pdraw.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	pdraw.vertex_color_use_as_albedo = true
+	pm.material = pdraw
+	_gpu_particles.draw_pass_1 = pm
+	_gpu_particles.visible = false
+	_gpu_particles.emitting = false
+	_vp.add_child(_gpu_particles)
 
 	_post_demo_mat = StandardMaterial3D.new()
 	_post_demo_mat.albedo_color = Color(0.95, 0.34, 0.28)
@@ -458,20 +496,63 @@ func apply_shader_code(gdshader_code: String, solo_label: String = "", stats_tex
 		_vp_container.visible = false
 		_sprite_panel.visible = true
 		_post_layer.visible = false
+		if _gpu_particles:
+			_gpu_particles.visible = false
+			_gpu_particles.emitting = false
 		_shader_2d.code = gdshader_code
 		_shader_mat_2d.shader = _shader_2d
 	elif shader_mode == "post_fx":
 		_vp_container.visible = true
 		_sprite_panel.visible = false
 		_post_layer.visible = true
+		_mesh_root.visible = true
+		if _bg_ring: _bg_ring.visible = true
+		if _gpu_particles:
+			_gpu_particles.visible = false
+			_gpu_particles.emitting = false
+		if _env and _env.sky: _env.sky.sky_material = _sky_mat
 		_mesh_inst.material_override = _post_demo_mat
 		_mesh_ring.material_override = _post_demo_mat
 		_shader_2d.code = gdshader_code
 		_shader_mat_2d.shader = _shader_2d
+	elif shader_mode == "sky":
+		_vp_container.visible = true
+		_sprite_panel.visible = false
+		_post_layer.visible = false
+		_mesh_root.visible = false
+		if _bg_ring: _bg_ring.visible = false
+		if _checker_wall: _checker_wall.visible = false
+		if _gpu_particles:
+			_gpu_particles.visible = false
+			_gpu_particles.emitting = false
+		_sky_shader.code = gdshader_code
+		_sky_shader_mat.shader = _sky_shader
+		if _env and _env.sky:
+			_env.background_mode = Environment.BG_SKY
+			_env.sky.sky_material = _sky_shader_mat
+	elif shader_mode == "particles":
+		_vp_container.visible = true
+		_sprite_panel.visible = false
+		_post_layer.visible = false
+		_mesh_root.visible = false
+		if _bg_ring: _bg_ring.visible = true
+		if _env and _env.sky: _env.sky.sky_material = _sky_mat
+		_ptcl_shader.code = gdshader_code
+		_ptcl_shader_mat.shader = _ptcl_shader
+		if _gpu_particles:
+			_gpu_particles.process_material = _ptcl_shader_mat
+			_gpu_particles.visible = true
+			_gpu_particles.emitting = true
 	else:
 		_vp_container.visible = true
 		_sprite_panel.visible = false
 		_post_layer.visible = false
+		_mesh_root.visible = true
+		if _bg_ring: _bg_ring.visible = true
+		if _gpu_particles:
+			_gpu_particles.visible = false
+			_gpu_particles.emitting = false
+		if _env and _env.sky: _env.sky.sky_material = _sky_mat
 		_mesh_inst.material_override = _shader_mat
 		_mesh_ring.material_override = _shader_mat
 		_shader.code = gdshader_code
@@ -489,6 +570,10 @@ func set_live_uniform(uname: String, val: Variant) -> void:
 		_shader_mat.set_shader_parameter(uname, val)
 	if _shader_mat_2d:
 		_shader_mat_2d.set_shader_parameter(uname, val)
+	if _sky_shader_mat:
+		_sky_shader_mat.set_shader_parameter(uname, val)
+	if _ptcl_shader_mat:
+		_ptcl_shader_mat.set_shader_parameter(uname, val)
 
 func _set_lighting_preset(idx: int) -> void:
 	if not _sky_mat or not _env or not _key_light or not _rim_light:

@@ -8,7 +8,7 @@ const ST = preload("res://addons/nodeforge/shader/shader_types.gd")
 
 var format_version: int = FORMAT_VERSION
 var shader_name: String = "NewShader"
-var shader_type: String = "spatial" # spatial | canvas_item | post_fx
+var shader_type: String = "spatial" # spatial | canvas_item | post_fx | sky | particles
 var render_mode: String = "opaque" # opaque | transparent | additive | unshaded | transparent_unshaded
 var cull_mode: String = "back" # back | disabled
 var output_path: String = "res://shaders/new_shader.gdshader"
@@ -85,7 +85,7 @@ func find_node(node_id: int) -> Dictionary:
 func find_output_node() -> Dictionary:
 	for n in nodes:
 		var nt := str(n.get("type", ""))
-		if nt == "out/spatial" or nt == "out/canvas_item" or nt == "out/post_fx":
+		if nt in ["out/spatial", "out/canvas_item", "out/post_fx", "out/sky", "out/particles"]:
 			return n
 	return {}
 
@@ -94,7 +94,7 @@ func remove_node(node_id: int) -> void:
 		if int(nodes[i].get("id", -1)) == node_id:
 			# Protect master output node from accidental deletion
 			var nt := str(nodes[i].get("type", ""))
-			if nt == "out/spatial" or nt == "out/canvas_item" or nt == "out/post_fx":
+			if nt in ["out/spatial", "out/canvas_item", "out/post_fx", "out/sky", "out/particles"]:
 				return
 			nodes.remove_at(i)
 	for i in range(connections.size() - 1, -1, -1):
