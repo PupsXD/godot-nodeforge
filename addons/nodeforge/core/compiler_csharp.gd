@@ -483,7 +483,7 @@ func _emit_exec_chain(node_id: int, indent: String, out: Array[String], depth: i
 			var t_n3 := _next_tmp("n3")
 			out.append("%sNode %s = null;" % [indent, t_inst])
 			if not spath.is_empty():
-				out.append("%sif (GD.Load<PackedScene>(%s) is PackedScene %s) { %s = %s.Instantiate(); GetTree().CurrentScene.AddChild(%s); if (%s is Node3D %s) %s.GlobalPosition = %s; }" % [indent, JSON.stringify(spath), t_pk, t_inst, t_pk, t_inst, t_inst, t_n3, t_n3, _eval_input(node, "pos", T.VEC3)])
+				out.append("%sif (GD.Load<PackedScene>(%s) is PackedScene %s) { %s = %s.Instantiate(); (GetTree().CurrentScene ?? (Node)GetTree().Root).AddChild(%s); if (%s is Node3D %s) %s.GlobalPosition = %s; }" % [indent, JSON.stringify(spath), t_pk, t_inst, t_pk, t_inst, t_inst, t_n3, t_n3, _eval_input(node, "pos", T.VEC3)])
 			_exec_outputs["%d.spawned" % node_id] = t_inst
 
 		"audio/play_sound":
@@ -520,7 +520,7 @@ func _emit_exec_chain(node_id: int, indent: String, out: Array[String], depth: i
 				var t_s3 := _next_tmp("vs3")
 				var t_gp := _next_tmp("vgp")
 				var pos_stmt := ("if (%s is Node3D %s && (this as Node) is Node3D %s) %s.GlobalPosition = %s.GlobalPosition;" % [t_vi, t_n3, t_s3, t_n3, t_s3]) if use_self else ("if (%s is Node3D %s) %s.GlobalPosition = %s;" % [t_vi, t_n3, t_n3, pos_e])
-				out.append("%sif (ResourceLoader.Exists(%s) && GD.Load<PackedScene>(%s) is PackedScene %s) { var %s = %s.Instantiate(); GetTree().CurrentScene.AddChild(%s); %s if (%s is GpuParticles3D %s) { %s.Emitting = true; GetTree().CreateTimer(%s.Lifetime + 0.6).Timeout += %s.QueueFree; } }" % [indent, JSON.stringify(vpath), JSON.stringify(vpath), t_vp, t_vi, t_vp, t_vi, pos_stmt, t_vi, t_gp, t_gp, t_gp, t_gp])
+				out.append("%sif (ResourceLoader.Exists(%s) && GD.Load<PackedScene>(%s) is PackedScene %s) { var %s = %s.Instantiate(); (GetTree().CurrentScene ?? (Node)GetTree().Root).AddChild(%s); %s if (%s is GpuParticles3D %s) { %s.Emitting = true; GetTree().CreateTimer(%s.Lifetime + 0.6).Timeout += %s.QueueFree; } }" % [indent, JSON.stringify(vpath), JSON.stringify(vpath), t_vp, t_vi, t_vp, t_vi, pos_stmt, t_vi, t_gp, t_gp, t_gp, t_gp])
 
 		"fx/tween_punch":
 			var boost := _eval_input(node, "scale_boost", T.FLOAT)
@@ -631,7 +631,7 @@ func _emit_exec_chain(node_id: int, indent: String, out: Array[String], depth: i
 			if not spath.is_empty():
 				var t_ap := _next_tmp("sfx3"); var t_s3 := _next_tmp("sfxS3")
 				var pos_s := ("if ((this as Node) is Node3D %s) %s.GlobalPosition = %s.GlobalPosition;" % [t_s3, t_ap, t_s3]) if use_self else ("%s.GlobalPosition = %s;" % [t_ap, _eval_input(node, "pos", T.VEC3)])
-				out.append("%s{ var %s = new AudioStreamPlayer3D { Stream = GD.Load<AudioStream>(%s), VolumeDb = %s }; GetTree().CurrentScene.AddChild(%s); %s %s.Finished += %s.QueueFree; %s.Play(); }" % [indent, t_ap, JSON.stringify(spath), _eval_input(node, "volume_db", T.FLOAT), t_ap, pos_s, t_ap, t_ap, t_ap])
+				out.append("%s{ var %s = new AudioStreamPlayer3D { Stream = GD.Load<AudioStream>(%s), VolumeDb = %s }; (GetTree().CurrentScene ?? (Node)GetTree().Root).AddChild(%s); %s %s.Finished += %s.QueueFree; %s.Play(); }" % [indent, t_ap, JSON.stringify(spath), _eval_input(node, "volume_db", T.FLOAT), t_ap, pos_s, t_ap, t_ap, t_ap])
 
 		"phys/raycast_points":
 			var t_n3 := _next_tmp("rpN3"); var t_res := _next_tmp("rpRes"); var t_pos := _next_tmp("rpPos"); var t_obj := _next_tmp("rpObj")
@@ -859,7 +859,7 @@ func _emit_exec_chain(node_id: int, indent: String, out: Array[String], depth: i
 			_need_res_helper = true
 			var tps := _next_tmp("ps"); var tsp := _next_tmp("sp"); var tsp3 := _next_tmp("sp3")
 			out.append("%sNode %s = null;" % [indent, tsp])
-			out.append("%sif (_NfToRes(%s) is PackedScene %s) { %s = %s.Instantiate(); GetTree().CurrentScene.AddChild(%s); if (%s is Node3D %s) %s.GlobalPosition = %s; }" % [indent, _eval_input(node, "scene", T.PACKED_SCENE), tps, tsp, tps, tsp, tsp, tsp3, tsp3, _eval_input(node, "pos", T.VEC3)])
+			out.append("%sif (_NfToRes(%s) is PackedScene %s) { %s = %s.Instantiate(); (GetTree().CurrentScene ?? (Node)GetTree().Root).AddChild(%s); if (%s is Node3D %s) %s.GlobalPosition = %s; }" % [indent, _eval_input(node, "scene", T.PACKED_SCENE), tps, tsp, tps, tsp, tsp, tsp3, tsp3, _eval_input(node, "pos", T.VEC3)])
 			_exec_outputs["%d.spawned" % node_id] = tsp
 
 		"var/set":

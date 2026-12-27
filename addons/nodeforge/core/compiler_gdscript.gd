@@ -662,7 +662,8 @@ func _emit_exec_chain(node_id: int, indent: String, out: Array[String], depth: i
 				out.append("%svar %s := load(%s) as PackedScene" % [indent, t_pk, JSON.stringify(spath)])
 				out.append("%sif %s != null:" % [indent, t_pk])
 				out.append("%s\t%s = %s.instantiate()" % [indent, t_inst, t_pk])
-				out.append("%s\tget_tree().current_scene.add_child(%s)" % [indent, t_inst])
+				out.append("%s\tvar _sp_p_%s := get_tree().current_scene if get_tree().current_scene != null else get_tree().root" % [indent, t_inst])
+				out.append("%s\t_sp_p_%s.add_child(%s)" % [indent, t_inst, t_inst])
 				out.append("%s\tif %s is Node3D: (%s as Node3D).global_position = %s" % [indent, t_inst, t_inst, pos])
 				out.append("%s\tif %s is RigidBody3D and float(%s) > 0.01:" % [indent, t_inst, lspd])
 				out.append("%s\t\t(%s as RigidBody3D).linear_velocity = -global_transform.basis.z * float(%s)" % [indent, t_inst, lspd])
@@ -721,7 +722,8 @@ func _emit_exec_chain(node_id: int, indent: String, out: Array[String], depth: i
 				out.append("%s\tvar %s := load(%s) as PackedScene" % [indent, t_pk, JSON.stringify(vpath)])
 				out.append("%s\tif %s != null:" % [indent, t_pk])
 				out.append("%s\t\tvar %s := %s.instantiate()" % [indent, t_in, t_pk])
-				out.append("%s\t\tget_tree().current_scene.add_child(%s)" % [indent, t_in])
+				out.append("%s\t\tvar _vp_%s := get_tree().current_scene if get_tree().current_scene != null else get_tree().root" % [indent, t_in])
+				out.append("%s\t\t_vp_%s.add_child(%s)" % [indent, t_in, t_in])
 				if use_self:
 					var t_sn := _next_tmp("vfx_self")
 					out.append("%s\t\tvar %s: Node = self" % [indent, t_sn])
@@ -767,7 +769,9 @@ func _emit_exec_chain(node_id: int, indent: String, out: Array[String], depth: i
 			out.append("%s\tvar %s := StandardMaterial3D.new()" % [indent, t_fm])
 			out.append("%s\t%s.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; %s.albedo_color = Color(2.5, 2.5, 2.5, 1.0)" % [indent, t_fm, t_fm])
 			out.append("%s\t%s.material_overlay = %s" % [indent, t_m, t_fm])
-			out.append("%s\tget_tree().create_timer(maxf(0.02, float(%s))).timeout.connect(func(): if is_instance_valid(%s): %s.material_overlay = null)" % [indent, dur, t_m, t_m])
+			var t_wr := _next_tmp("hf_wr")
+			out.append("%s\tvar %s: WeakRef = weakref(%s)" % [indent, t_wr, t_m])
+			out.append("%s\tget_tree().create_timer(maxf(0.02, float(%s))).timeout.connect(func(): var _o: Variant = %s.get_ref(); if _o is GeometryInstance3D: (_o as GeometryInstance3D).material_overlay = null)" % [indent, dur, t_wr])
 
 		"cam/fov_kick":
 			var dt := _eval_input(node, "delta", T.FLOAT)
@@ -906,7 +910,7 @@ func _emit_exec_chain(node_id: int, indent: String, out: Array[String], depth: i
 				var t_sn := _next_tmp("sfx3d_s")
 				out.append("%svar %s := AudioStreamPlayer3D.new()" % [indent, t_ap])
 				out.append("%s%s.stream = load(%s); %s.volume_db = float(%s)" % [indent, t_ap, JSON.stringify(spath), t_ap, vol])
-				out.append("%sget_tree().current_scene.add_child(%s)" % [indent, t_ap])
+				out.append("%s(get_tree().current_scene if get_tree().current_scene != null else get_tree().root).add_child(%s)" % [indent, t_ap])
 				if use_self:
 					out.append("%svar %s: Node = self; if %s is Node3D: %s.global_position = (%s as Node3D).global_position" % [indent, t_sn, t_sn, t_ap, t_sn])
 				else:
@@ -1220,7 +1224,7 @@ func _emit_exec_chain(node_id: int, indent: String, out: Array[String], depth: i
 			out.append("%svar %s: Node = null" % [indent, tsp])
 			out.append("%sif %s is PackedScene:" % [indent, tps])
 			out.append("%s\t%s = (%s as PackedScene).instantiate()" % [indent, tsp, tps])
-			out.append("%s\tget_tree().current_scene.add_child(%s)" % [indent, tsp])
+			out.append("%s\t(get_tree().current_scene if get_tree().current_scene != null else get_tree().root).add_child(%s)" % [indent, tsp])
 			out.append("%s\tif %s is Node3D: (%s as Node3D).global_position = %s" % [indent, tsp, tsp, _eval_input(node, "pos", T.VEC3)])
 			_exec_outputs["%d.spawned" % node_id] = tsp
 

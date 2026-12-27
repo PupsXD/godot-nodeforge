@@ -499,7 +499,7 @@ func _emit_exec_chain(node_id: int, indent: String, out: Array[String], depth: i
 			var t_pk := _next_tmp("pk")
 			out.append("%sNode* %s = nullptr;" % [indent, t_inst])
 			if not spath.is_empty():
-				out.append("%sif (Ref<PackedScene> %s = ResourceLoader::get_singleton()->load(%s); %s.is_valid()) { %s = %s->instantiate(); get_tree()->get_current_scene()->add_child(%s); if (auto* _n3 = Object::cast_to<Node3D>(%s)) _n3->set_global_position(%s); }" % [indent, t_pk, JSON.stringify(spath), t_pk, t_inst, t_pk, t_inst, t_inst, _eval_input(node, "pos", T.VEC3)])
+				out.append("%sif (Ref<PackedScene> %s = ResourceLoader::get_singleton()->load(%s); %s.is_valid()) { %s = %s->instantiate(); (get_tree()->get_current_scene() ? get_tree()->get_current_scene() : (Node*)get_tree()->get_root())->add_child(%s); if (auto* _n3 = Object::cast_to<Node3D>(%s)) _n3->set_global_position(%s); }" % [indent, t_pk, JSON.stringify(spath), t_pk, t_inst, t_pk, t_inst, t_inst, _eval_input(node, "pos", T.VEC3)])
 			_exec_outputs["%d.spawned" % node_id] = t_inst
 
 		"audio/play_sound":
@@ -533,7 +533,7 @@ func _emit_exec_chain(node_id: int, indent: String, out: Array[String], depth: i
 			if not vpath.is_empty():
 				var t_vp := _next_tmp("vp")
 				var t_vi := _next_tmp("vi")
-				out.append("%sif (ResourceLoader::get_singleton()->exists(%s)) { if (Ref<PackedScene> %s = ResourceLoader::get_singleton()->load(%s); %s.is_valid()) { Node* %s = %s->instantiate(); get_tree()->get_current_scene()->add_child(%s); if (auto* _n3 = Object::cast_to<Node3D>(%s)) if (auto* _s3 = Object::cast_to<Node3D>(this)) _n3->set_global_position(_s3->get_global_position()); if (auto* _gp = Object::cast_to<GPUParticles3D>(%s)) _gp->set_emitting(true); } }" % [indent, JSON.stringify(vpath), t_vp, JSON.stringify(vpath), t_vp, t_vi, t_vp, t_vi, t_vi, t_vi])
+				out.append("%sif (ResourceLoader::get_singleton()->exists(%s)) { if (Ref<PackedScene> %s = ResourceLoader::get_singleton()->load(%s); %s.is_valid()) { Node* %s = %s->instantiate(); (get_tree()->get_current_scene() ? get_tree()->get_current_scene() : (Node*)get_tree()->get_root())->add_child(%s); if (auto* _n3 = Object::cast_to<Node3D>(%s)) if (auto* _s3 = Object::cast_to<Node3D>(this)) _n3->set_global_position(_s3->get_global_position()); if (auto* _gp = Object::cast_to<GPUParticles3D>(%s)) _gp->set_emitting(true); } }" % [indent, JSON.stringify(vpath), t_vp, JSON.stringify(vpath), t_vp, t_vi, t_vp, t_vi, t_vi, t_vi])
 
 		"fx/tween_punch":
 			_add_include("godot_cpp/classes/tween.hpp")
@@ -655,7 +655,7 @@ func _emit_exec_chain(node_id: int, indent: String, out: Array[String], depth: i
 			if not spath.is_empty():
 				var t_ap := _next_tmp("sfx3d")
 				var pos_s := ("if (auto* _s3 = Object::cast_to<Node3D>(this)) %s->set_global_position(_s3->get_global_position());" % t_ap) if use_self else ("%s->set_global_position(%s);" % [t_ap, _eval_input(node, "pos", T.VEC3)])
-				out.append("%s{ auto* %s = new AudioStreamPlayer3D(); %s->set_stream(ResourceLoader::get_singleton()->load(%s)); %s->set_volume_db((float)(%s)); get_tree()->get_current_scene()->add_child(%s); %s %s->play(); }" % [indent, t_ap, t_ap, JSON.stringify(spath), t_ap, _eval_input(node, "volume_db", T.FLOAT), t_ap, pos_s, t_ap])
+				out.append("%s{ auto* %s = new AudioStreamPlayer3D(); %s->set_stream(ResourceLoader::get_singleton()->load(%s)); %s->set_volume_db((float)(%s)); (get_tree()->get_current_scene() ? get_tree()->get_current_scene() : (Node*)get_tree()->get_root())->add_child(%s); %s %s->play(); }" % [indent, t_ap, t_ap, JSON.stringify(spath), t_ap, _eval_input(node, "volume_db", T.FLOAT), t_ap, pos_s, t_ap])
 
 		"phys/raycast_points":
 			_add_include("godot_cpp/classes/physics_ray_query_parameters3d.hpp")
@@ -886,7 +886,7 @@ func _emit_exec_chain(node_id: int, indent: String, out: Array[String], depth: i
 			_add_include("godot_cpp/classes/packed_scene.hpp")
 			var tps := _next_tmp("ps"); var tsp := _next_tmp("sp"); var tsp3 := _next_tmp("sp3")
 			out.append("%sNode* %s = nullptr; Ref<PackedScene> %s = %s;" % [indent, tsp, tps, _eval_input(node, "scene", T.PACKED_SCENE)])
-			out.append("%sif (%s.is_valid()) { %s = %s->instantiate(); if (%s) { get_tree()->get_current_scene()->add_child(%s); if (auto* %s = Object::cast_to<Node3D>(%s)) %s->set_global_position(%s); } }" % [indent, tps, tsp, tps, tsp, tsp, tsp3, tsp, tsp3, _eval_input(node, "pos", T.VEC3)])
+			out.append("%sif (%s.is_valid()) { %s = %s->instantiate(); if (%s) { (get_tree()->get_current_scene() ? get_tree()->get_current_scene() : (Node*)get_tree()->get_root())->add_child(%s); if (auto* %s = Object::cast_to<Node3D>(%s)) %s->set_global_position(%s); } }" % [indent, tps, tsp, tps, tsp, tsp, tsp3, tsp, tsp3, _eval_input(node, "pos", T.VEC3)])
 			_exec_outputs["%d.spawned" % node_id] = tsp
 		"var/set":
 			var vname := T.sanitize_ident(str(props.get("var_name", "v")))

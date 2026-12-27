@@ -357,12 +357,19 @@ func _save_and_verify_logic(g: RefCounted, auto_fix: bool) -> Dictionary:
 	var gd_parse_ok := true
 	var gd_parse_err := ""
 	if str(g.target_language) == "gdscript" and bool(comp.get("ok", false)):
-		var gs := GDScript.new()
-		gs.source_code = str(comp.get("code", ""))
-		var perr := gs.reload()
-		gd_parse_ok = (perr == OK)
-		if not gd_parse_ok:
-			gd_parse_err = "GDScript reload failed with error code %d" % perr
+		var loaded := ResourceLoader.load(str(g.output_path), "", ResourceLoader.CACHE_MODE_REPLACE)
+		if loaded is GDScript:
+			var perr := (loaded as GDScript).reload()
+			gd_parse_ok = (perr == OK)
+			if not gd_parse_ok:
+				gd_parse_err = "GDScript reload failed with error code %d" % perr
+		else:
+			var gs := GDScript.new()
+			gs.source_code = str(comp.get("code", ""))
+			var perr := gs.reload()
+			gd_parse_ok = (perr == OK)
+			if not gd_parse_ok:
+				gd_parse_err = "GDScript reload failed with error code %d" % perr
 	return {
 		"ok": bool(comp.get("ok", false)) and gd_parse_ok,
 		"graph_path": str(g.source_path),
