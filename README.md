@@ -20,9 +20,9 @@
 
 ## Галерея
 
-| ✨ Shader Studio v4.0 (Live Godot 4.8 — Hex Shield) | ★ Particle VFX Studio (Live 3D GPUParticles3D -> `.tscn`) |
+| ✨ Shader Studio v4.0 (Live Godot 4.8 — Studio Shader Ball) | ★ Particle VFX Studio (Live Godot 4.8 — GPUParticles3D) |
 | :---: | :---: |
-| ![Hex Shield in Live Godot 4.8](docs/screenshots/live_godot_hex_shader.png) | ![Particle VFX Studio](docs/screenshots/vfx_studio.png) |
+| ![Studio Shader Ball in Live Godot 4.8](docs/screenshots/live_godot_v4_shader.png) | ![Particle VFX Studio in Live Godot 4.8](docs/screenshots/vfx_studio.png) |
 
 | ⚡ Logic Graphs (`Mode: Simple`) | Blender-Style `● Solo Preview` (0.18 мс) |
 | :---: | :---: |

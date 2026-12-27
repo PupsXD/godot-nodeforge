@@ -1,6 +1,7 @@
 # Godot 4 generated cache
 .godot/
 *.translation
+docs/**/*.import
 
 # Local test logs & backups
 *.log

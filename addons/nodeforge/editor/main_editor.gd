@@ -753,7 +753,7 @@ func _reload_ui_from_current_graph() -> void:
 	_lang_opt.selected = maxi(0, lang_idx)
 
 	_rebuild_variable_panel()
-	_rebuild_canvas()
+	_rebuild_canvas(false)
 	_suppress_graph_signals = false
 	_update_code_preview()
 
@@ -911,8 +911,9 @@ func _spawn_var_node(node_type: String, vname: String) -> void:
 	_rebuild_canvas()
 	_update_code_preview()
 
-func _rebuild_canvas() -> void:
-	_sync_frame_rects()
+func _rebuild_canvas(sync_frames: bool = true) -> void:
+	if sync_frames:
+		_sync_frame_rects()
 	_graph_edit.clear_connections()
 	for id in _widgets:
 		var w = _widgets[id]

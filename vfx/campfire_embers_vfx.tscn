@@ -47,7 +47,7 @@ height = 0.64
 radial_segments = 12
 rings = 6
 
-[node name="CampfireEmbersVfx" type="GPUParticles3D" unique_id=588784281]
+[node name="CampfireEmbersVfx" type="GPUParticles3D" unique_id=1824104054]
 amount = 95
 lifetime = 1.85
 fixed_fps = 60

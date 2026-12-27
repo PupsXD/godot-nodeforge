@@ -49,7 +49,7 @@ albedo_color = Color(2.064, 2.064, 2.064, 0.95)
 material = SubResource("StandardMaterial3D_m4o1e")
 size = Vector3(0.08, 1.75, 0.08)
 
-[node name="PortalSparksVfx" type="GPUParticles3D" unique_id=711699759]
+[node name="PortalSparksVfx" type="GPUParticles3D" unique_id=1517363359]
 amount = 110
 lifetime = 1.6
 fixed_fps = 60

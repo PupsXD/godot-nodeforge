@@ -607,7 +607,7 @@ func _reload_ui() -> void:
 	_render_opt.selected = maxi(0, r_idx)
 	_cull_cb.button_pressed = (str(current_shader.cull_mode) == "disabled")
 	_rebuild_uniform_panel()
-	_rebuild_canvas()
+	_rebuild_canvas(false)
 	_suppress_signals = false
 	_recompile_and_preview()
 
@@ -692,8 +692,9 @@ func _rebuild_uniform_panel() -> void:
 			card.add_child(tl)
 		_uniform_box.add_child(card)
 
-func _rebuild_canvas() -> void:
-	_sync_frame_rects()
+func _rebuild_canvas(sync_frames: bool = true) -> void:
+	if sync_frames:
+		_sync_frame_rects()
 	_graph_edit.clear_connections()
 	for id in _widgets:
 		if is_instance_valid(_widgets[id]):
