@@ -11,6 +11,9 @@ var _graph: RefCounted
 var _errors: Array[String] = []
 var _internal_fields: Array[String] = []
 var _internal_field_keys: Dictionary = {}
+var _ready_hooks: Array[String] = []
+var _declared_signals: Dictionary = {}
+var _need_load_helper: bool = false
 var _input_blocks: Array[String] = []
 var _has_orbit_input: bool = false
 var _has_fps_input: bool = false
@@ -26,6 +29,9 @@ func compile(graph: RefCounted) -> Dictionary:
 	_errors.clear()
 	_internal_fields.clear()
 	_internal_field_keys.clear()
+	_ready_hooks.clear()
+	_declared_signals.clear()
+	_need_load_helper = false
 	_input_blocks.clear()
 	_has_orbit_input = false
 	_has_fps_input = false
@@ -56,13 +62,44 @@ func compile(graph: RefCounted) -> Dictionary:
 
 	# Compile event entry points (merge multiple When Action Pressed into one _unhandled_input)
 	var bodies: Array[String] = []
+	var ready_idx := -1
 	for n in graph.nodes:
 		var ntype := str(n.get("type", ""))
 		if ntype == "event/on_key_pressed":
 			_compile_key_event(n)
 		elif ntype.begins_with("event/"):
 			var fn_lines := _compile_event(n)
+			if ntype == "event/ready" and ready_idx < 0:
+				ready_idx = bodies.size()
 			bodies.append("\n".join(fn_lines))
+
+	# Inject auto-wired signal connections into _ready()
+	if not _ready_hooks.is_empty():
+		var hook_str := "\n".join(_ready_hooks)
+		if ready_idx >= 0:
+			var old_b := bodies[ready_idx]
+			if old_b.ends_with("\n\tpass"):
+				bodies[ready_idx] = "func _ready() -> void:\n" + hook_str
+			else:
+				var p_idx := old_b.find("\n")
+				bodies[ready_idx] = old_b.substr(0, p_idx + 1) + hook_str + "\n" + old_b.substr(p_idx + 1)
+		else:
+			bodies.insert(0, "func _ready() -> void:\n" + hook_str)
+
+	if _need_load_helper:
+		bodies.append(
+			"func _nf_load_cfg(section: String, key: String, fallback: Variant) -> Variant:\n" +
+			"\tvar _cfg := ConfigFile.new()\n" +
+			"\tif _cfg.load(\"user://savegame.cfg\") == OK:\n" +
+			"\t\treturn _cfg.get_value(section, key, fallback)\n" +
+			"\treturn fallback"
+		)
+
+	# Emit declared custom signals
+	var sig_keys: Array = _declared_signals.keys()
+	sig_keys.sort()
+	for sk in sig_keys:
+		header.append("signal %s(value: Variant)" % str(sk))
 
 	# Emit merged _unhandled_input if key events or smart mouse camera blocks exist
 	if not _input_blocks.is_empty():
@@ -167,6 +204,33 @@ func _compile_event(evt_node: Dictionary) -> Array[String]:
 			var fname := T.sanitize_ident(str(props.get("func_name", "custom_fn")), "custom_fn")
 			sig = "func %s(arg: Variant = null) -> void:" % fname
 			_event_outputs["%d.arg" % nid] = "arg"
+		"event/on_body_entered":
+			var apath := str(props.get("area_path", "")).strip_edges()
+			var cb := "_nf_on_body_entered_%d" % nid
+			sig = "func %s(body: Node) -> void:" % cb
+			_event_outputs["%d.body" % nid] = "body"
+			var src_e := "self" if apath.is_empty() else "get_node_or_null(%s)" % JSON.stringify(apath)
+			_ready_hooks.append("\tvar _sig_src_%d: Node = %s\n\tif _sig_src_%d != null and _sig_src_%d.has_signal(\"body_entered\"): _sig_src_%d.connect(\"body_entered\", %s)" % [nid, src_e, nid, nid, nid, cb])
+		"event/on_body_exited":
+			var apath := str(props.get("area_path", "")).strip_edges()
+			var cb := "_nf_on_body_exited_%d" % nid
+			sig = "func %s(body: Node) -> void:" % cb
+			_event_outputs["%d.body" % nid] = "body"
+			var src_e := "self" if apath.is_empty() else "get_node_or_null(%s)" % JSON.stringify(apath)
+			_ready_hooks.append("\tvar _sig_src_%d: Node = %s\n\tif _sig_src_%d != null and _sig_src_%d.has_signal(\"body_exited\"): _sig_src_%d.connect(\"body_exited\", %s)" % [nid, src_e, nid, nid, nid, cb])
+		"event/on_button_pressed":
+			var bpath := str(props.get("button_path", "")).strip_edges()
+			var cb := "_nf_on_btn_%d" % nid
+			sig = "func %s() -> void:" % cb
+			var src_e := "self" if bpath.is_empty() else "get_node_or_null(%s)" % JSON.stringify(bpath)
+			_ready_hooks.append("\tvar _sig_src_%d: Node = %s\n\tif _sig_src_%d != null and _sig_src_%d.has_signal(\"pressed\"): _sig_src_%d.connect(\"pressed\", %s)" % [nid, src_e, nid, nid, nid, cb])
+		"event/on_anim_finished":
+			var apath := str(props.get("anim_path", "AnimationPlayer")).strip_edges()
+			var cb := "_nf_on_anim_fin_%d" % nid
+			sig = "func %s(anim_name: StringName) -> void:" % cb
+			_event_outputs["%d.anim_name" % nid] = "String(anim_name)"
+			var src_e := "self" if apath.is_empty() else "get_node_or_null(%s)" % JSON.stringify(apath)
+			_ready_hooks.append("\tvar _sig_src_%d: Node = %s\n\tif _sig_src_%d != null and _sig_src_%d.has_signal(\"animation_finished\"): _sig_src_%d.connect(\"animation_finished\", %s)" % [nid, src_e, nid, nid, nid, cb])
 		_:
 			sig = "func _unknown_event_%d() -> void:" % nid
 
@@ -667,6 +731,79 @@ func _emit_exec_chain(node_id: int, indent: String, out: Array[String], depth: i
 			out.append("%s\t%s.max_value = float(%s)" % [indent, t_b, mx])
 			out.append("%s\tcreate_tween().tween_property(%s, \"value\", float(%s), 0.16).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)" % [indent, t_b, val])
 
+		"anim/play":
+			var apath := str(props.get("anim_path", "AnimationPlayer")).strip_edges()
+			var aname := str(props.get("anim_name", "idle"))
+			var spd := _eval_input(node, "speed", T.FLOAT)
+			var blnd := _eval_input(node, "blend", T.FLOAT)
+			var t_ap := _next_tmp("ap")
+			var t_sn := _next_tmp("ap_self")
+			if apath.is_empty():
+				out.append("%svar %s: Node = self; var %s := %s as AnimationPlayer" % [indent, t_sn, t_ap, t_sn])
+			else:
+				out.append("%svar %s := get_node_or_null(%s) as AnimationPlayer" % [indent, t_ap, JSON.stringify(apath)])
+			out.append("%sif %s != null and %s.has_animation(%s) and (%s.current_animation != %s or not %s.is_playing()):" % [indent, t_ap, t_ap, JSON.stringify(aname), t_ap, JSON.stringify(aname), t_ap])
+			out.append("%s\t%s.play(%s, float(%s), float(%s))" % [indent, t_ap, JSON.stringify(aname), blnd, spd])
+
+		"anim/stop":
+			var apath := str(props.get("anim_path", "AnimationPlayer")).strip_edges()
+			var t_ap := _next_tmp("aps")
+			var t_sn := _next_tmp("aps_self")
+			if apath.is_empty():
+				out.append("%svar %s: Node = self; var %s := %s as AnimationPlayer" % [indent, t_sn, t_ap, t_sn])
+			else:
+				out.append("%svar %s := get_node_or_null(%s) as AnimationPlayer" % [indent, t_ap, JSON.stringify(apath)])
+			out.append("%sif %s != null: %s.stop()" % [indent, t_ap, t_ap])
+
+		"phys/apply_impulse":
+			var has_tgt: bool = not _graph.get_input_connection(node_id, "target").is_empty()
+			var tgt_e := _eval_input(node, "target", T.NODE) if has_tgt else "self"
+			var imp_e := _eval_input(node, "impulse", T.VEC3)
+			var t_n := _next_tmp("imp_n")
+			out.append("%svar %s: Node = %s" % [indent, t_n, tgt_e])
+			out.append("%sif %s is RigidBody3D:" % [indent, t_n])
+			out.append("%s\t(%s as RigidBody3D).apply_central_impulse(%s)" % [indent, t_n, imp_e])
+			out.append("%selif %s is CharacterBody3D:" % [indent, t_n])
+			out.append("%s\t(%s as CharacterBody3D).velocity += %s" % [indent, t_n, imp_e])
+
+		"phys/overlap_sphere":
+			var use_self := bool(props.get("use_self_pos", true))
+			var ctr_e := _eval_input(node, "center", T.VEC3)
+			var rad_e := _eval_input(node, "radius", T.FLOAT)
+			var t_sn := _next_tmp("ov_self")
+			var t_n3 := _next_tmp("ov_n3")
+			var t_sh := _next_tmp("ov_sh")
+			var t_q := _next_tmp("ov_q")
+			var t_hits := _next_tmp("ov_hits")
+			var t_h := _next_tmp("ov_h")
+			var t_b := _next_tmp("ov_body")
+			out.append("%svar %s: Node = self" % [indent, t_sn])
+			out.append("%svar %s := %s as Node3D" % [indent, t_n3, t_sn])
+			out.append("%sif %s != null:" % [indent, t_n3])
+			out.append("%s\tvar %s := SphereShape3D.new(); %s.radius = maxf(0.1, float(%s))" % [indent, t_sh, t_sh, rad_e])
+			out.append("%s\tvar %s := PhysicsShapeQueryParameters3D.new(); %s.shape = %s" % [indent, t_q, t_q, t_sh])
+			if use_self:
+				out.append("%s\t%s.transform = Transform3D(Basis.IDENTITY, %s.global_position)" % [indent, t_q, t_n3])
+			else:
+				out.append("%s\t%s.transform = Transform3D(Basis.IDENTITY, %s)" % [indent, t_q, ctr_e])
+			out.append("%s\tvar %s := %s.get_world_3d().direct_space_state.intersect_shape(%s, 32)" % [indent, t_hits, t_n3, t_q])
+			out.append("%s\tfor %s in %s:" % [indent, t_h, t_hits])
+			out.append("%s\t\tvar %s: Node = %s.get(\"collider\") as Node" % [indent, t_b, t_h])
+			out.append("%s\t\tif %s != null and %s != self:" % [indent, t_b, t_b])
+			_exec_outputs["%d.body" % node_id] = t_b
+			var eb_stmts: Array[String] = []
+			var eb_link: Dictionary = _graph.get_exec_target(node_id, "each_body")
+			if not eb_link.is_empty():
+				_emit_exec_chain(int(eb_link.to_node), indent + "\t\t\t", eb_stmts, depth + 1)
+			if eb_stmts.is_empty():
+				out.append("%s\t\t\tpass" % indent)
+			else:
+				out.append_array(eb_stmts)
+			var done_link: Dictionary = _graph.get_exec_target(node_id, "done")
+			if not done_link.is_empty():
+				_emit_exec_chain(int(done_link.to_node), indent, out, depth + 1)
+			return
+
 		"move/topdown_2d_wasd":
 			var rot_to := bool(props.get("rotate_to_move", true))
 			var dt := _eval_input(node, "delta", T.FLOAT)
@@ -842,6 +979,34 @@ func _emit_exec_chain(node_id: int, indent: String, out: Array[String], depth: i
 			var mth := str(props.get("method", "on_event"))
 			var arg := _eval_input(node, "arg", T.VARIANT)
 			out.append("%sget_tree().call_group(%s, %s, %s)" % [indent, JSON.stringify(grp), JSON.stringify(mth), arg])
+		"scene/call_node_method":
+			var mth := str(props.get("method", "take_damage"))
+			var tgt_e := _eval_input(node, "target", T.NODE)
+			var arg_e := _eval_input(node, "arg", T.VARIANT)
+			var t_cn := _next_tmp("cn")
+			out.append("%svar %s: Node = %s" % [indent, t_cn, tgt_e])
+			out.append("%sif %s != null and %s.has_method(%s): %s.call(%s, %s)" % [indent, t_cn, t_cn, JSON.stringify(mth), t_cn, JSON.stringify(mth), arg_e])
+		"scene/emit_signal":
+			var sname := T.sanitize_ident(str(props.get("signal_name", "on_triggered")), "on_triggered")
+			_declared_signals[sname] = true
+			out.append("%semit_signal(%s, %s)" % [indent, JSON.stringify(sname), _eval_input(node, "arg", T.VARIANT)])
+		"scene/change_scene":
+			var sp := str(props.get("scene_path", "res://scenes/main.tscn"))
+			out.append("%sif not %s.is_empty(): get_tree().change_scene_to_file(%s)" % [indent, JSON.stringify(sp), JSON.stringify(sp)])
+		"scene/reload_scene":
+			out.append("%sget_tree().reload_current_scene()" % indent)
+		"scene/set_time_scale":
+			var scl := _eval_input(node, "scale", T.FLOAT)
+			var ptree := bool(props.get("pause_tree", false))
+			out.append("%sEngine.time_scale = clampf(float(%s), 0.0, 10.0)" % [indent, scl])
+			if ptree:
+				out.append("%sget_tree().paused = (float(%s) <= 0.001)" % [indent, scl])
+		"scene/save_value":
+			var sec := str(props.get("section", "player"))
+			var key_s := str(props.get("key", "high_score"))
+			var val_e := _eval_input(node, "value", T.VARIANT)
+			var t_cf := _next_tmp("cfg")
+			out.append("%svar %s := ConfigFile.new(); %s.load(\"user://savegame.cfg\"); %s.set_value(%s, %s, %s); %s.save(\"user://savegame.cfg\")" % [indent, t_cf, t_cf, t_cf, JSON.stringify(sec), JSON.stringify(key_s), val_e, t_cf])
 		"util/print":
 			out.append("%sprint(%s)" % [indent, _eval_input(node, "text", T.STRING)])
 		"util/code_stmt":
@@ -946,6 +1111,25 @@ func _eval_output(node_id: int, port_name: String, depth: int) -> String:
 		"math/vec3_length": return "(%s).length()" % _eval_input(node, "v", T.VEC3)
 		"math/vec3_distance": return "(%s).distance_to(%s)" % [_eval_input(node, "a", T.VEC3), _eval_input(node, "b", T.VEC3)]
 		"math/vec3_lerp": return "(%s).lerp(%s, %s)" % [_eval_input(node, "a", T.VEC3), _eval_input(node, "b", T.VEC3), _eval_input(node, "t", T.FLOAT)]
+		"math/vec3_dot": return "(%s).dot(%s)" % [_eval_input(node, "a", T.VEC3), _eval_input(node, "b", T.VEC3)]
+		"math/vec3_cross": return "(%s).cross(%s)" % [_eval_input(node, "a", T.VEC3), _eval_input(node, "b", T.VEC3)]
+		"math/random_float": return "randf_range(float(%s), float(%s))" % [_eval_input(node, "min", T.FLOAT), _eval_input(node, "max", T.FLOAT)]
+		"math/random_int": return "randi_range(int(%s), int(%s))" % [_eval_input(node, "min", T.INT), _eval_input(node, "max", T.INT)]
+		"math/abs": return "absf(float(%s))" % _eval_input(node, "x", T.FLOAT)
+		"math/min": return "minf(float(%s), float(%s))" % [_eval_input(node, "a", T.FLOAT), _eval_input(node, "b", T.FLOAT)]
+		"math/max": return "maxf(float(%s), float(%s))" % [_eval_input(node, "a", T.FLOAT), _eval_input(node, "b", T.FLOAT)]
+		"math/round":
+			var rmode := str(props.get("mode", "round"))
+			var fn_r := "floorf" if rmode == "floor" else ("ceilf" if rmode == "ceil" else "roundf")
+			return "%s(float(%s))" % [fn_r, _eval_input(node, "x", T.FLOAT)]
+		"math/mod": return "fposmod(float(%s), maxf(0.0001, float(%s)))" % [_eval_input(node, "a", T.FLOAT), _eval_input(node, "b", T.FLOAT)]
+		"str/concat": return "(str(%s) + str(%s))" % [_eval_input(node, "a", T.STRING), _eval_input(node, "b", T.STRING)]
+		"scene/is_in_group":
+			var t_e := _eval_input(node, "target", T.NODE)
+			return "(%s != null and (%s as Node).is_in_group(%s))" % [t_e, t_e, JSON.stringify(str(props.get("group", "player")))]
+		"scene/load_value":
+			_need_load_helper = true
+			return "_nf_load_cfg(%s, %s, %s)" % [JSON.stringify(str(props.get("section", "player"))), JSON.stringify(str(props.get("key", "high_score"))), _eval_input(node, "fallback", T.VARIANT)]
 
 		"logic/compare":
 			var op := str(props.get("op", ">"))

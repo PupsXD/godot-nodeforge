@@ -46,7 +46,7 @@ height = 0.64
 radial_segments = 12
 rings = 6
 
-[node name="SnowAshVfx" type="GPUParticles3D" unique_id=1066285763]
+[node name="SnowAshVfx" type="GPUParticles3D" unique_id=1111010970]
 amount = 160
 lifetime = 3.2
 fixed_fps = 60

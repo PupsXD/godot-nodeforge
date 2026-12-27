@@ -76,6 +76,8 @@ const BASE_CLASSES: Array[String] = [
 	"Area2D",
 	"Camera2D",
 	"Control",
+	"Button",
+	"AnimationPlayer",
 ]
 
 const TARGET_LANGUAGES: Array[String] = [

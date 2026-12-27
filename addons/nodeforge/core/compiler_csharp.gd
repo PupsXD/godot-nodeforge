@@ -9,6 +9,9 @@ var _graph: RefCounted
 var _errors: Array[String] = []
 var _internal_fields: Array[String] = []
 var _internal_field_keys: Dictionary = {}
+var _ready_hooks: Array[String] = []
+var _declared_signals: Dictionary = {}
+var _need_load_helper: bool = false
 var _input_blocks: Array[String] = []
 var _has_orbit_input: bool = false
 var _has_fps_input: bool = false
@@ -23,6 +26,9 @@ func compile(graph: RefCounted) -> Dictionary:
 	_errors.clear()
 	_internal_fields.clear()
 	_internal_field_keys.clear()
+	_ready_hooks.clear()
+	_declared_signals.clear()
+	_need_load_helper = false
 	_input_blocks.clear()
 	_has_orbit_input = false
 	_has_fps_input = false
@@ -53,12 +59,36 @@ func compile(graph: RefCounted) -> Dictionary:
 			lines.append("\tprivate %s %s = %s;" % [cstype, vname, lit])
 
 	var method_blocks: Array[String] = []
+	var ready_idx := -1
 	for n in graph.nodes:
 		var ntype := str(n.get("type", ""))
 		if ntype == "event/on_key_pressed":
 			_compile_key_event(n)
 		elif ntype.begins_with("event/"):
+			if ntype == "event/ready" and ready_idx < 0:
+				ready_idx = method_blocks.size()
 			method_blocks.append("\n".join(_compile_event(n)))
+
+	if not _ready_hooks.is_empty():
+		var hk := "\n".join(_ready_hooks)
+		if ready_idx >= 0:
+			var b_idx := method_blocks[ready_idx].find("\t{\n")
+			if b_idx >= 0:
+				method_blocks[ready_idx] = method_blocks[ready_idx].substr(0, b_idx + 3) + hk + "\n" + method_blocks[ready_idx].substr(b_idx + 3)
+		else:
+			method_blocks.insert(0, "\tpublic override void _Ready()\n\t{\n" + hk + "\n\t}")
+
+	if _need_load_helper:
+		method_blocks.append(
+			"\tprivate static Variant _NfLoadCfg(string section, string key, Variant fallback)\n\t{\n" +
+			"\t\tvar cfg = new ConfigFile();\n" +
+			"\t\treturn cfg.Load(\"user://savegame.cfg\") == Error.Ok ? cfg.GetValue(section, key, fallback) : fallback;\n\t}"
+		)
+
+	var sig_keys: Array = _declared_signals.keys()
+	sig_keys.sort()
+	for sk in sig_keys:
+		lines.append("\t[Signal] public delegate void %sEventHandler(Variant value);" % str(sk))
 
 	if not _input_blocks.is_empty():
 		var in_lines: Array[String] = ["\tpublic override void _UnhandledInput(InputEvent @event)", "\t{"]
@@ -129,6 +159,8 @@ func _compile_event(evt_node: Dictionary) -> Array[String]:
 		"event/process": _event_outputs["%d.delta" % nid] = "(float)delta"
 		"event/physics_process": _event_outputs["%d.delta" % nid] = "(float)delta"
 		"event/function": _event_outputs["%d.arg" % nid] = "arg"
+		"event/on_body_entered", "event/on_body_exited": _event_outputs["%d.body" % nid] = "body"
+		"event/on_anim_finished": _event_outputs["%d.anim_name" % nid] = "animName.ToString()"
 
 	var next_link: Dictionary = _graph.get_exec_target(nid, "out")
 	if not next_link.is_empty():
@@ -143,6 +175,33 @@ func _compile_event(evt_node: Dictionary) -> Array[String]:
 		"event/function":
 			var fname := T.to_pascal_case(str(props.get("func_name", "CustomAction")))
 			sig = "\tpublic %svoid %s(Variant arg = default)" % [async_kw, fname]
+		"event/on_body_entered":
+			var apath := str(props.get("area_path", "")).strip_edges()
+			var cb := "_NfOnBodyEntered%d" % nid
+			sig = "\tprivate %svoid %s(Node body)" % [async_kw, cb]
+			_event_outputs["%d.body" % nid] = "body"
+			var src_e := "this" if apath.is_empty() else "GetNodeOrNull(%s)" % JSON.stringify(apath)
+			_ready_hooks.append("\t\t{ Node _s = %s; if (_s != null && _s.HasSignal(\"body_entered\")) _s.Connect(\"body_entered\", Callable.From<Node>(%s)); }" % [src_e, cb])
+		"event/on_body_exited":
+			var apath := str(props.get("area_path", "")).strip_edges()
+			var cb := "_NfOnBodyExited%d" % nid
+			sig = "\tprivate %svoid %s(Node body)" % [async_kw, cb]
+			_event_outputs["%d.body" % nid] = "body"
+			var src_e := "this" if apath.is_empty() else "GetNodeOrNull(%s)" % JSON.stringify(apath)
+			_ready_hooks.append("\t\t{ Node _s = %s; if (_s != null && _s.HasSignal(\"body_exited\")) _s.Connect(\"body_exited\", Callable.From<Node>(%s)); }" % [src_e, cb])
+		"event/on_button_pressed":
+			var bpath := str(props.get("button_path", "")).strip_edges()
+			var cb := "_NfOnBtn%d" % nid
+			sig = "\tprivate %svoid %s()" % [async_kw, cb]
+			var src_e := "this" if bpath.is_empty() else "GetNodeOrNull(%s)" % JSON.stringify(bpath)
+			_ready_hooks.append("\t\t{ Node _s = %s; if (_s != null && _s.HasSignal(\"pressed\")) _s.Connect(\"pressed\", Callable.From(%s)); }" % [src_e, cb])
+		"event/on_anim_finished":
+			var apath := str(props.get("anim_path", "AnimationPlayer")).strip_edges()
+			var cb := "_NfOnAnimFin%d" % nid
+			sig = "\tprivate %svoid %s(StringName animName)" % [async_kw, cb]
+			_event_outputs["%d.anim_name" % nid] = "animName.ToString()"
+			var src_e := "this" if apath.is_empty() else "GetNodeOrNull(%s)" % JSON.stringify(apath)
+			_ready_hooks.append("\t\t{ Node _s = %s; if (_s != null && _s.HasSignal(\"animation_finished\")) _s.Connect(\"animation_finished\", Callable.From<StringName>(%s)); }" % [src_e, cb])
 		_:
 			sig = "\tprivate %svoid UnknownEvent%d()" % [async_kw, nid]
 
@@ -418,6 +477,56 @@ func _emit_exec_chain(node_id: int, indent: String, out: Array[String], depth: i
 			var t_pb := _next_tmp("pb")
 			out.append("%sif (GetNodeOrNull<Godot.Range>(%s) is Godot.Range %s) { %s.MaxValue = %s; CreateTween().TweenProperty(%s, \"value\", %s, 0.16); }" % [indent, JSON.stringify(bpath), t_pb, t_pb, _eval_input(node, "max_value", T.FLOAT), t_pb, _eval_input(node, "value", T.FLOAT)])
 
+		"anim/play":
+			var apath := str(props.get("anim_path", "AnimationPlayer")).strip_edges()
+			var aname := str(props.get("anim_name", "idle"))
+			var t_ap := _next_tmp("ap")
+			var src_e := "(this as Node) as AnimationPlayer" if apath.is_empty() else "GetNodeOrNull<AnimationPlayer>(%s)" % JSON.stringify(apath)
+			out.append("%sif (%s is AnimationPlayer %s && %s.HasAnimation(%s) && (%s.CurrentAnimation != %s || !%s.IsPlaying())) %s.Play(%s, %s, %s);" % [indent, src_e, t_ap, t_ap, JSON.stringify(aname), t_ap, JSON.stringify(aname), t_ap, t_ap, JSON.stringify(aname), _eval_input(node, "blend", T.FLOAT), _eval_input(node, "speed", T.FLOAT)])
+
+		"anim/stop":
+			var apath := str(props.get("anim_path", "AnimationPlayer")).strip_edges()
+			var t_ap := _next_tmp("aps")
+			var src_e := "(this as Node) as AnimationPlayer" if apath.is_empty() else "GetNodeOrNull<AnimationPlayer>(%s)" % JSON.stringify(apath)
+			out.append("%sif (%s is AnimationPlayer %s) %s.Stop();" % [indent, src_e, t_ap, t_ap])
+
+		"phys/apply_impulse":
+			var has_tgt: bool = not _graph.get_input_connection(node_id, "target").is_empty()
+			var tgt_e := _eval_input(node, "target", T.NODE) if has_tgt else "this"
+			var imp_e := _eval_input(node, "impulse", T.VEC3)
+			var t_n := _next_tmp("impN")
+			var t_rb := _next_tmp("impRb")
+			var t_cb := _next_tmp("impCb")
+			out.append("%s{ Node %s = %s; if (%s is RigidBody3D %s) %s.ApplyCentralImpulse(%s); else if (%s is CharacterBody3D %s) %s.Velocity += %s; }" % [indent, t_n, tgt_e, t_n, t_rb, t_rb, imp_e, t_n, t_cb, t_cb, imp_e])
+
+		"phys/overlap_sphere":
+			var use_self := bool(props.get("use_self_pos", true))
+			var ctr_e := _eval_input(node, "center", T.VEC3)
+			var rad_e := _eval_input(node, "radius", T.FLOAT)
+			var t_n3 := _next_tmp("ovN3")
+			var t_sh := _next_tmp("ovSh")
+			var t_q := _next_tmp("ovQ")
+			var t_h := _next_tmp("ovH")
+			var t_b := _next_tmp("ovBody")
+			var pos_expr := ("%s.GlobalPosition" % t_n3) if use_self else ctr_e
+			out.append("%sif ((this as Node) is Node3D %s)" % [indent, t_n3])
+			out.append("%s{" % indent)
+			out.append("%s\tvar %s = new SphereShape3D { Radius = Mathf.Max(0.1f, %s) };" % [indent, t_sh, rad_e])
+			out.append("%s\tvar %s = new PhysicsShapeQueryParameters3D { Shape = %s, Transform = new Transform3D(Basis.Identity, %s) };" % [indent, t_q, t_sh, pos_expr])
+			out.append("%s\tforeach (var %s in %s.GetWorld3D().DirectSpaceState.IntersectShape(%s, 32))" % [indent, t_h, t_n3, t_q])
+			out.append("%s\t{" % indent)
+			out.append("%s\t\tif (%s[\"collider\"].AsGodotObject() is Node %s && %s != this)" % [indent, t_h, t_b, t_b])
+			out.append("%s\t\t{" % indent)
+			_exec_outputs["%d.body" % node_id] = t_b
+			var eb_link: Dictionary = _graph.get_exec_target(node_id, "each_body")
+			if not eb_link.is_empty(): _emit_exec_chain(int(eb_link.to_node), indent + "\t\t\t", out, depth + 1)
+			out.append("%s\t\t}" % indent)
+			out.append("%s\t}" % indent)
+			out.append("%s}" % indent)
+			var done_link: Dictionary = _graph.get_exec_target(node_id, "done")
+			if not done_link.is_empty(): _emit_exec_chain(int(done_link.to_node), indent, out, depth + 1)
+			return
+
 		"move/topdown_2d_wasd":
 			var spd := _eval_input(node, "speed", T.FLOAT)
 			var sspd := _eval_input(node, "sprint_speed", T.FLOAT)
@@ -531,6 +640,30 @@ func _emit_exec_chain(node_id: int, indent: String, out: Array[String], depth: i
 		"scene/set_visible": out.append("%sVisible = %s;" % [indent, _eval_input(node, "visible", T.BOOL)])
 		"scene/call_group":
 			out.append("%sGetTree().CallGroup(%s, %s, %s);" % [indent, JSON.stringify(str(props.get("group", "game_manager"))), JSON.stringify(str(props.get("method", "on_event"))), _eval_input(node, "arg", T.VARIANT)])
+		"scene/call_node_method":
+			var mth := str(props.get("method", "take_damage"))
+			var t_cn := _next_tmp("cn")
+			out.append("%sif (%s is Node %s && %s.HasMethod(%s)) %s.Call(%s, %s);" % [indent, _eval_input(node, "target", T.NODE), t_cn, t_cn, JSON.stringify(mth), t_cn, JSON.stringify(mth), _eval_input(node, "arg", T.VARIANT)])
+		"scene/emit_signal":
+			var sp := T.to_pascal_case(T.sanitize_ident(str(props.get("signal_name", "on_triggered")), "on_triggered"))
+			_declared_signals[sp] = true
+			out.append("%sEmitSignal(SignalName.%s, %s);" % [indent, sp, _eval_input(node, "arg", T.VARIANT)])
+		"scene/change_scene":
+			var sp := str(props.get("scene_path", "res://scenes/main.tscn"))
+			out.append("%sif (!string.IsNullOrEmpty(%s)) GetTree().ChangeSceneToFile(%s);" % [indent, JSON.stringify(sp), JSON.stringify(sp)])
+		"scene/reload_scene":
+			out.append("%sGetTree().ReloadCurrentScene();" % indent)
+		"scene/set_time_scale":
+			var scl := _eval_input(node, "scale", T.FLOAT)
+			var ptree := bool(props.get("pause_tree", false))
+			out.append("%sEngine.TimeScale = Mathf.Clamp(%s, 0.0, 10.0);" % [indent, scl])
+			if ptree:
+				out.append("%sGetTree().Paused = ((%s) <= 0.001f);" % [indent, scl])
+		"scene/save_value":
+			var sec := str(props.get("section", "player"))
+			var key_s := str(props.get("key", "high_score"))
+			var t_cf := _next_tmp("cfg")
+			out.append("%s{ var %s = new ConfigFile(); %s.Load(\"user://savegame.cfg\"); %s.SetValue(%s, %s, %s); %s.Save(\"user://savegame.cfg\"); }" % [indent, t_cf, t_cf, t_cf, JSON.stringify(sec), JSON.stringify(key_s), _eval_input(node, "value", T.VARIANT), t_cf])
 		"util/print": out.append("%sGD.Print(%s);" % [indent, _eval_input(node, "text", T.STRING)])
 		"util/code_stmt":
 			var raw := str(props.get("code", ""))
@@ -609,6 +742,25 @@ func _eval_output(node_id: int, port_name: String, depth: int) -> String:
 		"math/vec3_length": return "(%s).Length()" % _eval_input(node, "v", T.VEC3)
 		"math/vec3_distance": return "(%s).DistanceTo(%s)" % [_eval_input(node, "a", T.VEC3), _eval_input(node, "b", T.VEC3)]
 		"math/vec3_lerp": return "(%s).Lerp(%s, %s)" % [_eval_input(node, "a", T.VEC3), _eval_input(node, "b", T.VEC3), _eval_input(node, "t", T.FLOAT)]
+		"math/vec3_dot": return "(%s).Dot(%s)" % [_eval_input(node, "a", T.VEC3), _eval_input(node, "b", T.VEC3)]
+		"math/vec3_cross": return "(%s).Cross(%s)" % [_eval_input(node, "a", T.VEC3), _eval_input(node, "b", T.VEC3)]
+		"math/random_float": return "(float)GD.RandRange((double)(%s), (double)(%s))" % [_eval_input(node, "min", T.FLOAT), _eval_input(node, "max", T.FLOAT)]
+		"math/random_int": return "GD.RandRange((int)(%s), (int)(%s))" % [_eval_input(node, "min", T.INT), _eval_input(node, "max", T.INT)]
+		"math/abs": return "Mathf.Abs(%s)" % _eval_input(node, "x", T.FLOAT)
+		"math/min": return "Mathf.Min(%s, %s)" % [_eval_input(node, "a", T.FLOAT), _eval_input(node, "b", T.FLOAT)]
+		"math/max": return "Mathf.Max(%s, %s)" % [_eval_input(node, "a", T.FLOAT), _eval_input(node, "b", T.FLOAT)]
+		"math/round":
+			var rmode := str(props.get("mode", "round"))
+			var fn_r := "Mathf.Floor" if rmode == "floor" else ("Mathf.Ceil" if rmode == "ceil" else "Mathf.Round")
+			return "%s(%s)" % [fn_r, _eval_input(node, "x", T.FLOAT)]
+		"math/mod": return "Mathf.PosMod(%s, Mathf.Max(0.0001f, %s))" % [_eval_input(node, "a", T.FLOAT), _eval_input(node, "b", T.FLOAT)]
+		"str/concat": return "((%s).ToString() + (%s).ToString())" % [_eval_input(node, "a", T.STRING), _eval_input(node, "b", T.STRING)]
+		"scene/is_in_group":
+			var t_ig := _next_tmp("ig")
+			return "(%s is Node %s && %s.IsInGroup(%s))" % [_eval_input(node, "target", T.NODE), t_ig, t_ig, JSON.stringify(str(props.get("group", "player")))]
+		"scene/load_value":
+			_need_load_helper = true
+			return "_NfLoadCfg(%s, %s, %s)" % [JSON.stringify(str(props.get("section", "player"))), JSON.stringify(str(props.get("key", "high_score"))), _eval_input(node, "fallback", T.VARIANT)]
 		"logic/compare": return "(%s %s %s)" % [_eval_input(node, "a", T.FLOAT), str(props.get("op", ">")), _eval_input(node, "b", T.FLOAT)]
 		"logic/and": return "(%s && %s)" % [_eval_input(node, "a", T.BOOL), _eval_input(node, "b", T.BOOL)]
 		"logic/or": return "(%s || %s)" % [_eval_input(node, "a", T.BOOL), _eval_input(node, "b", T.BOOL)]

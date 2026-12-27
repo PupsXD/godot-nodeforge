@@ -41,7 +41,7 @@ albedo_color = Color(2.176, 2.176, 2.176, 0.95)
 material = SubResource("StandardMaterial3D_d8blc")
 size = Vector3(0.08, 1.75, 0.08)
 
-[node name="HitSparksVfx" type="GPUParticles3D" unique_id=862142581]
+[node name="HitSparksVfx" type="GPUParticles3D" unique_id=1637408293]
 amount = 55
 lifetime = 0.55
 one_shot = true

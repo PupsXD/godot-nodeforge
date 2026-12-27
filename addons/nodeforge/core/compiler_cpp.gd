@@ -11,6 +11,10 @@ var _internal_fields: Array[String] = []
 var _internal_field_keys: Dictionary = {}
 var _extra_includes: Dictionary = {}
 var _bound_funcs: Array[String] = []
+var _bound_raw_methods: Array[Dictionary] = []
+var _ready_hooks: Array[String] = []
+var _declared_signals: Dictionary = {}
+var _need_load_helper: bool = false
 var _input_blocks: Array[String] = []
 var _has_orbit_input: bool = false
 var _has_fps_input: bool = false
@@ -25,6 +29,10 @@ func compile(graph: RefCounted) -> Dictionary:
 	_internal_field_keys.clear()
 	_extra_includes.clear()
 	_bound_funcs.clear()
+	_bound_raw_methods.clear()
+	_ready_hooks.clear()
+	_declared_signals.clear()
+	_need_load_helper = false
 	_input_blocks.clear()
 	_has_orbit_input = false
 	_has_fps_input = false
@@ -38,14 +46,32 @@ func compile(graph: RefCounted) -> Dictionary:
 
 	var method_decls: Array[String] = []
 	var method_defs: Array[String] = []
+	var ready_idx := -1
 	for n in graph.nodes:
 		var ntype := str(n.get("type", ""))
 		if ntype == "event/on_key_pressed":
 			_compile_key_event(n)
 		elif ntype.begins_with("event/"):
 			var pair := _compile_event(n, cls_name)
+			if ntype == "event/ready" and ready_idx < 0:
+				ready_idx = method_defs.size()
 			method_decls.append(pair["decl"])
 			method_defs.append(pair["def"])
+
+	if not _ready_hooks.is_empty():
+		var hk := "\n".join(_ready_hooks)
+		if ready_idx >= 0:
+			var b_idx := method_defs[ready_idx].find("{\n")
+			if b_idx >= 0:
+				method_defs[ready_idx] = method_defs[ready_idx].substr(0, b_idx + 2) + hk + "\n" + method_defs[ready_idx].substr(b_idx + 2)
+		else:
+			method_decls.insert(0, "void _ready() override;")
+			method_defs.insert(0, "void %s::_ready() {\n%s\n}" % [cls_name, hk])
+
+	if _need_load_helper:
+		_add_include("godot_cpp/classes/config_file.hpp")
+		method_decls.append("godot::Variant _nf_load_cfg(const godot::String& section, const godot::String& key, const godot::Variant& fallback);")
+		method_defs.append("Variant %s::_nf_load_cfg(const String& section, const String& key, const Variant& fallback) {\n\tRef<ConfigFile> cfg; cfg.instantiate();\n\tif (cfg->load(\"user://savegame.cfg\") == OK) return cfg->get_value(section, key, fallback);\n\treturn fallback;\n}" % cls_name)
 
 	if not _input_blocks.is_empty():
 		method_decls.append("void _unhandled_input(const godot::Ref<godot::InputEvent>& event) override;")
@@ -113,6 +139,15 @@ func compile(graph: RefCounted) -> Dictionary:
 		c.append("\tADD_PROPERTY(PropertyInfo(%s, \"%s\"), \"set_%s\", \"get_%s\");" % [_cpp_variant_enum(vtype), vname, vname, vname])
 	for bfn in _bound_funcs:
 		c.append("\tClassDB::bind_method(D_METHOD(\"%s\", \"arg\"), &%s::%s);" % [bfn, cls_name, bfn])
+	for rm in _bound_raw_methods:
+		if str(rm.arg).is_empty():
+			c.append("\tClassDB::bind_method(D_METHOD(\"%s\"), &%s::%s);" % [rm.name, cls_name, rm.name])
+		else:
+			c.append("\tClassDB::bind_method(D_METHOD(\"%s\", \"%s\"), &%s::%s);" % [rm.name, rm.arg, cls_name, rm.name])
+	var sig_keys: Array = _declared_signals.keys()
+	sig_keys.sort()
+	for sk in sig_keys:
+		c.append("\tADD_SIGNAL(MethodInfo(\"%s\", PropertyInfo(Variant::NIL, \"value\")));" % str(sk))
 	c.append("}")
 	c.append("")
 	for mdef in method_defs:
@@ -194,6 +229,41 @@ func _compile_event(evt_node: Dictionary, cls_name: String) -> Dictionary:
 			_event_outputs["%d.arg" % nid] = "arg"
 			if not _bound_funcs.has(fname):
 				_bound_funcs.append(fname)
+		"event/on_body_entered":
+			var apath := str(props.get("area_path", "")).strip_edges()
+			var cb := "_nf_on_body_entered_%d" % nid
+			decl = "void %s(godot::Node* body);" % cb
+			def_sig = "void %s::%s(Node* body) {" % [cls_name, cb]
+			_event_outputs["%d.body" % nid] = "body"
+			_bound_raw_methods.append({"name": cb, "arg": "body"})
+			var src_e := "this" if apath.is_empty() else "get_node_or_null(%s)" % JSON.stringify(apath)
+			_ready_hooks.append("\tif (Node* _s = %s; _s && _s->has_signal(\"body_entered\")) _s->connect(\"body_entered\", Callable(this, \"%s\"));" % [src_e, cb])
+		"event/on_body_exited":
+			var apath := str(props.get("area_path", "")).strip_edges()
+			var cb := "_nf_on_body_exited_%d" % nid
+			decl = "void %s(godot::Node* body);" % cb
+			def_sig = "void %s::%s(Node* body) {" % [cls_name, cb]
+			_event_outputs["%d.body" % nid] = "body"
+			_bound_raw_methods.append({"name": cb, "arg": "body"})
+			var src_e := "this" if apath.is_empty() else "get_node_or_null(%s)" % JSON.stringify(apath)
+			_ready_hooks.append("\tif (Node* _s = %s; _s && _s->has_signal(\"body_exited\")) _s->connect(\"body_exited\", Callable(this, \"%s\"));" % [src_e, cb])
+		"event/on_button_pressed":
+			var bpath := str(props.get("button_path", "")).strip_edges()
+			var cb := "_nf_on_btn_%d" % nid
+			decl = "void %s();" % cb
+			def_sig = "void %s::%s() {" % [cls_name, cb]
+			_bound_raw_methods.append({"name": cb, "arg": ""})
+			var src_e := "this" if bpath.is_empty() else "get_node_or_null(%s)" % JSON.stringify(bpath)
+			_ready_hooks.append("\tif (Node* _s = %s; _s && _s->has_signal(\"pressed\")) _s->connect(\"pressed\", Callable(this, \"%s\"));" % [src_e, cb])
+		"event/on_anim_finished":
+			var apath := str(props.get("anim_path", "AnimationPlayer")).strip_edges()
+			var cb := "_nf_on_anim_fin_%d" % nid
+			decl = "void %s(const godot::StringName& anim_name);" % cb
+			def_sig = "void %s::%s(const StringName& anim_name) {" % [cls_name, cb]
+			_event_outputs["%d.anim_name" % nid] = "String(anim_name)"
+			_bound_raw_methods.append({"name": cb, "arg": "anim_name"})
+			var src_e := "this" if apath.is_empty() else "get_node_or_null(%s)" % JSON.stringify(apath)
+			_ready_hooks.append("\tif (Node* _s = %s; _s && _s->has_signal(\"animation_finished\")) _s->connect(\"animation_finished\", Callable(this, \"%s\"));" % [src_e, cb])
 		_:
 			decl = "void _unknown_%d();" % nid
 			def_sig = "void %s::_unknown_%d() {" % [cls_name, nid]
@@ -448,6 +518,62 @@ func _emit_exec_chain(node_id: int, indent: String, out: Array[String], depth: i
 			var t_pb := _next_tmp("pb")
 			out.append("%sif (auto* %s = Object::cast_to<Range>(get_node_or_null(%s))) { %s->set_max((double)(%s)); create_tween()->tween_property(%s, \"value\", (double)(%s), 0.16); }" % [indent, t_pb, JSON.stringify(str(props.get("bar_path", ""))), t_pb, _eval_input(node, "max_value", T.FLOAT), t_pb, _eval_input(node, "value", T.FLOAT)])
 
+		"anim/play":
+			_add_include("godot_cpp/classes/animation_player.hpp")
+			var apath := str(props.get("anim_path", "AnimationPlayer")).strip_edges()
+			var aname := str(props.get("anim_name", "idle"))
+			var t_ap := _next_tmp("ap")
+			var src_e := "Object::cast_to<AnimationPlayer>(this)" if apath.is_empty() else "Object::cast_to<AnimationPlayer>(get_node_or_null(%s))" % JSON.stringify(apath)
+			out.append("%sif (auto* %s = %s; %s && %s->has_animation(%s) && (!%s->is_playing() || %s->get_current_animation() != String(%s))) %s->play(%s, (double)(%s), (float)(%s));" % [indent, t_ap, src_e, t_ap, t_ap, JSON.stringify(aname), t_ap, t_ap, JSON.stringify(aname), t_ap, JSON.stringify(aname), _eval_input(node, "blend", T.FLOAT), _eval_input(node, "speed", T.FLOAT)])
+
+		"anim/stop":
+			_add_include("godot_cpp/classes/animation_player.hpp")
+			var apath := str(props.get("anim_path", "AnimationPlayer")).strip_edges()
+			var t_ap := _next_tmp("aps")
+			var src_e := "Object::cast_to<AnimationPlayer>(this)" if apath.is_empty() else "Object::cast_to<AnimationPlayer>(get_node_or_null(%s))" % JSON.stringify(apath)
+			out.append("%sif (auto* %s = %s) %s->stop();" % [indent, t_ap, src_e, t_ap])
+
+		"phys/apply_impulse":
+			_add_include("godot_cpp/classes/rigid_body3d.hpp")
+			_add_include("godot_cpp/classes/character_body3d.hpp")
+			var has_tgt: bool = not _graph.get_input_connection(node_id, "target").is_empty()
+			var tgt_e := _eval_input(node, "target", T.NODE) if has_tgt else "this"
+			var imp_e := _eval_input(node, "impulse", T.VEC3)
+			var t_n := _next_tmp("imp_n")
+			out.append("%s{ Node* %s = %s; if (auto* _rb = Object::cast_to<RigidBody3D>(%s)) _rb->apply_central_impulse(%s); else if (auto* _cb = Object::cast_to<CharacterBody3D>(%s)) _cb->set_velocity(_cb->get_velocity() + (%s)); }" % [indent, t_n, tgt_e, t_n, imp_e, t_n, imp_e])
+
+		"phys/overlap_sphere":
+			_add_include("godot_cpp/classes/sphere_shape3d.hpp")
+			_add_include("godot_cpp/classes/physics_shape_query_parameters3d.hpp")
+			_add_include("godot_cpp/classes/physics_direct_space_state3d.hpp")
+			_add_include("godot_cpp/classes/world3d.hpp")
+			var use_self := bool(props.get("use_self_pos", true))
+			var ctr_e := _eval_input(node, "center", T.VEC3)
+			var rad_e := _eval_input(node, "radius", T.FLOAT)
+			var t_n3 := _next_tmp("ov_n3")
+			var t_sh := _next_tmp("ov_sh")
+			var t_q := _next_tmp("ov_q")
+			var t_hits := _next_tmp("ov_hits")
+			var t_i := _next_tmp("ov_i")
+			var t_b := _next_tmp("ov_body")
+			var pos_expr := ("%s->get_global_position()" % t_n3) if use_self else ctr_e
+			out.append("%sif (auto* %s = Object::cast_to<Node3D>(this)) {" % [indent, t_n3])
+			out.append("%s\tRef<SphereShape3D> %s; %s.instantiate(); %s->set_radius((real_t)Math::max(0.1, (double)(%s)));" % [indent, t_sh, t_sh, t_sh, rad_e])
+			out.append("%s\tRef<PhysicsShapeQueryParameters3D> %s; %s.instantiate(); %s->set_shape(%s); %s->set_transform(Transform3D(Basis(), %s));" % [indent, t_q, t_q, t_q, t_sh, t_q, pos_expr])
+			out.append("%s\tTypedArray<Dictionary> %s = %s->get_world_3d()->get_direct_space_state()->intersect_shape(%s, 32);" % [indent, t_hits, t_n3, t_q])
+			out.append("%s\tfor (int %s = 0; %s < %s.size(); ++%s) {" % [indent, t_i, t_i, t_hits, t_i])
+			out.append("%s\t\tDictionary _dh = %s[%s]; Node* %s = Object::cast_to<Node>(_dh[\"collider\"]);" % [indent, t_hits, t_i, t_b])
+			out.append("%s\t\tif (%s && %s != this) {" % [indent, t_b, t_b])
+			_exec_outputs["%d.body" % node_id] = t_b
+			var eb_link: Dictionary = _graph.get_exec_target(node_id, "each_body")
+			if not eb_link.is_empty(): _emit_exec_chain(int(eb_link.to_node), indent + "\t\t\t", out, depth + 1)
+			out.append("%s\t\t}" % indent)
+			out.append("%s\t}" % indent)
+			out.append("%s}" % indent)
+			var done_link: Dictionary = _graph.get_exec_target(node_id, "done")
+			if not done_link.is_empty(): _emit_exec_chain(int(done_link.to_node), indent, out, depth + 1)
+			return
+
 		"move/topdown_2d_wasd":
 			_add_include("godot_cpp/classes/character_body2d.hpp")
 			var spd := _eval_input(node, "speed", T.FLOAT)
@@ -551,6 +677,30 @@ func _emit_exec_chain(node_id: int, indent: String, out: Array[String], depth: i
 		"scene/set_visible": out.append("%sset_visible(%s);" % [indent, _eval_input(node, "visible", T.BOOL)])
 		"scene/call_group":
 			out.append("%sget_tree()->call_group(%s, %s, %s);" % [indent, JSON.stringify(str(props.get("group", "game_manager"))), JSON.stringify(str(props.get("method", "on_event"))), _eval_input(node, "arg", T.VARIANT)])
+		"scene/call_node_method":
+			var mth := str(props.get("method", "take_damage"))
+			var t_cn := _next_tmp("cn")
+			out.append("%sif (Node* %s = %s; %s && %s->has_method(%s)) %s->call(%s, %s);" % [indent, t_cn, _eval_input(node, "target", T.NODE), t_cn, t_cn, JSON.stringify(mth), t_cn, JSON.stringify(mth), _eval_input(node, "arg", T.VARIANT)])
+		"scene/emit_signal":
+			var sname := T.sanitize_ident(str(props.get("signal_name", "on_triggered")), "on_triggered")
+			_declared_signals[sname] = true
+			out.append("%semit_signal(%s, %s);" % [indent, JSON.stringify(sname), _eval_input(node, "arg", T.VARIANT)])
+		"scene/change_scene":
+			var sp := str(props.get("scene_path", "res://scenes/main.tscn"))
+			out.append("%sget_tree()->change_scene_to_file(%s);" % [indent, JSON.stringify(sp)])
+		"scene/reload_scene":
+			out.append("%sget_tree()->reload_current_scene();" % indent)
+		"scene/set_time_scale":
+			_add_include("godot_cpp/classes/engine.hpp")
+			var scl := _eval_input(node, "scale", T.FLOAT)
+			var ptree := bool(props.get("pause_tree", false))
+			out.append("%sEngine::get_singleton()->set_time_scale(Math::clamp((double)(%s), 0.0, 10.0));" % [indent, scl])
+			if ptree:
+				out.append("%sget_tree()->set_pause((double)(%s) <= 0.001);" % [indent, scl])
+		"scene/save_value":
+			_add_include("godot_cpp/classes/config_file.hpp")
+			var t_cf := _next_tmp("cfg")
+			out.append("%s{ Ref<ConfigFile> %s; %s.instantiate(); %s->load(\"user://savegame.cfg\"); %s->set_value(%s, %s, %s); %s->save(\"user://savegame.cfg\"); }" % [indent, t_cf, t_cf, t_cf, t_cf, JSON.stringify(str(props.get("section", "player"))), JSON.stringify(str(props.get("key", "high_score"))), _eval_input(node, "value", T.VARIANT), t_cf])
 		"util/print": out.append("%sUtilityFunctions::print(%s);" % [indent, _eval_input(node, "text", T.STRING)])
 		"util/code_stmt":
 			var raw := str(props.get("code", ""))
@@ -630,6 +780,25 @@ func _eval_output(node_id: int, port_name: String, depth: int) -> String:
 		"math/vec3_length": return "(%s).length()" % _eval_input(node, "v", T.VEC3)
 		"math/vec3_distance": return "(%s).distance_to(%s)" % [_eval_input(node, "a", T.VEC3), _eval_input(node, "b", T.VEC3)]
 		"math/vec3_lerp": return "(%s).lerp(%s, (real_t)(%s))" % [_eval_input(node, "a", T.VEC3), _eval_input(node, "b", T.VEC3), _eval_input(node, "t", T.FLOAT)]
+		"math/vec3_dot": return "(%s).dot(%s)" % [_eval_input(node, "a", T.VEC3), _eval_input(node, "b", T.VEC3)]
+		"math/vec3_cross": return "(%s).cross(%s)" % [_eval_input(node, "a", T.VEC3), _eval_input(node, "b", T.VEC3)]
+		"math/random_float": return "UtilityFunctions::randf_range((double)(%s), (double)(%s))" % [_eval_input(node, "min", T.FLOAT), _eval_input(node, "max", T.FLOAT)]
+		"math/random_int": return "UtilityFunctions::randi_range((int64_t)(%s), (int64_t)(%s))" % [_eval_input(node, "min", T.INT), _eval_input(node, "max", T.INT)]
+		"math/abs": return "Math::abs((double)(%s))" % _eval_input(node, "x", T.FLOAT)
+		"math/min": return "Math::min((double)(%s), (double)(%s))" % [_eval_input(node, "a", T.FLOAT), _eval_input(node, "b", T.FLOAT)]
+		"math/max": return "Math::max((double)(%s), (double)(%s))" % [_eval_input(node, "a", T.FLOAT), _eval_input(node, "b", T.FLOAT)]
+		"math/round":
+			var rmode := str(props.get("mode", "round"))
+			var fn_r := "Math::floor" if rmode == "floor" else ("Math::ceil" if rmode == "ceil" else "Math::round")
+			return "%s((double)(%s))" % [fn_r, _eval_input(node, "x", T.FLOAT)]
+		"math/mod": return "Math::fposmod((double)(%s), Math::max(0.0001, (double)(%s)))" % [_eval_input(node, "a", T.FLOAT), _eval_input(node, "b", T.FLOAT)]
+		"str/concat": return "(Variant(%s).stringify() + Variant(%s).stringify())" % [_eval_input(node, "a", T.STRING), _eval_input(node, "b", T.STRING)]
+		"scene/is_in_group":
+			var t_e := _eval_input(node, "target", T.NODE)
+			return "((%s) != nullptr && (%s)->is_in_group(%s))" % [t_e, t_e, JSON.stringify(str(props.get("group", "player")))]
+		"scene/load_value":
+			_need_load_helper = true
+			return "_nf_load_cfg(%s, %s, %s)" % [JSON.stringify(str(props.get("section", "player"))), JSON.stringify(str(props.get("key", "high_score"))), _eval_input(node, "fallback", T.VARIANT)]
 		"logic/compare": return "(%s %s %s)" % [_eval_input(node, "a", T.FLOAT), str(props.get("op", ">")), _eval_input(node, "b", T.FLOAT)]
 		"logic/and": return "(%s && %s)" % [_eval_input(node, "a", T.BOOL), _eval_input(node, "b", T.BOOL)]
 		"logic/or": return "(%s || %s)" % [_eval_input(node, "a", T.BOOL), _eval_input(node, "b", T.BOOL)]

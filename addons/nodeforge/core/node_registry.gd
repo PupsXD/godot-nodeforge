@@ -117,6 +117,26 @@ static func get_static_defs() -> Dictionary:
 		[_prop("func_name", "Event Name", "string", "on_custom_action")], C_EVT,
 		"A named entry point other graphs can trigger with Call Group Event.",
 		"function custom method signal call group callback")
+	_reg(d, "event/on_body_entered", "When Object Enters Area", "Events", "event",
+		[], [_pin("out", "", T.EXEC), _pin("body", "Entered Body", T.NODE)],
+		[_prop("area_path", "Area Path (empty=self)", "string", "")], C_EVT,
+		"Fires when a player/enemy enters an Area3D or Area2D trigger zone! Auto-connects body_entered.",
+		"area trigger enter collision overlap zone trap portal sensor", true, "SMART BLOCK")
+	_reg(d, "event/on_body_exited", "When Object Leaves Area", "Events", "event",
+		[], [_pin("out", "", T.EXEC), _pin("body", "Exited Body", T.NODE)],
+		[_prop("area_path", "Area Path (empty=self)", "string", "")], C_EVT,
+		"Fires when an object leaves an Area3D or Area2D trigger zone! Auto-connects body_exited.",
+		"area trigger exit leave zone sensor", true, "SMART BLOCK")
+	_reg(d, "event/on_button_pressed", "When UI Button Clicked", "Events", "event",
+		[], [_pin("out", "", T.EXEC)],
+		[_prop("button_path", "Button Path (empty=self)", "string", "")], C_EVT,
+		"Fires when a UI Button is clicked! Auto-connects the pressed signal in _ready().",
+		"ui button click pressed menu hud start pause", true, "SMART BLOCK")
+	_reg(d, "event/on_anim_finished", "When Animation Finishes", "Events", "event",
+		[], [_pin("out", "", T.EXEC), _pin("anim_name", "Anim Name", T.STRING)],
+		[_prop("anim_path", "AnimationPlayer Path", "string", "AnimationPlayer")], C_EVT,
+		"Fires when an AnimationPlayer clip ends — great for chaining attack combos or cutscenes!",
+		"animation finished ended clip combo cutscene player", true, "SMART BLOCK")
 
 	# --- CAMERA (High-level Cinemachine-style Smart Blocks!) ---
 	_reg(d, "cam/third_person_orbit", "Camera: 3rd-Person Orbit", "Camera", "exec",
@@ -409,6 +429,48 @@ static func get_static_defs() -> Dictionary:
 		"Smoothly tweens any ProgressBar or TextureProgressBar value (instant animated HP / XP bar!).",
 		"ui hud health bar progress stamina xp tween", true, "SMART BLOCK")
 
+	_reg(d, "anim/play", "Animation: Play Clip", "Gameplay", "exec",
+		[
+			_pin("in", "", T.EXEC),
+			_pin("speed", "Speed", T.FLOAT, 1.0),
+			_pin("blend", "Blend (s)", T.FLOAT, 0.15),
+		],
+		[_pin("out", "", T.EXEC)],
+		[_prop("anim_path", "AnimationPlayer Path", "string", "AnimationPlayer"), _prop("anim_name", "Clip Name", "string", "idle")], C_GAME,
+		"Plays an animation clip on AnimationPlayer (skips restarting if already playing!).",
+		"animation play clip walk run attack idle blend", true, "SMART BLOCK")
+
+	_reg(d, "anim/stop", "Animation: Stop", "Gameplay", "exec",
+		[_pin("in", "", T.EXEC)], [_pin("out", "", T.EXEC)],
+		[_prop("anim_path", "AnimationPlayer Path", "string", "AnimationPlayer")], C_GAME,
+		"Stops the currently playing AnimationPlayer clip.",
+		"animation stop pause cancel")
+
+	_reg(d, "phys/apply_impulse", "Physics: Apply Impulse / Knockback", "Gameplay", "exec",
+		[
+			_pin("in", "", T.EXEC),
+			_pin("target", "Target (empty=self)", T.NODE),
+			_pin("impulse", "Impulse Vector", T.VEC3, [0.0, 6.0, -8.0]),
+		],
+		[_pin("out", "", T.EXEC)], [], C_GAME,
+		"Pushes a RigidBody3D (apply_central_impulse) or knocks back a CharacterBody3D (velocity += impulse)!",
+		"physics impulse force knockback push explosion launch jump", true, "SMART BLOCK")
+
+	_reg(d, "phys/overlap_sphere", "Physics: Area Blast / Sphere Check", "Gameplay", "exec",
+		[
+			_pin("in", "", T.EXEC),
+			_pin("center", "Center (0=Self)", T.VEC3, [0.0, 0.0, 0.0]),
+			_pin("radius", "Blast Radius (m)", T.FLOAT, 5.0),
+		],
+		[
+			_pin("each_body", "For Each Body", T.EXEC),
+			_pin("body", "Hit Body", T.NODE),
+			_pin("done", "After Blast", T.EXEC),
+		],
+		[_prop("use_self_pos", "Around My Position", "bool", true)], C_GAME,
+		"Finds every physics body inside a 3D sphere and runs 'For Each Body' — instant AoE explosions & shockwaves!",
+		"physics overlap sphere blast explosion aoe radius query area", true, "SMART BLOCK")
+
 	_reg(d, "move/topdown_2d_wasd", "2D Player: Top-Down WASD", "Movement", "exec",
 		[
 			_pin("in", "", T.EXEC),
@@ -562,6 +624,38 @@ static func get_static_defs() -> Dictionary:
 		[_pin("a", "From", T.VEC3), _pin("b", "To", T.VEC3), _pin("t", "Speed (0..1)", T.FLOAT, 0.1)],
 		[_pin("value", "Result", T.VEC3)], [], C_MATH,
 		"Smoothly glides a 3D position from A toward B.", "lerp smooth glide position vec3")
+	_reg(d, "math/vec3_dot", "Vector3 Dot Product", "Math/Vector3", "pure",
+		[_pin("a", "A", T.VEC3), _pin("b", "B", T.VEC3)], [_pin("value", "Dot", T.FLOAT)], [], C_MATH,
+		"Measures alignment between two 3D directions (1 = same way, 0 = 90 deg, -1 = opposite).", "dot product angle facing vec3")
+	_reg(d, "math/vec3_cross", "Vector3 Cross Product", "Math/Vector3", "pure",
+		[_pin("a", "A", T.VEC3), _pin("b", "B", T.VEC3)], [_pin("value", "Cross", T.VEC3)], [], C_MATH,
+		"Computes a 3D vector perpendicular to both A and B.", "cross product perpendicular normal vec3")
+
+	_reg(d, "math/random_float", "Random Decimal (Min..Max)", "Math", "pure",
+		[_pin("min", "Min", T.FLOAT, 0.0), _pin("max", "Max", T.FLOAT, 1.0)], [_pin("value", "Random", T.FLOAT)], [], C_MATH,
+		"Picks a random decimal number between Min and Max.", "random range float chance rng")
+	_reg(d, "math/random_int", "Random Whole Number (Min..Max)", "Math", "pure",
+		[_pin("min", "Min", T.INT, 1), _pin("max", "Max", T.INT, 6)], [_pin("value", "Random", T.INT)], [], C_MATH,
+		"Rolls a random whole number from Min to Max (inclusive — great for dice & loot tables!).", "random int dice roll rng")
+	_reg(d, "math/abs", "Positive Only (Abs)", "Math", "pure",
+		[_pin("x", "Value", T.FLOAT, 0.0)], [_pin("value", "|X|", T.FLOAT)], [], C_MATH,
+		"Removes minus sign (turns -5 into 5).", "abs absolute positive magnitude")
+	_reg(d, "math/min", "Smaller Of Two (Min)", "Math", "pure",
+		[_pin("a", "A", T.FLOAT, 0.0), _pin("b", "B", T.FLOAT, 1.0)], [_pin("value", "Min", T.FLOAT)], [], C_MATH,
+		"Returns whichever of A or B is smaller.", "min minimum smallest lower")
+	_reg(d, "math/max", "Larger Of Two (Max)", "Math", "pure",
+		[_pin("a", "A", T.FLOAT, 0.0), _pin("b", "B", T.FLOAT, 1.0)], [_pin("value", "Max", T.FLOAT)], [], C_MATH,
+		"Returns whichever of A or B is larger.", "max maximum largest higher")
+	_reg(d, "math/round", "Round / Floor / Ceil", "Math", "pure",
+		[_pin("x", "Value", T.FLOAT, 0.0)], [_pin("value", "Rounded", T.FLOAT)],
+		[_prop("mode", "Mode", "enum", "round", ["round", "floor", "ceil"])], C_MATH,
+		"Rounds a decimal to the nearest, lower (floor), or upper (ceil) whole number.", "round floor ceil snap whole")
+	_reg(d, "math/mod", "Remainder / Wrap (Mod)", "Math", "pure",
+		[_pin("a", "Value", T.FLOAT, 5.0), _pin("b", "Divisor", T.FLOAT, 3.0)], [_pin("value", "Mod", T.FLOAT)], [], C_MATH,
+		"Returns the positive remainder of A divided by B (great for wrapping loops & timers).", "mod modulo remainder wrap fposmod")
+	_reg(d, "str/concat", "Join Text (A + B)", "Values", "pure",
+		[_pin("a", "Text A", T.STRING, "HP: "), _pin("b", "Text B", T.STRING, "100")], [_pin("value", "Combined", T.STRING)], [], C_VAR,
+		"Joins two pieces of text (or text + any number!) for HUD Labels and debug prints.", "string concat join format text label hud")
 
 	# --- LOGIC & COMPARE ---
 	_reg(d, "logic/compare", "Compare (A ? B)", "Logic", "pure",
@@ -657,6 +751,50 @@ static func get_static_defs() -> Dictionary:
 		[_prop("group", "Target Group", "string", "game_manager"), _prop("method", "Event Name", "string", "on_crystal_collected")], C_UTIL,
 		"Calls a named event on all nodes in a group (e.g. trigger camera shake or add score!).",
 		"call group broadcast event notify score shake")
+	_reg(d, "scene/call_node_method", "Call Method on Object", "Scene", "exec",
+		[_pin("in", "", T.EXEC), _pin("target", "Target Object", T.NODE), _pin("arg", "Arg", T.VARIANT, 25.0)],
+		[_pin("out", "", T.EXEC)],
+		[_prop("method", "Method Name", "string", "take_damage")], C_UTIL,
+		"Safely calls a method on any Node (e.g. call take_damage on Raycast Hit Object or Area Entered Body!).",
+		"call method node object target damage interact invoke", true, "SMART BLOCK")
+	_reg(d, "scene/is_in_group", "Is Object In Group?", "Scene", "pure",
+		[_pin("target", "Object", T.NODE)], [_pin("value", "In Group?", T.BOOL)],
+		[_prop("group", "Group Name", "string", "player")], C_UTIL,
+		"Checks if a Node belongs to a group (e.g. check if the body entering an Area is 'player'!).",
+		"group check tag player enemy filter area")
+	_reg(d, "scene/emit_signal", "Emit Custom Signal", "Scene", "exec",
+		[_pin("in", "", T.EXEC), _pin("arg", "Value", T.VARIANT, 0)],
+		[_pin("out", "", T.EXEC)],
+		[_prop("signal_name", "Signal Name", "string", "on_triggered")], C_UTIL,
+		"Declares a native Godot signal on this script and emits it with a value!",
+		"signal emit event broadcast custom notify")
+	_reg(d, "scene/change_scene", "Load / Change Level", "Scene", "exec",
+		[_pin("in", "", T.EXEC)], [_pin("out", "", T.EXEC)],
+		[_prop("scene_path", "Scene (.tscn)", "string", "res://scenes/main.tscn")], C_UTIL,
+		"Switches to another Godot level or menu .tscn scene.",
+		"scene change load level menu transition")
+	_reg(d, "scene/reload_scene", "Restart Current Level", "Scene", "exec",
+		[_pin("in", "", T.EXEC)], [_pin("out", "", T.EXEC)], [], C_UTIL,
+		"Reloads the currently active scene from scratch (instant retry / respawn!).",
+		"reload restart retry respawn reset level scene")
+	_reg(d, "scene/set_time_scale", "Slow-Mo / Pause Time", "Scene", "exec",
+		[_pin("in", "", T.EXEC), _pin("scale", "Time Speed (1=Normal)", T.FLOAT, 0.25)],
+		[_pin("out", "", T.EXEC)],
+		[_prop("pause_tree", "Hard Pause Tree", "bool", false)], C_UTIL,
+		"Changes Engine.time_scale for cinematic hit-stop / slow-motion (or pauses the entire SceneTree!).",
+		"slowmo slow motion time scale pause hitstop bullet time", true, "SMART BLOCK")
+	_reg(d, "scene/save_value", "Save Game Data (Disk)", "Scene", "exec",
+		[_pin("in", "", T.EXEC), _pin("value", "Value", T.VARIANT, 0)],
+		[_pin("out", "", T.EXEC)],
+		[_prop("section", "Category", "string", "player"), _prop("key", "Key Name", "string", "high_score")], C_UTIL,
+		"Saves any number, text, or bool permanently to user://savegame.cfg!",
+		"save disk configfile persist high score checkpoint data", true, "SMART BLOCK")
+	_reg(d, "scene/load_value", "Load Game Data (Disk)", "Scene", "pure",
+		[_pin("fallback", "Default If Empty", T.VARIANT, 0)],
+		[_pin("value", "Loaded Value", T.VARIANT)],
+		[_prop("section", "Category", "string", "player"), _prop("key", "Key Name", "string", "high_score")], C_UTIL,
+		"Reads a saved value from user://savegame.cfg (returns Default If Empty on first launch).",
+		"load disk configfile persist high score checkpoint data", true, "SMART BLOCK")
 	_reg(d, "util/print", "Print Debug Message", "Utility", "exec",
 		[_pin("in", "", T.EXEC), _pin("text", "Message", T.STRING, "Hello!")], [_pin("out", "", T.EXEC)], [], C_UTIL,
 		"Prints a message to Godot's Output panel for debugging.", "print log debug message console")

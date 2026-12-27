@@ -51,7 +51,7 @@ height = 0.64
 radial_segments = 12
 rings = 6
 
-[node name="ToxicBubblesVfx" type="GPUParticles3D" unique_id=751434401]
+[node name="ToxicBubblesVfx" type="GPUParticles3D" unique_id=1788531354]
 amount = 60
 lifetime = 1.9
 fixed_fps = 60

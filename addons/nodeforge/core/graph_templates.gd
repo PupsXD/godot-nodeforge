@@ -85,6 +85,27 @@ static func list_templates() -> Array:
 			"desc": "3rd-person orbit camera that dynamically widens FOV when holding Shift/Sprint for high-speed action feel!",
 		},
 		{
+			"id": "trigger_damage_zone",
+			"title": "Trigger Zone: Trap / Lava Damage Area (Area3D)",
+			"base_class": "Area3D",
+			"default_name": "damage_zone",
+			"desc": "Fires automatically when the Player enters an Area3D: deals damage via Call Method, applies knockback & pops VFX!",
+		},
+		{
+			"id": "explosive_barrel",
+			"title": "AoE Explosive Barrel (Blast + Knockback + Slow-Mo)",
+			"base_class": "Node3D",
+			"default_name": "explosive_barrel",
+			"desc": "Explodes on custom event: Overlap Sphere damages & launches nearby bodies, pops VFX, triggers slow-mo & shake!",
+		},
+		{
+			"id": "pause_save_hud",
+			"title": "UI Button: Save High Score & Update HUD Label",
+			"base_class": "Button",
+			"default_name": "save_score_btn",
+			"desc": "When UI Button Clicked: rolls bonus points, saves high score to disk (ConfigFile), joins text & updates a HUD Label!",
+		},
+		{
 			"id": "blank",
 			"title": "Blank Graph (Start From Scratch)",
 			"base_class": "Node3D",
@@ -268,6 +289,61 @@ static func create_from_template(template_id: String, name_str: String, custom_b
 			g.add_connection(int(n_sp.id), "value", int(n_sl.id), "cond", false)
 			g.add_connection(int(n_sl.id), "value", int(n_fv.id), "target_fov", false)
 			g.add_group("3rd-Person Orbit + Dynamic Sprint FOV Kick", Vector2(30, 68), Vector2(1265, 540), Color(0.20, 0.34, 0.66, 0.42))
+
+		"trigger_damage_zone":
+			g.base_class = custom_base_class if not custom_base_class.is_empty() else "Area3D"
+			var n_ent: Dictionary = g.add_node("event/on_body_entered", Vector2(50, 120), {"area_path": ""})
+			var n_grp: Dictionary = g.add_node("scene/is_in_group", Vector2(340, 290), {"group": "player"})
+			var n_if: Dictionary = g.add_node("flow/branch", Vector2(610, 120))
+			var n_dmg: Dictionary = g.add_node("scene/call_node_method", Vector2(900, 90), {"method": "take_damage"}, {"arg": 25.0})
+			var n_imp: Dictionary = g.add_node("phys/apply_impulse", Vector2(1220, 90), {}, {"impulse": [0.0, 7.0, 0.0]})
+			var n_vfx: Dictionary = g.add_node("fx/spawn_vfx", Vector2(1540, 90), {"vfx_path": "res://vfx/hit_sparks_vfx.tscn", "use_self_pos": true})
+			g.add_connection(int(n_ent.id), "out", int(n_if.id), "in", true)
+			g.add_connection(int(n_ent.id), "body", int(n_grp.id), "target", false)
+			g.add_connection(int(n_grp.id), "value", int(n_if.id), "cond", false)
+			g.add_connection(int(n_if.id), "true", int(n_dmg.id), "in", true)
+			g.add_connection(int(n_ent.id), "body", int(n_dmg.id), "target", false)
+			g.add_connection(int(n_dmg.id), "out", int(n_imp.id), "in", true)
+			g.add_connection(int(n_ent.id), "body", int(n_imp.id), "target", false)
+			g.add_connection(int(n_imp.id), "out", int(n_vfx.id), "in", true)
+			g.add_group("Area3D Trigger Trap (Auto-Wired Signal + Knockback + VFX)", Vector2(20, 60), Vector2(1790, 390), Color(0.66, 0.22, 0.24, 0.42))
+
+		"explosive_barrel":
+			g.base_class = custom_base_class if not custom_base_class.is_empty() else "Node3D"
+			var n_ev: Dictionary = g.add_node("event/function", Vector2(40, 120), {"func_name": "explode"})
+			var n_ov: Dictionary = g.add_node("phys/overlap_sphere", Vector2(340, 120), {"use_self_pos": true}, {"radius": 6.5})
+			var n_dm: Dictionary = g.add_node("scene/call_node_method", Vector2(690, 70), {"method": "take_damage"}, {"arg": 60.0})
+			var n_im: Dictionary = g.add_node("phys/apply_impulse", Vector2(1010, 70), {}, {"impulse": [0.0, 9.5, 0.0]})
+			var n_vf: Dictionary = g.add_node("fx/spawn_vfx", Vector2(690, 290), {"vfx_path": "res://vfx/energy_explosion_vfx.tscn", "use_self_pos": true})
+			var n_sl: Dictionary = g.add_node("scene/set_time_scale", Vector2(1010, 290), {"pause_tree": false}, {"scale": 0.35})
+			var n_wt: Dictionary = g.add_node("flow/wait", Vector2(1310, 290), {}, {"seconds": 0.14})
+			var n_rs: Dictionary = g.add_node("scene/set_time_scale", Vector2(1590, 290), {"pause_tree": false}, {"scale": 1.0})
+			var n_qf: Dictionary = g.add_node("scene/queue_free", Vector2(1890, 290))
+			g.add_connection(int(n_ev.id), "out", int(n_ov.id), "in", true)
+			g.add_connection(int(n_ov.id), "each_body", int(n_dm.id), "in", true)
+			g.add_connection(int(n_ov.id), "body", int(n_dm.id), "target", false)
+			g.add_connection(int(n_dm.id), "out", int(n_im.id), "in", true)
+			g.add_connection(int(n_ov.id), "body", int(n_im.id), "target", false)
+			g.add_connection(int(n_ov.id), "done", int(n_vf.id), "in", true)
+			g.add_connection(int(n_vf.id), "out", int(n_sl.id), "in", true)
+			g.add_connection(int(n_sl.id), "out", int(n_wt.id), "in", true)
+			g.add_connection(int(n_wt.id), "out", int(n_rs.id), "in", true)
+			g.add_connection(int(n_rs.id), "out", int(n_qf.id), "in", true)
+			g.add_group("AoE Explosion (Overlap Sphere + Impulse + Hit-Stop Slow-Mo)", Vector2(15, 35), Vector2(2050, 440), Color(0.72, 0.32, 0.14, 0.42))
+
+		"pause_save_hud":
+			g.base_class = custom_base_class if not custom_base_class.is_empty() else "Button"
+			var n_bt: Dictionary = g.add_node("event/on_button_pressed", Vector2(40, 120), {"button_path": ""})
+			var n_rn: Dictionary = g.add_node("math/random_int", Vector2(40, 290), {}, {"min": 100, "max": 999})
+			var n_sv: Dictionary = g.add_node("scene/save_value", Vector2(360, 120), {"section": "player", "key": "high_score"})
+			var n_ct: Dictionary = g.add_node("str/concat", Vector2(360, 320), {}, {"a": "Saved Score: "})
+			var n_lb: Dictionary = g.add_node("ui/set_label_text", Vector2(700, 120), {"label_path": "../ScoreLabel"})
+			g.add_connection(int(n_bt.id), "out", int(n_sv.id), "in", true)
+			g.add_connection(int(n_rn.id), "value", int(n_sv.id), "value", false)
+			g.add_connection(int(n_rn.id), "value", int(n_ct.id), "b", false)
+			g.add_connection(int(n_sv.id), "out", int(n_lb.id), "in", true)
+			g.add_connection(int(n_ct.id), "value", int(n_lb.id), "text", false)
+			g.add_group("UI Button Click -> Random Score -> Save to Disk -> Update Label", Vector2(15, 70), Vector2(980, 415), Color(0.22, 0.50, 0.44, 0.42))
 
 		_:
 			g.base_class = custom_base_class if not custom_base_class.is_empty() else "Node3D"
