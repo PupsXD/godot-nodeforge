@@ -1,0 +1,45 @@
+{
+	"additive_blend": true,
+	"amount": 140,
+	"color_end": [
+		0.35,
+		0.14,
+		1.0,
+		0.0
+	],
+	"color_mid": [
+		0.2,
+		0.92,
+		1.0,
+		0.95
+	],
+	"color_start": [
+		1.0,
+		0.98,
+		0.72,
+		1.0
+	],
+	"damping": 2.6,
+	"direction": [
+		0.0,
+		1.0,
+		0.0
+	],
+	"emission_radius": 0.25,
+	"emission_shape": "sphere",
+	"explosiveness": 0.94,
+	"format_version": 1,
+	"glow_energy": 4.4,
+	"gravity_y": -3.2,
+	"lifetime": 0.95,
+	"one_shot": true,
+	"orbit_vel": 0.0,
+	"output_path": "res://vfx/energy_explosion_vfx.tscn",
+	"particle_shape": "spark",
+	"size_end": 0.01,
+	"size_start": 0.26,
+	"speed_max": 7.5,
+	"speed_min": 3.2,
+	"spread": 180.0,
+	"vfx_name": "energy_explosion_vfx"
+}

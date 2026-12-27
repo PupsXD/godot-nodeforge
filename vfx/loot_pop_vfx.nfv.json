@@ -1,0 +1,45 @@
+{
+	"additive_blend": true,
+	"amount": 65,
+	"color_end": [
+		0.95,
+		0.28,
+		0.85,
+		0.0
+	],
+	"color_mid": [
+		0.24,
+		0.96,
+		1.0,
+		0.95
+	],
+	"color_start": [
+		1.0,
+		0.94,
+		0.38,
+		1.0
+	],
+	"damping": 1.2,
+	"direction": [
+		0.0,
+		1.0,
+		0.0
+	],
+	"emission_radius": 0.22,
+	"emission_shape": "sphere",
+	"explosiveness": 0.92,
+	"format_version": 1,
+	"glow_energy": 4.0,
+	"gravity_y": -6.5,
+	"lifetime": 0.75,
+	"one_shot": true,
+	"orbit_vel": 0.0,
+	"output_path": "res://vfx/loot_pop_vfx.tscn",
+	"particle_shape": "diamond",
+	"size_end": 0.01,
+	"size_start": 0.2,
+	"speed_max": 5.4,
+	"speed_min": 2.4,
+	"spread": 145.0,
+	"vfx_name": "loot_pop_vfx"
+}

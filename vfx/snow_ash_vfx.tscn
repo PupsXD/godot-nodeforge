@@ -1,0 +1,54 @@
+[gd_scene format=3]
+
+[sub_resource type="Gradient" id="Gradient_3llxj"]
+offsets = PackedFloat32Array(0, 0.45, 1)
+colors = PackedColorArray(0.92, 0.97, 1, 0.88, 0.78, 0.9, 1, 0.72, 0.65, 0.82, 1, 0)
+
+[sub_resource type="GradientTexture1D" id="GradientTexture1D_bhpth"]
+gradient = SubResource("Gradient_3llxj")
+
+[sub_resource type="Curve" id="Curve_vnt1x"]
+_data = [Vector2(0, 1), 0.0, 0.0, 0, 0, Vector2(0.6, 0.6944444), 0.0, 0.0, 0, 0, Vector2(1, 0.44444445), 0.0, 0.0, 0, 0]
+point_count = 3
+
+[sub_resource type="CurveTexture" id="CurveTexture_je10y"]
+curve = SubResource("Curve_vnt1x")
+
+[sub_resource type="ParticleProcessMaterial" id="ParticleProcessMaterial_mi1e5"]
+emission_shape = 3
+emission_box_extents = Vector3(3.3, 0.25, 3.3)
+direction = Vector3(0.2, -1, 0)
+spread = 25.0
+initial_velocity_min = 0.6
+initial_velocity_max = 1.5
+gravity = Vector3(0, -0.4, 0)
+tangential_accel_min = 0.4
+tangential_accel_max = 0.54
+damping_min = 0.15
+damping_max = 0.21
+scale_min = 0.09
+scale_max = 0.1125
+scale_curve = SubResource("CurveTexture_je10y")
+color_ramp = SubResource("GradientTexture1D_bhpth")
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_cj8kf"]
+transparency = 1
+cull_mode = 2
+shading_mode = 0
+vertex_color_use_as_albedo = true
+vertex_color_is_srgb = true
+albedo_color = Color(1.392, 1.392, 1.392, 0.95)
+
+[sub_resource type="SphereMesh" id="SphereMesh_t24tr"]
+material = SubResource("StandardMaterial3D_cj8kf")
+radius = 0.32
+height = 0.64
+radial_segments = 12
+rings = 6
+
+[node name="SnowAshVfx" type="GPUParticles3D" unique_id=1707017868]
+amount = 160
+lifetime = 3.2
+fixed_fps = 60
+process_material = SubResource("ParticleProcessMaterial_mi1e5")
+draw_pass_1 = SubResource("SphereMesh_t24tr")

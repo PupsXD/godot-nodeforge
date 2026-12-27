@@ -1,0 +1,45 @@
+{
+	"additive_blend": true,
+	"amount": 60,
+	"color_end": [
+		0.08,
+		0.35,
+		0.14,
+		0.0
+	],
+	"color_mid": [
+		0.18,
+		0.88,
+		0.36,
+		0.85
+	],
+	"color_start": [
+		0.52,
+		1.0,
+		0.24,
+		0.95
+	],
+	"damping": 0.25,
+	"direction": [
+		0.0,
+		1.0,
+		0.0
+	],
+	"emission_radius": 0.8,
+	"emission_shape": "ring",
+	"explosiveness": 0.0,
+	"format_version": 1,
+	"glow_energy": 2.6,
+	"gravity_y": 0.6,
+	"lifetime": 1.9,
+	"one_shot": false,
+	"orbit_vel": 0.5,
+	"output_path": "res://vfx/toxic_bubbles_vfx.tscn",
+	"particle_shape": "orb",
+	"size_end": 0.28,
+	"size_start": 0.12,
+	"speed_max": 2.0,
+	"speed_min": 0.8,
+	"spread": 22.0,
+	"vfx_name": "toxic_bubbles_vfx"
+}

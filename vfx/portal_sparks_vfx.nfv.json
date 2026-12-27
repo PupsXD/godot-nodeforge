@@ -1,0 +1,45 @@
+{
+	"additive_blend": true,
+	"amount": 110,
+	"color_end": [
+		0.98,
+		0.2,
+		0.72,
+		0.0
+	],
+	"color_mid": [
+		0.62,
+		0.22,
+		1.0,
+		0.95
+	],
+	"color_start": [
+		0.35,
+		0.96,
+		1.0,
+		1.0
+	],
+	"damping": 0.25,
+	"direction": [
+		0.0,
+		1.0,
+		0.0
+	],
+	"emission_radius": 1.25,
+	"emission_shape": "ring",
+	"explosiveness": 0.0,
+	"format_version": 1,
+	"glow_energy": 3.8,
+	"gravity_y": 0.35,
+	"lifetime": 1.6,
+	"one_shot": false,
+	"orbit_vel": 3.4,
+	"output_path": "res://vfx/portal_sparks_vfx.tscn",
+	"particle_shape": "spark",
+	"size_end": 0.01,
+	"size_start": 0.16,
+	"speed_max": 2.4,
+	"speed_min": 0.9,
+	"spread": 28.0,
+	"vfx_name": "portal_sparks_vfx"
+}

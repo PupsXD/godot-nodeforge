@@ -1,0 +1,45 @@
+{
+	"additive_blend": false,
+	"amount": 160,
+	"color_end": [
+		0.65,
+		0.82,
+		1.0,
+		0.0
+	],
+	"color_mid": [
+		0.78,
+		0.9,
+		1.0,
+		0.72
+	],
+	"color_start": [
+		0.92,
+		0.97,
+		1.0,
+		0.88
+	],
+	"damping": 0.15,
+	"direction": [
+		0.2,
+		-1.0,
+		0.0
+	],
+	"emission_radius": 1.5,
+	"emission_shape": "box",
+	"explosiveness": 0.0,
+	"format_version": 1,
+	"glow_energy": 1.4,
+	"gravity_y": -0.4,
+	"lifetime": 3.2,
+	"one_shot": false,
+	"orbit_vel": 0.4,
+	"output_path": "res://vfx/snow_ash_vfx.tscn",
+	"particle_shape": "orb",
+	"size_end": 0.04,
+	"size_start": 0.09,
+	"speed_max": 1.5,
+	"speed_min": 0.6,
+	"spread": 25.0,
+	"vfx_name": "snow_ash_vfx"
+}

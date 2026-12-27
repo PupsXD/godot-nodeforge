@@ -18,6 +18,7 @@ const ShaderModel = preload("res://addons/nodeforge/shader/shader_model.gd")
 const ShaderTemplates = preload("res://addons/nodeforge/shader/shader_templates.gd")
 const ShaderCompiler = preload("res://addons/nodeforge/shader/shader_compiler.gd")
 const ShaderRegistry = preload("res://addons/nodeforge/shader/shader_registry.gd")
+const VfxPresets = preload("res://addons/nodeforge/vfx/vfx_presets.gd")
 const StudioShell = preload("res://addons/nodeforge/editor/studio_shell.gd")
 
 var _ran: bool = false
@@ -33,13 +34,28 @@ func _run_all() -> void:
 	var report: Array[String] = []
 	var all_ok := true
 	var vinfo := Engine.get_version_info()
-	report.append("=== NodeForge v3.0 Unified Logic + Shader Studio Verification ===")
+	report.append("=== NodeForge v4.0 Unified Logic + Shader + Particle VFX Verification ===")
 	report.append("Godot Version: %s" % str(vinfo.get("string", "unknown")))
-	report.append("Logic Nodes: Simple=%d | Pro=%d  ||  Shader Nodes: %d" % [
+	report.append("Logic Nodes: Simple=%d | Pro=%d  ||  Shader Nodes: %d  ||  VFX Presets: %d" % [
 		Registry.get_all_defs("Camera3D", false).size(),
 		Registry.get_all_defs("Camera3D", true).size(),
 		ShaderRegistry.get_all_defs(true).size(),
+		VfxPresets.list_presets().size(),
 	])
+
+	# --- PART 0: PARTICLE VFX STUDIO (10 PRESETS -> NATIVE .TSCN PREFABS!) ---
+	report.append("--- Particle VFX Studio Verification (10 Presets -> GPUParticles3D .tscn) ---")
+	for vp in VfxPresets.list_presets():
+		var vid := str(vp.id)
+		var vm = VfxPresets.create_preset(vid, str(vp.default_name))
+		vm.save_to_file()
+		var vres: Dictionary = vm.export_tscn()
+		var vok: bool = bool(vres.get("ok", false)) and FileAccess.file_exists(str(vm.output_path))
+		report.append("VFX  [%-18s] amount=%3d shape=%-8s time=%.2fms ok=%s" % [
+			vid, int(vm.amount), str(vm.particle_shape), float(vres.get("elapsed_ms", 0.0)), vok
+		])
+		if not vok:
+			all_ok = false
 
 	# --- PART A: GENERATE & COMPILE ARENA SHADERS + ALL 7 SHADER TEMPLATES ---
 	report.append("--- Shader Studio Verification (7 Templates + 3 Live Arena Shaders) ---")
@@ -196,8 +212,10 @@ func _run_all() -> void:
 	se._on_toggle_solo(first_sn_id)
 	le.fit_view()
 	se.fit_view()
-	var shell_ok: bool = l_ok and s_undo and s_solo and (se._solo_node_id == -1) and se.visible and (not le.visible)
-	report.append("UX  [StudioShell Logic+Shader] ok=%s logic_undo=%s shader_undo=%s solo_toggle=%s fit_ok=true" % [shell_ok, l_ok, s_undo, s_solo])
+	shell.switch_tab(2)
+	var vfx_ok: bool = (shell.vfx_editor != null) and shell.vfx_editor.visible and (shell.vfx_editor.current_vfx != null)
+	var shell_ok: bool = l_ok and s_undo and s_solo and (se._solo_node_id == -1) and vfx_ok and (not le.visible)
+	report.append("UX  [StudioShell Logic+Shader+VFX] ok=%s logic_undo=%s shader_undo=%s solo_toggle=%s vfx_tab=%s" % [shell_ok, l_ok, s_undo, s_solo, vfx_ok])
 	if not shell_ok: all_ok = false
 	shell.free()
 

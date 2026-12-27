@@ -1,0 +1,45 @@
+{
+	"additive_blend": true,
+	"amount": 55,
+	"color_end": [
+		1.0,
+		0.18,
+		0.04,
+		0.0
+	],
+	"color_mid": [
+		1.0,
+		0.62,
+		0.14,
+		0.95
+	],
+	"color_start": [
+		1.0,
+		0.98,
+		0.8,
+		1.0
+	],
+	"damping": 0.8,
+	"direction": [
+		0.0,
+		1.0,
+		0.0
+	],
+	"emission_radius": 0.1,
+	"emission_shape": "point",
+	"explosiveness": 0.95,
+	"format_version": 1,
+	"glow_energy": 4.2,
+	"gravity_y": -14.0,
+	"lifetime": 0.55,
+	"one_shot": true,
+	"orbit_vel": 0.0,
+	"output_path": "res://vfx/hit_sparks_vfx.tscn",
+	"particle_shape": "spark",
+	"size_end": 0.02,
+	"size_start": 0.14,
+	"speed_max": 8.5,
+	"speed_min": 4.0,
+	"spread": 65.0,
+	"vfx_name": "hit_sparks_vfx"
+}

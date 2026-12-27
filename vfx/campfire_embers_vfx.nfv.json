@@ -1,0 +1,45 @@
+{
+	"additive_blend": true,
+	"amount": 95,
+	"color_end": [
+		0.35,
+		0.06,
+		0.02,
+		0.0
+	],
+	"color_mid": [
+		1.0,
+		0.36,
+		0.04,
+		0.9
+	],
+	"color_start": [
+		1.0,
+		0.94,
+		0.42,
+		1.0
+	],
+	"damping": 0.4,
+	"direction": [
+		0.0,
+		1.0,
+		0.0
+	],
+	"emission_radius": 0.45,
+	"emission_shape": "sphere",
+	"explosiveness": 0.0,
+	"format_version": 1,
+	"glow_energy": 3.6,
+	"gravity_y": 0.6,
+	"lifetime": 1.85,
+	"one_shot": false,
+	"orbit_vel": 0.8,
+	"output_path": "res://vfx/campfire_embers_vfx.tscn",
+	"particle_shape": "orb",
+	"size_end": 0.02,
+	"size_start": 0.24,
+	"speed_max": 3.2,
+	"speed_min": 1.4,
+	"spread": 24.0,
+	"vfx_name": "campfire_embers_vfx"
+}

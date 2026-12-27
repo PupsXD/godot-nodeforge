@@ -1,0 +1,45 @@
+{
+	"additive_blend": true,
+	"amount": 120,
+	"color_end": [
+		0.3,
+		0.96,
+		0.78,
+		0.0
+	],
+	"color_mid": [
+		1.0,
+		0.72,
+		0.14,
+		0.95
+	],
+	"color_start": [
+		1.0,
+		0.96,
+		0.5,
+		1.0
+	],
+	"damping": 0.2,
+	"direction": [
+		0.0,
+		1.0,
+		0.0
+	],
+	"emission_radius": 1.0,
+	"emission_shape": "ring",
+	"explosiveness": 0.08,
+	"format_version": 1,
+	"glow_energy": 4.0,
+	"gravity_y": 0.5,
+	"lifetime": 1.5,
+	"one_shot": false,
+	"orbit_vel": 2.8,
+	"output_path": "res://vfx/level_up_vfx.tscn",
+	"particle_shape": "diamond",
+	"size_end": 0.02,
+	"size_start": 0.18,
+	"speed_max": 4.2,
+	"speed_min": 2.2,
+	"spread": 10.0,
+	"vfx_name": "level_up_vfx"
+}

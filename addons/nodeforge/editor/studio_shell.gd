@@ -6,16 +6,19 @@ extends Control
 
 const MainEditor = preload("res://addons/nodeforge/editor/main_editor.gd")
 const ShaderEditor = preload("res://addons/nodeforge/shader/shader_editor.gd")
+const VfxEditor = preload("res://addons/nodeforge/vfx/vfx_editor.gd")
 const GlobalInstaller = preload("res://addons/nodeforge/core/global_installer.gd")
 
 var plugin: EditorPlugin = null
 var logic_editor: Control = null
 var shader_editor: Control = null
+var vfx_editor: Control = null
 var _btn_logic: Button
 var _btn_shader: Button
+var _btn_vfx: Button
 var _install_lbl: Label
 var _install_dlg: FileDialog
-var _active_tab: int = 0 # 0 = Logic, 1 = Shader
+var _active_tab: int = 0 # 0 = Logic, 1 = Shader, 2 = Particle VFX
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -45,7 +48,7 @@ func _ready() -> void:
 	bar_panel.add_child(hb)
 
 	var brand := Label.new()
-	brand.text = "NODEFORGE v3.5"
+	brand.text = "NODEFORGE v4.0"
 	brand.add_theme_font_size_override("font_size", 13)
 	brand.add_theme_color_override("font_color", Color(0.38, 0.90, 1.0))
 	hb.add_child(brand)
@@ -55,16 +58,26 @@ func _ready() -> void:
 	_btn_logic = Button.new()
 	_btn_logic.toggle_mode = true
 	_btn_logic.button_pressed = true
-	_btn_logic.text = "⚡ Logic Graphs (GDScript / C# / C++)"
+	_btn_logic.text = "⚡ Logic Graphs"
+	_btn_logic.tooltip_text = "Visual Gameplay Logic -> Zero-Overhead GDScript / C# / C++"
 	_btn_logic.pressed.connect(func(): switch_tab(0))
 	hb.add_child(_btn_logic)
 
 	_btn_shader = Button.new()
 	_btn_shader.toggle_mode = true
 	_btn_shader.button_pressed = false
-	_btn_shader.text = "✨ Shader Studio (Live 3D -> .gdshader)"
+	_btn_shader.text = "✨ Shader Studio"
+	_btn_shader.tooltip_text = "Visual 3D Material Studio -> Native .gdshader"
 	_btn_shader.pressed.connect(func(): switch_tab(1))
 	hb.add_child(_btn_shader)
+
+	_btn_vfx = Button.new()
+	_btn_vfx.toggle_mode = true
+	_btn_vfx.button_pressed = false
+	_btn_vfx.text = "★ Particle VFX"
+	_btn_vfx.tooltip_text = "Live 3D GPU Particle Designer -> Native GPUParticles3D .tscn Prefab"
+	_btn_vfx.pressed.connect(func(): switch_tab(2))
+	hb.add_child(_btn_vfx)
 
 	var sp := Control.new()
 	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -108,6 +121,11 @@ func _ready() -> void:
 	shader_editor.visible = false
 	stack.add_child(shader_editor)
 
+	vfx_editor = VfxEditor.new()
+	vfx_editor.plugin = plugin
+	vfx_editor.visible = false
+	stack.add_child(vfx_editor)
+
 func on_shown() -> void:
 	if _active_tab == 0 and logic_editor and logic_editor.has_method("request_fit_view"):
 		logic_editor.call("request_fit_view")
@@ -124,11 +142,16 @@ func switch_tab(tab_idx: int) -> void:
 		shader_editor.visible = (tab_idx == 1)
 		if tab_idx == 1 and shader_editor.has_method("request_fit_view"):
 			shader_editor.call("request_fit_view")
+	if vfx_editor:
+		vfx_editor.visible = (tab_idx == 2)
 	if _btn_logic: _btn_logic.set_pressed_no_signal(tab_idx == 0)
 	if _btn_shader: _btn_shader.set_pressed_no_signal(tab_idx == 1)
+	if _btn_vfx: _btn_vfx.set_pressed_no_signal(tab_idx == 2)
 
 func save_and_compile_current() -> void:
 	if _active_tab == 0 and logic_editor and logic_editor.has_method("save_and_compile_current"):
 		logic_editor.call("save_and_compile_current")
 	elif _active_tab == 1 and shader_editor and shader_editor.has_method("save_and_compile_current"):
 		shader_editor.call("save_and_compile_current")
+	elif _active_tab == 2 and vfx_editor and vfx_editor.has_method("save_and_export_current"):
+		vfx_editor.call("save_and_export_current")

@@ -166,6 +166,19 @@ func _build_arena_and_navmesh() -> void:
 	center_orb.material_override = shield_mat
 	add_child(center_orb)
 
+	# Attach live GPU Particle VFX prefabs exported by NodeForge Particle VFX Studio!
+	if FileAccess.file_exists("res://vfx/portal_sparks_vfx.tscn"):
+		var pvfx := (load("res://vfx/portal_sparks_vfx.tscn") as PackedScene).instantiate() as Node3D
+		if pvfx:
+			pvfx.position = Vector3(0.0, 2.6, 2.0)
+			add_child(pvfx)
+	if FileAccess.file_exists("res://vfx/level_up_vfx.tscn"):
+		for bx in [-5.8, 5.8]:
+			var bvfx := (load("res://vfx/level_up_vfx.tscn") as PackedScene).instantiate() as Node3D
+			if bvfx:
+				bvfx.position = Vector3(bx, 0.2, -13.6)
+				add_child(bvfx)
+
 	# Distant skyline monoliths outside arena
 	var sky_mat := _make_mat(Color(0.06, 0.07, 0.12), 0.4, 0.6)
 	for i in 12:
@@ -360,13 +373,13 @@ func _build_hud() -> void:
 	top_left.add_child(tl_vb)
 
 	var title := Label.new()
-	title.text = "NODEFORGE v3.5  //  LOGIC GRAPHS + SHADER STUDIO + NAVMESH"
+	title.text = "NODEFORGE v4.0  //  LOGIC + SHADERS + GPU PARTICLES + NAVMESH"
 	title.add_theme_font_size_override("font_size", 18)
 	title.add_theme_color_override("font_color", Color(0.36, 0.95, 1.0))
 	tl_vb.add_child(title)
 
 	_hud_score = Label.new()
-	_hud_score.text = "CRYSTALS: 0 / %d   •   3 NAVMESH DRONES   •   5 LIVE .GDSHADER FX" % _total_crystals
+	_hud_score.text = "CRYSTALS: 0 / %d   •   3 NAVMESH DRONES   •   5 SHADERS + 3 GPU VFX" % _total_crystals
 	_hud_score.add_theme_font_size_override("font_size", 15)
 	_hud_score.add_theme_color_override("font_color", Color(1.0, 0.88, 0.36))
 	tl_vb.add_child(_hud_score)

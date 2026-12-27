@@ -1,0 +1,45 @@
+{
+	"additive_blend": true,
+	"amount": 75,
+	"color_end": [
+		0.14,
+		0.22,
+		0.65,
+		0.0
+	],
+	"color_mid": [
+		0.24,
+		0.88,
+		1.0,
+		0.85
+	],
+	"color_start": [
+		0.76,
+		0.42,
+		1.0,
+		0.95
+	],
+	"damping": 0.2,
+	"direction": [
+		0.0,
+		1.0,
+		0.0
+	],
+	"emission_radius": 1.15,
+	"emission_shape": "sphere",
+	"explosiveness": 0.0,
+	"format_version": 1,
+	"glow_energy": 3.4,
+	"gravity_y": 0.25,
+	"lifetime": 2.4,
+	"one_shot": false,
+	"orbit_vel": 1.6,
+	"output_path": "res://vfx/mystic_aura_vfx.tscn",
+	"particle_shape": "diamond",
+	"size_end": 0.02,
+	"size_start": 0.16,
+	"speed_max": 1.1,
+	"speed_min": 0.4,
+	"spread": 60.0,
+	"vfx_name": "mystic_aura_vfx"
+}

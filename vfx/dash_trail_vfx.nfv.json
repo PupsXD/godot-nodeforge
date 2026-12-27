@@ -1,0 +1,45 @@
+{
+	"additive_blend": true,
+	"amount": 90,
+	"color_end": [
+		0.1,
+		0.26,
+		0.95,
+		0.0
+	],
+	"color_mid": [
+		0.16,
+		0.88,
+		1.0,
+		0.95
+	],
+	"color_start": [
+		0.92,
+		1.0,
+		1.0,
+		1.0
+	],
+	"damping": 1.5,
+	"direction": [
+		0.0,
+		0.0,
+		1.0
+	],
+	"emission_radius": 0.35,
+	"emission_shape": "sphere",
+	"explosiveness": 0.0,
+	"format_version": 1,
+	"glow_energy": 4.0,
+	"gravity_y": 0.0,
+	"lifetime": 0.55,
+	"one_shot": false,
+	"orbit_vel": 0.0,
+	"output_path": "res://vfx/dash_trail_vfx.tscn",
+	"particle_shape": "spark",
+	"size_end": 0.01,
+	"size_start": 0.18,
+	"speed_max": 6.8,
+	"speed_min": 4.2,
+	"spread": 18.0,
+	"vfx_name": "dash_trail_vfx"
+}
