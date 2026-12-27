@@ -19,11 +19,14 @@ const CATEGORY_ORDER: Array[String] = [
 	"AI & NavMesh",
 	"Gameplay",
 	"Flow & Timers",
+	"Lists & Maps",
 	"Input",
 	"Variables",
 	"3D Transform",
+	"2D Transform",
 	"Math",
 	"Math/Vector3",
+	"Math/Vector2",
 	"Logic",
 	"Values",
 	"CharacterBody3D",
@@ -137,6 +140,25 @@ static func get_static_defs() -> Dictionary:
 		[_prop("anim_path", "AnimationPlayer Path", "string", "AnimationPlayer")], C_EVT,
 		"Fires when an AnimationPlayer clip ends — great for chaining attack combos or cutscenes!",
 		"animation finished ended clip combo cutscene player", true, "SMART BLOCK")
+	_reg(d, "event/on_area_entered", "When Area Touches Area", "Events", "event",
+		[], [_pin("out", "", T.EXEC), _pin("area", "Other Area", T.NODE)],
+		[_prop("area_path", "Area Path (empty=self)", "string", "")], C_EVT,
+		"Fires when an Area3D or Area2D overlaps another Area (hitboxes, hurtboxes, triggers!).",
+		"area overlap hitbox hurtbox entered collision", true, "SMART BLOCK")
+	_reg(d, "event/on_timeout", "Repeating Timer Event", "Events", "event",
+		[], [_pin("out", "", T.EXEC)],
+		[_prop("wait_time", "Every N Seconds", "float", 1.5), _prop("one_shot", "Run Only Once", "bool", false)], C_EVT,
+		"Auto-creates a Godot Timer in _ready() and fires repeatedly every N seconds (spawners, poison ticks, waves!).",
+		"timer interval repeat spawn tick periodic alarm", true, "SMART BLOCK")
+	_reg(d, "event/on_mouse_click_3d", "When 3D Object Clicked", "Events", "event",
+		[], [_pin("out", "", T.EXEC), _pin("click_pos", "Click World Pos", T.VEC3)],
+		[_prop("collider_path", "Collider Path (empty=self)", "string", "")], C_EVT,
+		"Fires when the player left-clicks directly on this Area3D / StaticBody3D / RigidBody3D (RTS, RPG, interactive doors!).",
+		"click mouse 3d object interact select pick rts", true, "SMART BLOCK")
+	_reg(d, "event/on_tree_exiting", "When Destroyed / Exiting", "Events", "event",
+		[], [_pin("out", "", T.EXEC)], [], C_EVT,
+		"Runs right before this object leaves the scene (_exit_tree) — ideal for dropping loot or cleanup!",
+		"exit destroy cleanup death despawn tree_exiting")
 
 	# --- CAMERA (High-level Cinemachine-style Smart Blocks!) ---
 	_reg(d, "cam/third_person_orbit", "Camera: 3rd-Person Orbit", "Camera", "exec",
@@ -483,6 +505,60 @@ static func get_static_defs() -> Dictionary:
 		"Complete 2D top-down CharacterBody2D movement (WASD + Arrows + Shift Sprint) — zero InputMap setup needed!",
 		"2d wasd movement player character topdown rpg move", true, "SMART BLOCK")
 
+	_reg(d, "move/platformer_2d", "2D Player: Platformer + Coyote Jump", "Movement", "exec",
+		[
+			_pin("in", "", T.EXEC),
+			_pin("delta", "Delta Time", T.FLOAT, 0.016),
+			_pin("speed", "Run Speed (px/s)", T.FLOAT, 300.0),
+			_pin("jump_force", "Jump Force", T.FLOAT, 540.0),
+			_pin("gravity", "Gravity", T.FLOAT, 1400.0),
+		],
+		[_pin("out", "", T.EXEC), _pin("is_moving", "Is Moving?", T.BOOL), _pin("on_floor", "On Ground?", T.BOOL)],
+		[_prop("coyote_time", "Coyote Time (s)", "float", 0.12)], C_MOV,
+		"Responsive 2D side-scroller CharacterBody2D controller with A/D run, Gravity & forgiving Coyote-Time Jump!",
+		"2d platformer side scroller jump coyote gravity mario celeste", true, "SMART BLOCK")
+
+	_reg(d, "audio/play_sound_3d", "Audio: Play 3D Spatial Sound", "Gameplay", "exec",
+		[
+			_pin("in", "", T.EXEC),
+			_pin("pos", "World Pos (0=Self)", T.VEC3, [0.0, 0.0, 0.0]),
+			_pin("volume_db", "Volume (dB)", T.FLOAT, 0.0),
+		],
+		[_pin("out", "", T.EXEC)],
+		[_prop("sound_path", "Audio (.wav/.ogg)", "string", ""), _prop("use_self_pos", "At My Position", "bool", true)], C_GAME,
+		"Plays a positional 3D sound effect (AudioStreamPlayer3D) that attenuates with distance and auto-cleans up!",
+		"audio 3d spatial sound sfx positional distance", true, "SMART BLOCK")
+
+	_reg(d, "phys/raycast_points", "Physics: 3D Line-of-Sight Raycast (A -> B)", "Gameplay", "exec",
+		[
+			_pin("in", "", T.EXEC),
+			_pin("from", "From Pos", T.VEC3, [0.0, 1.0, 0.0]),
+			_pin("to", "To Pos", T.VEC3, [0.0, 1.0, -10.0]),
+		],
+		[
+			_pin("hit", "Blocked / Hit", T.EXEC),
+			_pin("clear", "Line Clear", T.EXEC),
+			_pin("hit_pos", "Hit Point", T.VEC3),
+			_pin("hit_node", "Hit Object", T.NODE),
+		], [], C_GAME,
+		"Casts a 3D ray directly from Point A to Point B — perfect for AI vision / line-of-sight & ground checks!",
+		"raycast line of sight los visibility ai check points ground", true, "SMART BLOCK")
+
+	_reg(d, "phys2d/raycast", "Physics 2D: Raycast (A -> B)", "Gameplay", "exec",
+		[
+			_pin("in", "", T.EXEC),
+			_pin("from", "From 2D", T.VEC2, [0.0, 0.0]),
+			_pin("to", "To 2D", T.VEC2, [200.0, 0.0]),
+		],
+		[
+			_pin("hit", "On Hit", T.EXEC),
+			_pin("miss", "On Miss", T.EXEC),
+			_pin("hit_pos", "Hit Point", T.VEC2),
+			_pin("hit_node", "Hit Object", T.NODE),
+		], [], C_GAME,
+		"Casts a 2D physics ray from A to B (instant 2D laser gun, wall sensor or ledge check!).",
+		"2d raycast laser shoot wall check physics", true, "SMART BLOCK")
+
 	_reg(d, "cam/camera2d_follow", "Camera 2D: Smooth Follow + Shake", "Camera", "exec",
 		[
 			_pin("in", "", T.EXEC),
@@ -533,6 +609,80 @@ static func get_static_defs() -> Dictionary:
 		[_pin("in", "", T.EXEC)], [], [], C_FLOW,
 		"Stops running the rest of this event immediately.",
 		"return stop exit abort")
+	_reg(d, "flow/flip_flop", "Flip-Flop (Toggle A / B)", "Flow & Timers", "exec",
+		[_pin("in", "", T.EXEC)],
+		[_pin("a", "First (A)", T.EXEC), _pin("b", "Second (B)", T.EXEC), _pin("is_a", "Is A?", T.BOOL)], [], C_FLOW,
+		"Blueprint classic! Alternates between A and B each time triggered — instant Doors, Flashlights & Toggles!",
+		"flip flop toggle alternate switch door light on off", true, "SMART BLOCK")
+	_reg(d, "flow/gate", "Gate (Open / Close Flow)", "Flow & Timers", "exec",
+		[_pin("enter", "Enter", T.EXEC), _pin("is_open", "Is Open?", T.BOOL, true)],
+		[_pin("out", "Passed", T.EXEC)], [], C_FLOW,
+		"Only allows execution through when Is Open is true (clean readable lock/guard!).",
+		"gate lock pass guard allow enable")
+	_reg(d, "flow/switch_int", "Switch on Number (0 / 1 / 2)", "Flow & Timers", "exec",
+		[_pin("in", "", T.EXEC), _pin("value", "Number", T.INT, 0)],
+		[_pin("case_0", "If 0", T.EXEC), _pin("case_1", "If 1", T.EXEC), _pin("case_2", "If 2", T.EXEC), _pin("default", "Other", T.EXEC)], [], C_FLOW,
+		"Clean match/switch branch on whole numbers 0, 1, 2, or Default!",
+		"switch match case int number select branch", true, "SMART BLOCK")
+	_reg(d, "flow/switch_string", "State Machine (Switch Text)", "Flow & Timers", "exec",
+		[_pin("in", "", T.EXEC), _pin("state", "State Name", T.STRING, "idle")],
+		[_pin("s0", "State 0", T.EXEC), _pin("s1", "State 1", T.EXEC), _pin("s2", "State 2", T.EXEC), _pin("default", "Other", T.EXEC)],
+		[_prop("v0", "State 0", "string", "idle"), _prop("v1", "State 1", "string", "chase"), _prop("v2", "State 2", "string", "attack")], C_FLOW,
+		"Visual State Machine! Routes execution to State 0 / 1 / 2 (e.g. idle / chase / attack) cleanly via match/switch!",
+		"state machine fsm switch string match ai idle patrol chase attack", true, "SMART BLOCK")
+	_reg(d, "flow/repeat_every", "Interval Gate (Every N Sec)", "Flow & Timers", "exec",
+		[_pin("in", "", T.EXEC), _pin("delta", "Delta Time", T.FLOAT, 0.016), _pin("interval", "Seconds", T.FLOAT, 1.0)],
+		[_pin("out", "On Tick", T.EXEC)], [], C_FLOW,
+		"Put inside Every Frame to fire its output cleanly once every N seconds!",
+		"interval every seconds timer tick loop periodic")
+
+	# --- LISTS (ARRAYS) & MAPS (DICTIONARIES) ---
+	_reg(d, "arr/make", "List: Create Empty Array", "Lists & Maps", "pure",
+		[], [_pin("value", "List", T.ARRAY)], [], C_VAR,
+		"Creates a new empty List (Array) to hold items, enemies, or waypoints.", "array list new empty collection")
+	_reg(d, "arr/push", "List: Add Item (Append)", "Lists & Maps", "exec",
+		[_pin("in", "", T.EXEC), _pin("list", "List", T.ARRAY), _pin("item", "Item", T.VARIANT)],
+		[_pin("out", "", T.EXEC)], [], C_VAR,
+		"Appends an item to the end of a List (Array).", "array list add push append insert")
+	_reg(d, "arr/get", "List: Get Item [Index]", "Lists & Maps", "pure",
+		[_pin("list", "List", T.ARRAY), _pin("index", "Index", T.INT, 0)],
+		[_pin("value", "Item", T.VARIANT)], [], C_VAR,
+		"Safely reads item at [Index] from a List (returns null if out of bounds).", "array list get item index read")
+	_reg(d, "arr/set", "List: Set Item [Index]", "Lists & Maps", "exec",
+		[_pin("in", "", T.EXEC), _pin("list", "List", T.ARRAY), _pin("index", "Index", T.INT, 0), _pin("item", "Value", T.VARIANT)],
+		[_pin("out", "", T.EXEC)], [], C_VAR,
+		"Replaces item at [Index] in a List (if within bounds).", "array list set write index")
+	_reg(d, "arr/size", "List: Count / Length", "Lists & Maps", "pure",
+		[_pin("list", "List", T.ARRAY)], [_pin("value", "Count", T.INT)], [], C_VAR,
+		"Returns how many items are currently in the List.", "array list size count length")
+	_reg(d, "arr/remove", "List: Remove At [Index]", "Lists & Maps", "exec",
+		[_pin("in", "", T.EXEC), _pin("list", "List", T.ARRAY), _pin("index", "Index", T.INT, 0)],
+		[_pin("out", "", T.EXEC)], [], C_VAR,
+		"Removes the item at [Index] from a List.", "array list remove delete pop index")
+	_reg(d, "arr/contains", "List: Contains Item?", "Lists & Maps", "pure",
+		[_pin("list", "List", T.ARRAY), _pin("item", "Item", T.VARIANT)],
+		[_pin("value", "Found?", T.BOOL)], [], C_VAR,
+		"Returns True if the List contains this Item.", "array list contains has find search")
+	_reg(d, "arr/for_each", "Loop: For Each Item in List", "Lists & Maps", "exec",
+		[_pin("in", "", T.EXEC), _pin("list", "List", T.ARRAY)],
+		[_pin("body", "For Each", T.EXEC), _pin("item", "Item", T.VARIANT), _pin("index", "Index", T.INT), _pin("done", "After Loop", T.EXEC)], [], C_FLOW,
+		"Iterates through every item in any List (Array) — combine with 'Get All Objects in Group'!",
+		"for each loop array list iterate every items", true, "SMART BLOCK")
+	_reg(d, "dict/make", "Map: Create Empty Dictionary", "Lists & Maps", "pure",
+		[], [_pin("value", "Map", T.DICT)], [], C_VAR,
+		"Creates a new Key->Value Dictionary for stats, inventory counts, or quests.", "dictionary map table hash new")
+	_reg(d, "dict/get", "Map: Get Value [Key]", "Lists & Maps", "pure",
+		[_pin("map", "Map", T.DICT), _pin("key", "Key", T.STRING, "gold"), _pin("fallback", "Default", T.VARIANT, 0)],
+		[_pin("value", "Value", T.VARIANT)], [], C_VAR,
+		"Reads the value stored under Key in a Dictionary (or Default if missing).", "dictionary map get key lookup")
+	_reg(d, "dict/set", "Map: Set Value [Key]", "Lists & Maps", "exec",
+		[_pin("in", "", T.EXEC), _pin("map", "Map", T.DICT), _pin("key", "Key", T.STRING, "gold"), _pin("value", "Value", T.VARIANT, 10)],
+		[_pin("out", "", T.EXEC)], [], C_VAR,
+		"Stores a Value under Key in a Dictionary.", "dictionary map set key store write")
+	_reg(d, "dict/has", "Map: Has Key?", "Lists & Maps", "pure",
+		[_pin("map", "Map", T.DICT), _pin("key", "Key", T.STRING, "gold")],
+		[_pin("value", "Exists?", T.BOOL)], [], C_VAR,
+		"True if the Dictionary contains this Key.", "dictionary map has contains key")
 
 	# --- VARIABLES ---
 	_reg(d, "var/get", "Get Variable", "Variables", "pure",
@@ -656,6 +806,59 @@ static func get_static_defs() -> Dictionary:
 	_reg(d, "str/concat", "Join Text (A + B)", "Values", "pure",
 		[_pin("a", "Text A", T.STRING, "HP: "), _pin("b", "Text B", T.STRING, "100")], [_pin("value", "Combined", T.STRING)], [], C_VAR,
 		"Joins two pieces of text (or text + any number!) for HUD Labels and debug prints.", "string concat join format text label hud")
+	_reg(d, "str/length", "Text: Length", "Values", "pure",
+		[_pin("text", "Text", T.STRING, "")], [_pin("value", "Chars", T.INT)], [], C_VAR,
+		"Returns the number of characters in a String.", "string length chars size")
+	_reg(d, "str/contains", "Text: Contains?", "Values", "pure",
+		[_pin("text", "Text", T.STRING, ""), _pin("sub", "Search", T.STRING, "")], [_pin("value", "Found?", T.BOOL)], [], C_VAR,
+		"True if Text contains Search.", "string contains search match find")
+	_reg(d, "str/replace", "Text: Replace", "Values", "pure",
+		[_pin("text", "Text", T.STRING, ""), _pin("from", "Find", T.STRING, ""), _pin("to", "Replace With", T.STRING, "")],
+		[_pin("value", "Result", T.STRING)], [], C_VAR,
+		"Replaces all occurrences of Find with Replace With.", "string replace substitute format")
+	_reg(d, "str/case", "Text: Upper / Lowercase", "Values", "pure",
+		[_pin("text", "Text", T.STRING, "")], [_pin("value", "Result", T.STRING)],
+		[_prop("mode", "Case", "enum", "upper", ["upper", "lower"])], C_VAR,
+		"Converts text to UPPERCASE or lowercase.", "string upper lower case")
+
+	_reg(d, "math/pow", "Power (A ^ B)", "Math", "pure",
+		[_pin("a", "Base", T.FLOAT, 2.0), _pin("b", "Exp", T.FLOAT, 2.0)], [_pin("value", "Result", T.FLOAT)], [], C_MATH,
+		"Raises Base to the power of Exp.", "power pow exponent")
+	_reg(d, "math/sqrt", "Square Root (Sqrt)", "Math", "pure",
+		[_pin("x", "Value", T.FLOAT, 4.0)], [_pin("value", "Sqrt", T.FLOAT)], [], C_MATH,
+		"Safe square root of max(0, X).", "sqrt root")
+	_reg(d, "math/sign", "Sign (-1 / 0 / +1)", "Math", "pure",
+		[_pin("x", "Value", T.FLOAT, 0.0)], [_pin("value", "Sign", T.FLOAT)], [], C_MATH,
+		"Returns -1 for negative, 0 for zero, +1 for positive.", "sign direction positive negative")
+	_reg(d, "math/deg_to_rad", "Degrees -> Radians", "Math", "pure",
+		[_pin("deg", "Degrees", T.FLOAT, 90.0)], [_pin("value", "Radians", T.FLOAT)], [], C_MATH,
+		"Converts degrees (0..360) into radians for Godot rotation!", "deg rad degrees radians angle")
+	_reg(d, "math/rad_to_deg", "Radians -> Degrees", "Math", "pure",
+		[_pin("rad", "Radians", T.FLOAT, 1.57)], [_pin("value", "Degrees", T.FLOAT)], [], C_MATH,
+		"Converts radians into human-friendly degrees.", "rad deg radians degrees angle")
+	_reg(d, "math/remap", "Remap Range", "Math", "pure",
+		[_pin("x", "Value", T.FLOAT, 0.5), _pin("in_min", "In Min", T.FLOAT, 0.0), _pin("in_max", "In Max", T.FLOAT, 1.0), _pin("out_min", "Out Min", T.FLOAT, 0.0), _pin("out_max", "Out Max", T.FLOAT, 100.0)],
+		[_pin("value", "Mapped", T.FLOAT)], [], C_MATH,
+		"Maps a number smoothly from one range to another (e.g. speed 0..10 -> FOV 60..85!).", "remap map range convert scale")
+	_reg(d, "math/move_toward", "Step Toward (Move Toward)", "Math", "pure",
+		[_pin("from", "Current", T.FLOAT, 0.0), _pin("to", "Target", T.FLOAT, 10.0), _pin("step", "Max Step", T.FLOAT, 1.0)],
+		[_pin("value", "Next", T.FLOAT)], [], C_MATH,
+		"Moves Current toward Target by at most Max Step without overshooting (perfect for acceleration & friction!).", "move toward accelerate friction approach")
+
+	# --- MATH / VECTOR2 ---
+	_reg(d, "math/vec2_normalize", "2D Direction (Normalize)", "Math/Vector2", "pure",
+		[_pin("v", "Vec2", T.VEC2)], [_pin("value", "Unit", T.VEC2)], [], C_MATH,
+		"Scales a 2D vector to length 1.", "vec2 normalize direction 2d")
+	_reg(d, "math/vec2_length", "2D Vector Length", "Math/Vector2", "pure",
+		[_pin("v", "Vec2", T.VEC2)], [_pin("value", "Length", T.FLOAT)], [], C_MATH,
+		"Measures the length of a 2D vector.", "vec2 length speed magnitude 2d")
+	_reg(d, "math/vec2_distance", "2D Distance Between Points", "Math/Vector2", "pure",
+		[_pin("a", "Point A", T.VEC2), _pin("b", "Point B", T.VEC2)], [_pin("value", "Pixels", T.FLOAT)], [], C_MATH,
+		"Measures pixel distance between two 2D points.", "vec2 distance range 2d")
+	_reg(d, "math/vec2_lerp", "2D Smooth Move (Lerp)", "Math/Vector2", "pure",
+		[_pin("a", "From", T.VEC2), _pin("b", "To", T.VEC2), _pin("t", "Speed (0..1)", T.FLOAT, 0.15)],
+		[_pin("value", "Result", T.VEC2)], [], C_MATH,
+		"Smoothly interpolates a 2D vector from A toward B.", "vec2 lerp smooth 2d")
 
 	# --- LOGIC & COMPARE ---
 	_reg(d, "logic/compare", "Compare (A ? B)", "Logic", "pure",
@@ -695,6 +898,14 @@ static func get_static_defs() -> Dictionary:
 			_prop("pos_y", "Back", "string", "move_back"),
 		], C_INP,
 		"Reads 4 directional keys (WASD / Stick) as a normalized 2D vector.", "input wasd stick movement vector")
+	_reg(d, "input/set_mouse_mode", "Mouse: Lock / Unlock Cursor", "Input", "exec",
+		[_pin("in", "", T.EXEC)], [_pin("out", "", T.EXEC)],
+		[_prop("mode", "Cursor Mode", "enum", "captured", ["captured", "visible", "hidden", "confined"])], C_INP,
+		"Locks the mouse cursor for FPS games (Captured) or unlocks it for Pause Menus (Visible)!",
+		"mouse cursor lock capture unlock hide fps menu", true, "SMART BLOCK")
+	_reg(d, "input/get_mouse_pos", "Get Mouse Screen Pos (2D)", "Input", "pure",
+		[], [_pin("value", "Mouse 2D", T.VEC2)], [], C_INP,
+		"Gets the current mouse cursor position inside the viewport.", "mouse cursor position 2d screen aim")
 
 	# --- 3D TRANSFORM ---
 	_reg(d, "node3d/get_position", "Get My Position", "3D Transform", "pure",
@@ -721,6 +932,32 @@ static func get_static_defs() -> Dictionary:
 	_reg(d, "node3d/translate", "Move By Offset", "3D Transform", "exec",
 		[_pin("in", "", T.EXEC), _pin("offset", "Offset", T.VEC3)], [_pin("out", "", T.EXEC)], [], C_ACT,
 		"Moves this object by a local 3D offset.", "translate shift move offset")
+	_reg(d, "node3d/get_scale", "Get My 3D Scale", "3D Transform", "pure",
+		[], [_pin("value", "Scale", T.VEC3)], [], C_ACT, "Gets this 3D object's current scale.", "scale size 3d get")
+	_reg(d, "node3d/set_scale", "Set My 3D Scale", "3D Transform", "exec",
+		[_pin("in", "", T.EXEC), _pin("scale", "Scale", T.VEC3, [1.0, 1.0, 1.0])], [_pin("out", "", T.EXEC)], [], C_ACT,
+		"Sets this 3D object's scale.", "scale size 3d set")
+	_reg(d, "node3d/get_forward", "Get Forward Direction (-Z)", "3D Transform", "pure",
+		[], [_pin("value", "Forward", T.VEC3)], [], C_ACT,
+		"Returns the world-space forward direction vector this 3D object is facing!", "forward dir facing z basis aim")
+	_reg(d, "node3d/get_right", "Get Right Direction (+X)", "3D Transform", "pure",
+		[], [_pin("value", "Right", T.VEC3)], [], C_ACT,
+		"Returns the world-space right direction vector of this 3D object.", "right dir strafe x basis")
+	_reg(d, "node3d/look_at_smooth", "3D: Smooth Rotate Toward Point", "3D Transform", "exec",
+		[_pin("in", "", T.EXEC), _pin("delta", "Delta Time", T.FLOAT, 0.016), _pin("target", "Target Pos", T.VEC3), _pin("speed", "Turn Speed", T.FLOAT, 8.0)],
+		[_pin("out", "", T.EXEC)], [], C_ACT,
+		"Smoothly rotates this 3D object horizontally (yaw) to face Target Pos — great for turrets & enemies!",
+		"look at smooth rotate face turret enemy yaw 3d", true, "SMART BLOCK")
+
+	# --- 2D TRANSFORM ---
+	_reg(d, "node2d/get_pos", "2D: Get My Position", "2D Transform", "pure",
+		[], [_pin("value", "Pos 2D", T.VEC2)], [], C_ACT, "Gets this Node2D's local position.", "2d position get")
+	_reg(d, "node2d/set_pos", "2D: Set My Position", "2D Transform", "exec",
+		[_pin("in", "", T.EXEC), _pin("pos", "Pos 2D", T.VEC2)], [_pin("out", "", T.EXEC)], [], C_ACT,
+		"Sets this Node2D's local position.", "2d position set teleport")
+	_reg(d, "node2d/look_at_mouse", "2D: Aim / Look At Mouse", "2D Transform", "exec",
+		[_pin("in", "", T.EXEC)], [_pin("out", "", T.EXEC)], [], C_ACT,
+		"Rotates this 2D character or gun directly toward the mouse cursor!", "2d look aim mouse cursor turret gun rotate", true, "SMART BLOCK")
 
 	# --- CHARACTER BODY 3D ---
 	_reg(d, "body3d/get_velocity", "Get Body Velocity", "CharacterBody3D", "pure",
@@ -795,6 +1032,25 @@ static func get_static_defs() -> Dictionary:
 		[_prop("section", "Category", "string", "player"), _prop("key", "Key Name", "string", "high_score")], C_UTIL,
 		"Reads a saved value from user://savegame.cfg (returns Default If Empty on first launch).",
 		"load disk configfile persist high score checkpoint data", true, "SMART BLOCK")
+	_reg(d, "scene/get_nodes_in_group", "Get All Objects in Group (List)", "Scene", "pure",
+		[], [_pin("value", "Objects", T.ARRAY)],
+		[_prop("group", "Group Name", "string", "enemies")], C_UTIL,
+		"Returns a List (Array) of all nodes in a group — wire straight into 'For Each Item in List'!",
+		"get nodes group array list enemies all", true, "SMART BLOCK")
+	_reg(d, "scene/add_to_group", "Add Object To Group", "Scene", "exec",
+		[_pin("in", "", T.EXEC)], [_pin("out", "", T.EXEC)],
+		[_prop("group", "Group Name", "string", "enemies")], C_UTIL,
+		"Tags this object into a Godot group at runtime.", "add group tag register")
+	_reg(d, "scene/tween_move", "Tween: Smooth Move To Pos", "Scene", "exec",
+		[_pin("in", "", T.EXEC), _pin("target_pos", "Target Pos (3D)", T.VEC3, [0.0, 3.0, 0.0]), _pin("duration", "Duration (s)", T.FLOAT, 0.8)],
+		[_pin("out", "", T.EXEC)], [], C_UTIL,
+		"Smoothly animates this object's position to Target Pos via Tween — instant Doors, Lifts & Moving Platforms!",
+		"tween move glide animate door lift platform smooth", true, "SMART BLOCK")
+	_reg(d, "scene/tween_fade", "Tween: Smooth Fade UI / Sprite", "Scene", "exec",
+		[_pin("in", "", T.EXEC), _pin("target_alpha", "Target Alpha (0..1)", T.FLOAT, 0.0), _pin("duration", "Duration (s)", T.FLOAT, 0.4)],
+		[_pin("out", "", T.EXEC)], [], C_UTIL,
+		"Smoothly fades any 2D Sprite or UI Control opacity (modulate:a) in or out via Tween!",
+		"tween fade alpha opacity modulate ui sprite smooth", true, "SMART BLOCK")
 	_reg(d, "util/print", "Print Debug Message", "Utility", "exec",
 		[_pin("in", "", T.EXEC), _pin("text", "Message", T.STRING, "Hello!")], [_pin("out", "", T.EXEC)], [], C_UTIL,
 		"Prints a message to Godot's Output panel for debugging.", "print log debug message console")

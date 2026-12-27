@@ -106,6 +106,34 @@ static func list_templates() -> Array:
 			"desc": "When UI Button Clicked: rolls bonus points, saves high score to disk (ConfigFile), joins text & updates a HUD Label!",
 		},
 		{
+			"id": "platformer_2d_coyote",
+			"title": "2D Platformer: Side-Scroller + Coyote Jump (2 Blocks!)",
+			"base_class": "CharacterBody2D",
+			"default_name": "platformer_hero",
+			"desc": "Responsive 2D platformer controller with A/D run, gravity, and forgiving coyote-time jump in 2 connected blocks!",
+		},
+		{
+			"id": "door_flipflop_tween",
+			"title": "Interactive Door: Flip-Flop Open/Close Tween",
+			"base_class": "Node3D",
+			"default_name": "sliding_door",
+			"desc": "Press E (Interact) -> Flip-Flop smoothly slides the door open on 1st press and closed on 2nd press!",
+		},
+		{
+			"id": "ai_state_machine",
+			"title": "Enemy AI: Full State Machine (Idle / Chase / Attack)",
+			"base_class": "CharacterBody3D",
+			"default_name": "boss_fsm",
+			"desc": "Clean visual State Machine using Switch on Text (idle / chase / attack) + NavMesh Chase + Smooth Look!",
+		},
+		{
+			"id": "fps_cursor_raycast",
+			"title": "FPS Rig: Lock Mouse + Loop Enemies + 3D Sound",
+			"base_class": "Node3D",
+			"default_name": "fps_manager",
+			"desc": "Locks FPS cursor on Start, and on Fire iterates all nodes in group 'enemies' with For Each + spatial 3D sound!",
+		},
+		{
 			"id": "blank",
 			"title": "Blank Graph (Start From Scratch)",
 			"base_class": "Node3D",
@@ -344,6 +372,60 @@ static func create_from_template(template_id: String, name_str: String, custom_b
 			g.add_connection(int(n_sv.id), "out", int(n_lb.id), "in", true)
 			g.add_connection(int(n_ct.id), "value", int(n_lb.id), "text", false)
 			g.add_group("UI Button Click -> Random Score -> Save to Disk -> Update Label", Vector2(15, 70), Vector2(980, 415), Color(0.22, 0.50, 0.44, 0.42))
+
+		"platformer_2d_coyote":
+			g.base_class = custom_base_class if not custom_base_class.is_empty() else "CharacterBody2D"
+			var n_ph: Dictionary = g.add_node("event/physics_process", Vector2(70, 120))
+			var n_pl: Dictionary = g.add_node("move/platformer_2d", Vector2(390, 120), {"coyote_time": 0.12}, {"speed": 310.0, "jump_force": 540.0, "gravity": 1400.0})
+			g.add_connection(int(n_ph.id), "out", int(n_pl.id), "in", true)
+			g.add_connection(int(n_ph.id), "delta", int(n_pl.id), "delta", false)
+			g.add_group("2D Platformer Controller (A/D + Gravity + Coyote Jump)", Vector2(40, 68), Vector2(720, 320), Color(0.16, 0.50, 0.64, 0.42))
+
+		"door_flipflop_tween":
+			g.base_class = custom_base_class if not custom_base_class.is_empty() else "Node3D"
+			var n_key: Dictionary = g.add_node("event/on_key_pressed", Vector2(50, 140), {"action": "interact"})
+			var n_ff: Dictionary = g.add_node("flow/flip_flop", Vector2(350, 140))
+			var n_open: Dictionary = g.add_node("scene/tween_move", Vector2(670, 75), {}, {"target_pos": [0.0, 3.2, 0.0], "duration": 0.65})
+			var n_close: Dictionary = g.add_node("scene/tween_move", Vector2(670, 265), {}, {"target_pos": [0.0, 0.0, 0.0], "duration": 0.65})
+			g.add_connection(int(n_key.id), "out", int(n_ff.id), "in", true)
+			g.add_connection(int(n_ff.id), "a", int(n_open.id), "in", true)
+			g.add_connection(int(n_ff.id), "b", int(n_close.id), "in", true)
+			g.add_group("Interactive Sliding Door (Press E -> Flip-Flop Tween)", Vector2(20, 30), Vector2(960, 420), Color(0.32, 0.44, 0.64, 0.42))
+
+		"ai_state_machine":
+			g.base_class = custom_base_class if not custom_base_class.is_empty() else "CharacterBody3D"
+			g.add_variable("ai_state", T.STRING, "chase", true)
+			var n_ph: Dictionary = g.add_node("event/physics_process", Vector2(40, 120))
+			var n_gs: Dictionary = g.add_node("var/get", Vector2(40, 290), {"var_name": "ai_state"})
+			var n_sw: Dictionary = g.add_node("flow/switch_string", Vector2(340, 120), {"v0": "idle", "v1": "chase", "v2": "attack"})
+			var n_ch: Dictionary = g.add_node("ai/nav_chase", Vector2(690, 160), {"target_group": "player", "agent_path": "NavigationAgent3D"}, {"speed": 5.0, "stop_dist": 2.0})
+			var n_pt: Dictionary = g.add_node("node3d/look_at_smooth", Vector2(690, 410), {}, {"speed": 9.0})
+			var n_gp: Dictionary = g.add_node("nav3d/get_group_node_pos", Vector2(340, 430), {"group": "player"})
+			g.add_connection(int(n_ph.id), "out", int(n_sw.id), "in", true)
+			g.add_connection(int(n_gs.id), "value", int(n_sw.id), "state", false)
+			g.add_connection(int(n_sw.id), "s1", int(n_ch.id), "in", true)
+			g.add_connection(int(n_ph.id), "delta", int(n_ch.id), "delta", false)
+			g.add_connection(int(n_sw.id), "s2", int(n_pt.id), "in", true)
+			g.add_connection(int(n_ph.id), "delta", int(n_pt.id), "delta", false)
+			g.add_connection(int(n_gp.id), "value", int(n_pt.id), "target", false)
+			g.add_group("Visual AI State Machine (Switch: idle / chase / attack)", Vector2(15, 65), Vector2(1040, 540), Color(0.54, 0.24, 0.56, 0.42))
+
+		"fps_cursor_raycast":
+			g.base_class = custom_base_class if not custom_base_class.is_empty() else "Node3D"
+			var n_rd: Dictionary = g.add_node("event/ready", Vector2(40, 80))
+			var n_ms: Dictionary = g.add_node("input/set_mouse_mode", Vector2(340, 80), {"mode": "captured"})
+			var n_ky: Dictionary = g.add_node("event/on_key_pressed", Vector2(40, 260), {"action": "fire"})
+			var n_gl: Dictionary = g.add_node("scene/get_nodes_in_group", Vector2(40, 410), {"group": "enemies"})
+			var n_fe: Dictionary = g.add_node("arr/for_each", Vector2(340, 260))
+			var n_cm: Dictionary = g.add_node("scene/call_node_method", Vector2(680, 240), {"method": "take_damage"}, {"arg": 10.0})
+			var n_au: Dictionary = g.add_node("audio/play_sound_3d", Vector2(680, 420), {"sound_path": "res://sfx/blast.ogg", "use_self_pos": true})
+			g.add_connection(int(n_rd.id), "out", int(n_ms.id), "in", true)
+			g.add_connection(int(n_ky.id), "out", int(n_fe.id), "in", true)
+			g.add_connection(int(n_gl.id), "value", int(n_fe.id), "list", false)
+			g.add_connection(int(n_fe.id), "body", int(n_cm.id), "in", true)
+			g.add_connection(int(n_fe.id), "item", int(n_cm.id), "target", false)
+			g.add_connection(int(n_fe.id), "done", int(n_au.id), "in", true)
+			g.add_group("FPS Cursor Lock + For-Each Group Broadcast + 3D Spatial Audio", Vector2(15, 35), Vector2(1020, 540), Color(0.22, 0.42, 0.68, 0.42))
 
 		_:
 			g.base_class = custom_base_class if not custom_base_class.is_empty() else "Node3D"

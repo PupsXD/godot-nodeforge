@@ -13,6 +13,8 @@ const VEC3 := "Vector3"
 const COLOR := "Color"
 const NODE := "Node"
 const NODE_PATH := "NodePath"
+const ARRAY := "Array"
+const DICT := "Dictionary"
 const VARIANT := "Variant"
 
 const SLOT_ID := {
@@ -27,6 +29,8 @@ const SLOT_ID := {
 	NODE: 8,
 	NODE_PATH: 9,
 	VARIANT: 10,
+	ARRAY: 11,
+	DICT: 12,
 }
 
 const PORT_COLOR := {
@@ -40,6 +44,8 @@ const PORT_COLOR := {
 	COLOR: Color(0.98, 0.56, 0.22, 1.0),
 	NODE: Color(0.62, 0.50, 0.98, 1.0),
 	NODE_PATH: Color(0.74, 0.58, 0.98, 1.0),
+	ARRAY: Color(0.94, 0.66, 0.30, 1.0),
+	DICT: Color(0.80, 0.48, 0.98, 1.0),
 	VARIANT: Color(0.72, 0.75, 0.80, 1.0),
 }
 
@@ -54,11 +60,13 @@ const FRIENDLY_TYPE_LABEL := {
 	COLOR: "Color",
 	NODE: "Scene Object",
 	NODE_PATH: "Object Path",
+	ARRAY: "List (Array)",
+	DICT: "Map (Dictionary)",
 	VARIANT: "Any Value",
 }
 
 const VARIABLE_TYPES: Array[String] = [
-	FLOAT, INT, BOOL, STRING, VEC2, VEC3, COLOR, NODE_PATH
+	FLOAT, INT, BOOL, STRING, VEC2, VEC3, COLOR, NODE_PATH, ARRAY, DICT
 ]
 
 const BASE_CLASSES: Array[String] = [
@@ -105,6 +113,8 @@ static func default_value(type_name: String) -> Variant:
 		VEC3: return [0.0, 0.0, 0.0]
 		COLOR: return [1.0, 1.0, 1.0, 1.0]
 		NODE_PATH: return ""
+		ARRAY: return []
+		DICT: return {}
 		_: return null
 
 static func are_types_compatible(from_type: String, to_type: String) -> bool:
@@ -123,14 +133,14 @@ static func are_types_compatible(from_type: String, to_type: String) -> bool:
 static func register_graph_connections(graph_edit: GraphEdit) -> void:
 	if not graph_edit or not graph_edit.has_method("add_valid_connection_type"):
 		return
-	var data_types := [FLOAT, INT, BOOL, STRING, VEC2, VEC3, COLOR, NODE, NODE_PATH, VARIANT]
+	var data_types := [FLOAT, INT, BOOL, STRING, VEC2, VEC3, COLOR, NODE, NODE_PATH, ARRAY, DICT, VARIANT]
 	for t in data_types:
 		var tid := slot_id(t)
 		graph_edit.add_valid_connection_type(tid, slot_id(VARIANT))
 		graph_edit.add_valid_connection_type(slot_id(VARIANT), tid)
 	graph_edit.add_valid_connection_type(slot_id(INT), slot_id(FLOAT))
 	graph_edit.add_valid_connection_type(slot_id(FLOAT), slot_id(INT))
-	for t in [FLOAT, INT, BOOL, VEC2, VEC3, COLOR, NODE, NODE_PATH]:
+	for t in [FLOAT, INT, BOOL, VEC2, VEC3, COLOR, NODE, NODE_PATH, ARRAY, DICT]:
 		graph_edit.add_valid_connection_type(slot_id(t), slot_id(STRING))
 
 static func godot_variant_type_to_nf(vtype: int) -> String:
@@ -143,6 +153,8 @@ static func godot_variant_type_to_nf(vtype: int) -> String:
 		TYPE_VECTOR3, TYPE_VECTOR3I: return VEC3
 		TYPE_COLOR: return COLOR
 		TYPE_NODE_PATH: return NODE_PATH
+		TYPE_ARRAY: return ARRAY
+		TYPE_DICTIONARY: return DICT
 		TYPE_OBJECT: return NODE
 		_: return VARIANT
 
@@ -157,6 +169,8 @@ static func gd_type(type_name: String) -> String:
 		COLOR: return "Color"
 		NODE: return "Node"
 		NODE_PATH: return "NodePath"
+		ARRAY: return "Array"
+		DICT: return "Dictionary"
 		_: return "Variant"
 
 static func cs_type(type_name: String) -> String:
@@ -170,6 +184,8 @@ static func cs_type(type_name: String) -> String:
 		COLOR: return "Color"
 		NODE: return "Node"
 		NODE_PATH: return "NodePath"
+		ARRAY: return "Godot.Collections.Array"
+		DICT: return "Godot.Collections.Dictionary"
 		_: return "Variant"
 
 static func cpp_type(type_name: String) -> String:
@@ -183,6 +199,8 @@ static func cpp_type(type_name: String) -> String:
 		COLOR: return "godot::Color"
 		NODE: return "godot::Node*"
 		NODE_PATH: return "godot::NodePath"
+		ARRAY: return "godot::Array"
+		DICT: return "godot::Dictionary"
 		_: return "godot::Variant"
 
 static func sanitize_ident(raw: String, fallback: String = "unnamed") -> String:

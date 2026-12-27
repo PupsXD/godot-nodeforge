@@ -264,6 +264,37 @@ func _compile_event(evt_node: Dictionary, cls_name: String) -> Dictionary:
 			_bound_raw_methods.append({"name": cb, "arg": "anim_name"})
 			var src_e := "this" if apath.is_empty() else "get_node_or_null(%s)" % JSON.stringify(apath)
 			_ready_hooks.append("\tif (Node* _s = %s; _s && _s->has_signal(\"animation_finished\")) _s->connect(\"animation_finished\", Callable(this, \"%s\"));" % [src_e, cb])
+		"event/on_area_entered":
+			var apath := str(props.get("area_path", "")).strip_edges()
+			var cb := "_nf_on_area_entered_%d" % nid
+			decl = "void %s(godot::Node* area);" % cb
+			def_sig = "void %s::%s(Node* area) {" % [cls_name, cb]
+			_event_outputs["%d.area" % nid] = "area"
+			_bound_raw_methods.append({"name": cb, "arg": "area"})
+			var src_e := "this" if apath.is_empty() else "get_node_or_null(%s)" % JSON.stringify(apath)
+			_ready_hooks.append("\tif (Node* _s = %s; _s && _s->has_signal(\"area_entered\")) _s->connect(\"area_entered\", Callable(this, \"%s\"));" % [src_e, cb])
+		"event/on_timeout":
+			_add_include("godot_cpp/classes/timer.hpp")
+			var wt := maxf(0.05, float(props.get("wait_time", 1.5)))
+			var os := bool(props.get("one_shot", false))
+			var cb := "_nf_on_timeout_%d" % nid
+			decl = "void %s();" % cb
+			def_sig = "void %s::%s() {" % [cls_name, cb]
+			_bound_raw_methods.append({"name": cb, "arg": ""})
+			_ready_hooks.append("\t{ auto* _tm = new Timer(); _tm->set_wait_time(%s); _tm->set_one_shot(%s); _tm->set_autostart(true); _tm->connect(\"timeout\", Callable(this, \"%s\")); add_child(_tm); }" % [str(wt), "true" if os else "false", cb])
+		"event/on_mouse_click_3d":
+			_add_include("godot_cpp/classes/input_event_mouse_button.hpp")
+			var cpath := str(props.get("collider_path", "")).strip_edges()
+			var cb := "_nf_on_click3d_%d" % nid
+			decl = "void %s(godot::Node* _cam, const godot::Ref<godot::InputEvent>& event, const godot::Vector3& click_pos, const godot::Vector3& _norm, int64_t _shape_idx);" % cb
+			def_sig = "void %s::%s(Node* _cam, const Ref<InputEvent>& event, const Vector3& click_pos, const Vector3& _norm, int64_t _shape_idx) {\n\tauto* _mb = Object::cast_to<InputEventMouseButton>(event.ptr());\n\tif (!(_mb && _mb->is_pressed() && _mb->get_button_index() == MOUSE_BUTTON_LEFT)) return;" % [cls_name, cb]
+			_event_outputs["%d.click_pos" % nid] = "click_pos"
+			_bound_raw_methods.append({"name": cb, "arg": ""})
+			var src_e := "this" if cpath.is_empty() else "get_node_or_null(%s)" % JSON.stringify(cpath)
+			_ready_hooks.append("\tif (Node* _s = %s; _s && _s->has_signal(\"input_event\")) _s->connect(\"input_event\", Callable(this, \"%s\"));" % [src_e, cb])
+		"event/on_tree_exiting":
+			decl = "void _exit_tree() override;"
+			def_sig = "void %s::_exit_tree() {" % cls_name
 		_:
 			decl = "void _unknown_%d();" % nid
 			def_sig = "void %s::_unknown_%d() {" % [cls_name, nid]
@@ -585,6 +616,74 @@ func _emit_exec_chain(node_id: int, indent: String, out: Array[String], depth: i
 			out.append("%sbool %s = %s.length() > 0.1f;" % [indent, t_mv, t_in])
 			_exec_outputs["%d.is_moving" % node_id] = t_mv
 
+		"move/platformer_2d":
+			_add_include("godot_cpp/classes/character_body2d.hpp")
+			var dt := _eval_input(node, "delta", T.FLOAT)
+			var spd := _eval_input(node, "speed", T.FLOAT)
+			var jmp := _eval_input(node, "jump_force", T.FLOAT)
+			var grav := _eval_input(node, "gravity", T.FLOAT)
+			var coy := maxf(0.0, float(props.get("coyote_time", 0.12)))
+			var fc := "_nf_coyote_%d" % node_id
+			_add_field(fc, "double %s = 0.0;" % fc)
+			var t_ax := _next_tmp("p2ax"); var t_v := _next_tmp("p2v"); var t_mv := _next_tmp("p2mv"); var t_fl := _next_tmp("p2fl")
+			out.append("%sdouble %s = (Input::get_singleton()->is_key_pressed(KEY_D) ? 1.0 : 0.0) - (Input::get_singleton()->is_key_pressed(KEY_A) ? 1.0 : 0.0);" % [indent, t_ax])
+			out.append("%sVector2 %s = get_velocity(); %s.x = (real_t)(%s * (double)(%s));" % [indent, t_v, t_v, t_ax, spd])
+			out.append("%sif (is_on_floor()) %s = %s; else { %s = Math::max(0.0, %s - (double)(%s)); %s.y += (real_t)((double)(%s) * (double)(%s)); }" % [indent, fc, str(coy), fc, fc, dt, t_v, grav, dt])
+			out.append("%sif (%s > 0.0 && (Input::get_singleton()->is_key_pressed(KEY_SPACE) || Input::get_singleton()->is_key_pressed(KEY_W))) { %s.y = (real_t)(-(double)(%s)); %s = 0.0; }" % [indent, fc, t_v, jmp, fc])
+			out.append("%sset_velocity(%s); move_and_slide(); bool %s = Math::abs(%s) > 0.1; bool %s = is_on_floor();" % [indent, t_v, t_mv, t_ax, t_fl])
+			_exec_outputs["%d.is_moving" % node_id] = t_mv
+			_exec_outputs["%d.on_floor" % node_id] = t_fl
+
+		"audio/play_sound_3d":
+			_add_include("godot_cpp/classes/audio_stream_player3d.hpp")
+			_add_include("godot_cpp/classes/audio_stream.hpp")
+			_add_include("godot_cpp/classes/resource_loader.hpp")
+			var spath := str(props.get("sound_path", "")).strip_edges()
+			var use_self := bool(props.get("use_self_pos", true))
+			if not spath.is_empty():
+				var t_ap := _next_tmp("sfx3d")
+				var pos_s := ("if (auto* _s3 = Object::cast_to<Node3D>(this)) %s->set_global_position(_s3->get_global_position());" % t_ap) if use_self else ("%s->set_global_position(%s);" % [t_ap, _eval_input(node, "pos", T.VEC3)])
+				out.append("%s{ auto* %s = new AudioStreamPlayer3D(); %s->set_stream(ResourceLoader::get_singleton()->load(%s)); %s->set_volume_db((float)(%s)); get_tree()->get_current_scene()->add_child(%s); %s %s->play(); }" % [indent, t_ap, t_ap, JSON.stringify(spath), t_ap, _eval_input(node, "volume_db", T.FLOAT), t_ap, pos_s, t_ap])
+
+		"phys/raycast_points":
+			_add_include("godot_cpp/classes/physics_ray_query_parameters3d.hpp")
+			_add_include("godot_cpp/classes/physics_direct_space_state3d.hpp")
+			_add_include("godot_cpp/classes/world3d.hpp")
+			var t_n3 := _next_tmp("rp_n3"); var t_res := _next_tmp("rp_res"); var t_pos := _next_tmp("rp_pos"); var t_obj := _next_tmp("rp_obj")
+			out.append("%sVector3 %s(0, 0, 0); Node* %s = nullptr; Dictionary %s;" % [indent, t_pos, t_obj, t_res])
+			out.append("%sif (auto* %s = Object::cast_to<Node3D>(this)) %s = %s->get_world_3d()->get_direct_space_state()->intersect_ray(PhysicsRayQueryParameters3D::create(%s, %s));" % [indent, t_n3, t_res, t_n3, _eval_input(node, "from", T.VEC3), _eval_input(node, "to", T.VEC3)])
+			out.append("%sif (!%s.is_empty()) {\n%s\t%s = %s[\"position\"]; %s = Object::cast_to<Node>(%s[\"collider\"]);" % [indent, t_res, indent, t_pos, t_res, t_obj, t_res])
+			_exec_outputs["%d.hit_pos" % node_id] = t_pos
+			_exec_outputs["%d.hit_node" % node_id] = t_obj
+			var h_lnk: Dictionary = _graph.get_exec_target(node_id, "hit")
+			if not h_lnk.is_empty(): _emit_exec_chain(int(h_lnk.to_node), indent + "\t", out, depth + 1)
+			var c_lnk: Dictionary = _graph.get_exec_target(node_id, "clear")
+			if not c_lnk.is_empty():
+				out.append("%s} else {" % indent)
+				_emit_exec_chain(int(c_lnk.to_node), indent + "\t", out, depth + 1)
+			out.append("%s}" % indent)
+			return
+
+		"phys2d/raycast":
+			_add_include("godot_cpp/classes/node2d.hpp")
+			_add_include("godot_cpp/classes/physics_ray_query_parameters2d.hpp")
+			_add_include("godot_cpp/classes/physics_direct_space_state2d.hpp")
+			_add_include("godot_cpp/classes/world2d.hpp")
+			var t_n2 := _next_tmp("r2_n2"); var t_res := _next_tmp("r2_res"); var t_pos := _next_tmp("r2_pos"); var t_obj := _next_tmp("r2_obj")
+			out.append("%sVector2 %s(0, 0); Node* %s = nullptr; Dictionary %s;" % [indent, t_pos, t_obj, t_res])
+			out.append("%sif (auto* %s = Object::cast_to<Node2D>(this)) %s = %s->get_world_2d()->get_direct_space_state()->intersect_ray(PhysicsRayQueryParameters2D::create(%s, %s));" % [indent, t_n2, t_res, t_n2, _eval_input(node, "from", T.VEC2), _eval_input(node, "to", T.VEC2)])
+			out.append("%sif (!%s.is_empty()) {\n%s\t%s = %s[\"position\"]; %s = Object::cast_to<Node>(%s[\"collider\"]);" % [indent, t_res, indent, t_pos, t_res, t_obj, t_res])
+			_exec_outputs["%d.hit_pos" % node_id] = t_pos
+			_exec_outputs["%d.hit_node" % node_id] = t_obj
+			var h2_lnk: Dictionary = _graph.get_exec_target(node_id, "hit")
+			if not h2_lnk.is_empty(): _emit_exec_chain(int(h2_lnk.to_node), indent + "\t", out, depth + 1)
+			var m2_lnk: Dictionary = _graph.get_exec_target(node_id, "miss")
+			if not m2_lnk.is_empty():
+				out.append("%s} else {" % indent)
+				_emit_exec_chain(int(m2_lnk.to_node), indent + "\t", out, depth + 1)
+			out.append("%s}" % indent)
+			return
+
 		"cam/camera2d_follow":
 			_add_include("godot_cpp/classes/node2d.hpp")
 			var grp := str(props.get("target_group", "player"))
@@ -651,6 +750,115 @@ func _emit_exec_chain(node_id: int, indent: String, out: Array[String], depth: i
 		"flow/return":
 			out.append("%sreturn;" % indent)
 			return
+
+		"flow/flip_flop":
+			var ff := "_nf_ff_%d" % node_id
+			_add_field(ff, "bool %s = false;" % ff)
+			out.append("%s%s = !%s;" % [indent, ff, ff])
+			_exec_outputs["%d.is_a" % node_id] = ff
+			out.append("%sif (%s) {" % [indent, ff])
+			var a_lnk: Dictionary = _graph.get_exec_target(node_id, "a")
+			if not a_lnk.is_empty(): _emit_exec_chain(int(a_lnk.to_node), indent + "\t", out, depth + 1)
+			var b_lnk: Dictionary = _graph.get_exec_target(node_id, "b")
+			if not b_lnk.is_empty():
+				out.append("%s} else {" % indent)
+				_emit_exec_chain(int(b_lnk.to_node), indent + "\t", out, depth + 1)
+			out.append("%s}" % indent)
+			return
+
+		"flow/gate":
+			out.append("%sif (%s) {" % [indent, _eval_input(node, "is_open", T.BOOL)])
+			var g_lnk: Dictionary = _graph.get_exec_target(node_id, "out")
+			if not g_lnk.is_empty(): _emit_exec_chain(int(g_lnk.to_node), indent + "\t", out, depth + 1)
+			out.append("%s}" % indent)
+			return
+
+		"flow/switch_int":
+			out.append("%sswitch ((int64_t)(%s)) {" % [indent, _eval_input(node, "value", T.INT)])
+			for pair in [[0, "case_0"], [1, "case_1"], [2, "case_2"]]:
+				var lnk: Dictionary = _graph.get_exec_target(node_id, pair[1])
+				if not lnk.is_empty():
+					out.append("%s\tcase %d: {" % [indent, pair[0]])
+					_emit_exec_chain(int(lnk.to_node), indent + "\t\t", out, depth + 1)
+					out.append("%s\t} break;" % indent)
+			out.append("%s\tdefault: {" % indent)
+			var d_lnk: Dictionary = _graph.get_exec_target(node_id, "default")
+			if not d_lnk.is_empty(): _emit_exec_chain(int(d_lnk.to_node), indent + "\t\t", out, depth + 1)
+			out.append("%s\t} break;\n%s}" % [indent, indent])
+			return
+
+		"flow/switch_string":
+			var ts := _next_tmp("sw_s")
+			out.append("%sString %s = %s;" % [indent, ts, _eval_input(node, "state", T.STRING)])
+			var first := true
+			for pair in [["v0", "s0"], ["v1", "s1"], ["v2", "s2"]]:
+				var lnk: Dictionary = _graph.get_exec_target(node_id, pair[1])
+				if not lnk.is_empty():
+					out.append("%s%sif (%s == String(%s)) {" % [indent, "" if first else "} else ", ts, JSON.stringify(str(props.get(pair[0], "")))])
+					first = false
+					_emit_exec_chain(int(lnk.to_node), indent + "\t", out, depth + 1)
+			var d_lnk: Dictionary = _graph.get_exec_target(node_id, "default")
+			if not d_lnk.is_empty():
+				if not first: out.append("%s} else {" % indent)
+				_emit_exec_chain(int(d_lnk.to_node), indent + ("\t" if not first else ""), out, depth + 1)
+			if not first: out.append("%s}" % indent)
+			return
+
+		"flow/repeat_every":
+			var ft := "_nf_rep_%d" % node_id
+			_add_field(ft, "double %s = 0.0;" % ft)
+			out.append("%s%s += (double)(%s);" % [indent, ft, _eval_input(node, "delta", T.FLOAT)])
+			out.append("%sif (%s >= Math::max(0.01, (double)(%s))) {\n%s\t%s = 0.0;" % [indent, ft, _eval_input(node, "interval", T.FLOAT), indent, ft])
+			var r_lnk: Dictionary = _graph.get_exec_target(node_id, "out")
+			if not r_lnk.is_empty(): _emit_exec_chain(int(r_lnk.to_node), indent + "\t", out, depth + 1)
+			out.append("%s}" % indent)
+			return
+
+		"arr/push":
+			out.append("%s(%s).append(%s);" % [indent, _eval_input(node, "list", T.ARRAY), _eval_input(node, "item", T.VARIANT)])
+		"arr/set":
+			var tl := _next_tmp("al"); var ti := _next_tmp("ai")
+			out.append("%s{ Array %s = %s; int64_t %s = (int64_t)(%s); if (%s >= 0 && %s < %s.size()) %s[%s] = %s; }" % [indent, tl, _eval_input(node, "list", T.ARRAY), ti, _eval_input(node, "index", T.INT), ti, ti, tl, tl, ti, _eval_input(node, "item", T.VARIANT)])
+		"arr/remove":
+			var tl := _next_tmp("al"); var ti := _next_tmp("ai")
+			out.append("%s{ Array %s = %s; int64_t %s = (int64_t)(%s); if (%s >= 0 && %s < %s.size()) %s.remove_at(%s); }" % [indent, tl, _eval_input(node, "list", T.ARRAY), ti, _eval_input(node, "index", T.INT), ti, ti, tl, tl, ti])
+		"arr/for_each":
+			var tl := _next_tmp("fe_l"); var ti := _next_tmp("fe_i"); var tit := _next_tmp("fe_v")
+			out.append("%sArray %s = %s;" % [indent, tl, _eval_input(node, "list", T.ARRAY)])
+			out.append("%sfor (int64_t %s = 0; %s < %s.size(); ++%s) {\n%s\tVariant %s = %s[%s];" % [indent, ti, ti, tl, ti, indent, tit, tl, ti])
+			_exec_outputs["%d.item" % node_id] = tit
+			_exec_outputs["%d.index" % node_id] = ti
+			var b_lnk: Dictionary = _graph.get_exec_target(node_id, "body")
+			if not b_lnk.is_empty(): _emit_exec_chain(int(b_lnk.to_node), indent + "\t", out, depth + 1)
+			out.append("%s}" % indent)
+			var dn_lnk: Dictionary = _graph.get_exec_target(node_id, "done")
+			if not dn_lnk.is_empty(): _emit_exec_chain(int(dn_lnk.to_node), indent, out, depth + 1)
+			return
+		"dict/set":
+			out.append("%s(%s)[%s] = %s;" % [indent, _eval_input(node, "map", T.DICT), _eval_input(node, "key", T.STRING), _eval_input(node, "value", T.VARIANT)])
+
+		"input/set_mouse_mode":
+			var mm := str(props.get("mode", "captured"))
+			var m_const := "Input::MOUSE_MODE_CAPTURED" if mm == "captured" else ("Input::MOUSE_MODE_HIDDEN" if mm == "hidden" else ("Input::MOUSE_MODE_CONFINED" if mm == "confined" else "Input::MOUSE_MODE_VISIBLE"))
+			out.append("%sInput::get_singleton()->set_mouse_mode(%s);" % [indent, m_const])
+
+		"node3d/set_scale": out.append("%sset_scale(%s);" % [indent, _eval_input(node, "scale", T.VEC3)])
+		"node3d/look_at_smooth":
+			var td := _next_tmp("lkd"); var tr := _next_tmp("lkr")
+			out.append("%s{ Vector3 %s = (%s) - get_global_position(); %s.y = 0; if (%s.length() > 0.01f) { Vector3 %s = get_rotation(); %s.y = (real_t)Math::lerp_angle(%s.y, std::atan2(%s.x, %s.z), Math::clamp((double)(%s) * (double)(%s), 0.0, 1.0)); set_rotation(%s); } }" % [indent, td, _eval_input(node, "target", T.VEC3), td, td, tr, tr, tr, td, td, _eval_input(node, "delta", T.FLOAT), _eval_input(node, "speed", T.FLOAT), tr])
+
+		"node2d/set_pos": out.append("%sset_position(%s);" % [indent, _eval_input(node, "pos", T.VEC2)])
+		"node2d/look_at_mouse": out.append("%slook_at(get_global_mouse_position());" % indent)
+
+		"scene/add_to_group": out.append("%sadd_to_group(%s);" % [indent, JSON.stringify(str(props.get("group", "enemies")))])
+		"scene/tween_move":
+			_add_include("godot_cpp/classes/tween.hpp")
+			_add_include("godot_cpp/classes/property_tweener.hpp")
+			out.append("%screate_tween()->tween_property(this, \"position\", %s, Math::max(0.02, (double)(%s)));" % [indent, _eval_input(node, "target_pos", T.VEC3), _eval_input(node, "duration", T.FLOAT)])
+		"scene/tween_fade":
+			_add_include("godot_cpp/classes/tween.hpp")
+			_add_include("godot_cpp/classes/property_tweener.hpp")
+			out.append("%screate_tween()->tween_property(this, \"modulate:a\", Math::clamp((double)(%s), 0.0, 1.0), Math::max(0.02, (double)(%s)));" % [indent, _eval_input(node, "target_alpha", T.FLOAT), _eval_input(node, "duration", T.FLOAT)])
 		"var/set":
 			var vname := T.sanitize_ident(str(props.get("var_name", "v")))
 			var vdef: Dictionary = _graph.find_variable(vname)
@@ -680,7 +888,7 @@ func _emit_exec_chain(node_id: int, indent: String, out: Array[String], depth: i
 		"scene/call_node_method":
 			var mth := str(props.get("method", "take_damage"))
 			var t_cn := _next_tmp("cn")
-			out.append("%sif (Node* %s = %s; %s && %s->has_method(%s)) %s->call(%s, %s);" % [indent, t_cn, _eval_input(node, "target", T.NODE), t_cn, t_cn, JSON.stringify(mth), t_cn, JSON.stringify(mth), _eval_input(node, "arg", T.VARIANT)])
+			out.append("%sif (Node* %s = Object::cast_to<Node>(%s); %s && %s->has_method(%s)) %s->call(%s, %s);" % [indent, t_cn, _eval_input(node, "target", T.NODE), t_cn, t_cn, JSON.stringify(mth), t_cn, JSON.stringify(mth), _eval_input(node, "arg", T.VARIANT)])
 		"scene/emit_signal":
 			var sname := T.sanitize_ident(str(props.get("signal_name", "on_triggered")), "on_triggered")
 			_declared_signals[sname] = true
@@ -799,6 +1007,38 @@ func _eval_output(node_id: int, port_name: String, depth: int) -> String:
 		"scene/load_value":
 			_need_load_helper = true
 			return "_nf_load_cfg(%s, %s, %s)" % [JSON.stringify(str(props.get("section", "player"))), JSON.stringify(str(props.get("key", "high_score"))), _eval_input(node, "fallback", T.VARIANT)]
+		"scene/get_nodes_in_group": return "get_tree()->get_nodes_in_group(%s)" % JSON.stringify(str(props.get("group", "enemies")))
+		"arr/make": return "Array()"
+		"arr/get":
+			var l := _eval_input(node, "list", T.ARRAY); var i := _eval_input(node, "index", T.INT)
+			return "(((int64_t)(%s) >= 0 && (int64_t)(%s) < (%s).size()) ? (%s)[(int64_t)(%s)] : Variant())" % [i, i, l, l, i]
+		"arr/size": return "(%s).size()" % _eval_input(node, "list", T.ARRAY)
+		"arr/contains": return "(%s).has(%s)" % [_eval_input(node, "list", T.ARRAY), _eval_input(node, "item", T.VARIANT)]
+		"dict/make": return "Dictionary()"
+		"dict/get": return "(%s).get(%s, %s)" % [_eval_input(node, "map", T.DICT), _eval_input(node, "key", T.STRING), _eval_input(node, "fallback", T.VARIANT)]
+		"dict/has": return "(%s).has(%s)" % [_eval_input(node, "map", T.DICT), _eval_input(node, "key", T.STRING)]
+		"str/length": return "(%s).length()" % _eval_input(node, "text", T.STRING)
+		"str/contains": return "(%s).contains(%s)" % [_eval_input(node, "text", T.STRING), _eval_input(node, "sub", T.STRING)]
+		"str/replace": return "(%s).replace(%s, %s)" % [_eval_input(node, "text", T.STRING), _eval_input(node, "from", T.STRING), _eval_input(node, "to", T.STRING)]
+		"str/case":
+			var cm := str(props.get("mode", "upper"))
+			return "(%s).%s()" % [_eval_input(node, "text", T.STRING), "to_lower" if cm == "lower" else "to_upper"]
+		"math/pow": return "Math::pow((double)(%s), (double)(%s))" % [_eval_input(node, "a", T.FLOAT), _eval_input(node, "b", T.FLOAT)]
+		"math/sqrt": return "Math::sqrt(Math::max(0.0, (double)(%s)))" % _eval_input(node, "x", T.FLOAT)
+		"math/sign": return "Math::sign((double)(%s))" % _eval_input(node, "x", T.FLOAT)
+		"math/deg_to_rad": return "Math::deg_to_rad((double)(%s))" % _eval_input(node, "deg", T.FLOAT)
+		"math/rad_to_deg": return "Math::rad_to_deg((double)(%s))" % _eval_input(node, "rad", T.FLOAT)
+		"math/remap": return "Math::remap((double)(%s), (double)(%s), (double)(%s), (double)(%s), (double)(%s))" % [_eval_input(node, "x", T.FLOAT), _eval_input(node, "in_min", T.FLOAT), _eval_input(node, "in_max", T.FLOAT), _eval_input(node, "out_min", T.FLOAT), _eval_input(node, "out_max", T.FLOAT)]
+		"math/move_toward": return "Math::move_toward((double)(%s), (double)(%s), (double)(%s))" % [_eval_input(node, "from", T.FLOAT), _eval_input(node, "to", T.FLOAT), _eval_input(node, "step", T.FLOAT)]
+		"math/vec2_normalize": return "(%s).normalized()" % _eval_input(node, "v", T.VEC2)
+		"math/vec2_length": return "(%s).length()" % _eval_input(node, "v", T.VEC2)
+		"math/vec2_distance": return "(%s).distance_to(%s)" % [_eval_input(node, "a", T.VEC2), _eval_input(node, "b", T.VEC2)]
+		"math/vec2_lerp": return "(%s).lerp(%s, (real_t)(%s))" % [_eval_input(node, "a", T.VEC2), _eval_input(node, "b", T.VEC2), _eval_input(node, "t", T.FLOAT)]
+		"input/get_mouse_pos": return "get_viewport()->get_mouse_position()"
+		"node3d/get_scale": return "get_scale()"
+		"node3d/get_forward": return "(-get_global_transform().basis.get_column(2))"
+		"node3d/get_right": return "(get_global_transform().basis.get_column(0))"
+		"node2d/get_pos": return "get_position()"
 		"logic/compare": return "(%s %s %s)" % [_eval_input(node, "a", T.FLOAT), str(props.get("op", ">")), _eval_input(node, "b", T.FLOAT)]
 		"logic/and": return "(%s && %s)" % [_eval_input(node, "a", T.BOOL), _eval_input(node, "b", T.BOOL)]
 		"logic/or": return "(%s || %s)" % [_eval_input(node, "a", T.BOOL), _eval_input(node, "b", T.BOOL)]
@@ -833,6 +1073,11 @@ func _eval_output(node_id: int, port_name: String, depth: int) -> String:
 				return "%s(%s)" % [str(def.get("method_name", "")), ", ".join(args_str)]
 	return "0"
 
+func _cpp_f(v: float) -> String:
+	var s := str(v)
+	if not s.contains(".") and not s.contains("e"): s += ".0"
+	return s + "f"
+
 func _format_literal(val: Variant, type_name: String) -> String:
 	match type_name:
 		T.FLOAT:
@@ -844,14 +1089,16 @@ func _format_literal(val: Variant, type_name: String) -> String:
 		T.STRING: return "godot::String(%s)" % JSON.stringify(str(val) if val != null else "")
 		T.NODE_PATH: return "godot::NodePath(%s)" % JSON.stringify(str(val) if val != null else "")
 		T.VEC2:
-			if val is Array and val.size() >= 2: return "godot::Vector2(%s, %s)" % [float(val[0]), float(val[1])]
-			return "godot::Vector2(0, 0)"
+			if val is Array and val.size() >= 2: return "godot::Vector2(%s, %s)" % [_cpp_f(float(val[0])), _cpp_f(float(val[1]))]
+			return "godot::Vector2(0.0f, 0.0f)"
 		T.VEC3:
-			if val is Array and val.size() >= 3: return "godot::Vector3(%s, %s, %s)" % [float(val[0]), float(val[1]), float(val[2])]
-			return "godot::Vector3(0, 0, 0)"
+			if val is Array and val.size() >= 3: return "godot::Vector3(%s, %s, %s)" % [_cpp_f(float(val[0])), _cpp_f(float(val[1])), _cpp_f(float(val[2]))]
+			return "godot::Vector3(0.0f, 0.0f, 0.0f)"
 		T.COLOR:
-			if val is Array and val.size() >= 4: return "godot::Color(%s, %s, %s, %s)" % [float(val[0]), float(val[1]), float(val[2]), float(val[3])]
-			return "godot::Color(1, 1, 1, 1)"
+			if val is Array and val.size() >= 4: return "godot::Color(%s, %s, %s, %s)" % [_cpp_f(float(val[0])), _cpp_f(float(val[1])), _cpp_f(float(val[2])), _cpp_f(float(val[3]))]
+			return "godot::Color(1.0f, 1.0f, 1.0f, 1.0f)"
+		T.ARRAY: return "godot::Array()"
+		T.DICT: return "godot::Dictionary()"
 		_:
 			if val is bool: return "true" if val else "false"
 			if val is int: return str(val)
