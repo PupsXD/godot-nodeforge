@@ -98,6 +98,8 @@ static func validate(graph: RefCounted) -> Array:
 			has_event = true
 
 		# 1. Check required base class compatibility
+		if ntype == "designer/visitor" and base_cls not in ["Area2D","Area3D"]:
+			issues.append(_issue("error",nid,"Для взаимодействия выберите Area2D или Area3D."))
 		var req_cls := _required_base_class(ntype)
 		if not req_cls.is_empty() and not _is_class_compatible(base_cls, req_cls):
 			issues.append({
@@ -206,6 +208,7 @@ static func apply_fix(graph: RefCounted, issue: Dictionary) -> bool:
 
 static func _required_base_class(ntype: String) -> String:
 	match ntype:
+		"designer/pause": return "Control"
 		"designer/dash", "designer/stamina", "move/wasd_character", "ai/nav_chase", "ai/nav_patrol", "body3d/get_velocity", "body3d/set_velocity", "body3d/is_on_floor", "body3d/move_and_slide":
 			return "CharacterBody3D"
 		"move/topdown_2d_wasd", "move/platformer_2d", "body2d/get_velocity", "body2d/set_velocity", "body2d/is_on_floor", "body2d/move_and_slide":

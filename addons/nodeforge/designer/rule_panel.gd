@@ -5,7 +5,7 @@ signal rule_requested(spec: Dictionary)
 const Icons = preload("res://addons/nodeforge/designer/icons.gd")
 const Rules = preload("res://addons/nodeforge/designer/rules.gd")
 const NFTheme = preload("res://addons/nodeforge/editor/nf_theme.gd")
-const VALUE_HINT := {"damage": "Урон", "give": "Предмет", "take": "Предмет", "text": "Текст на экране", "wait": "Секунды"}
+const VALUE_HINT := {"quantity":"Предмет", "animation":"Имя анимации", "damage": "Урон", "give": "Предмет", "take": "Предмет", "text": "Текст на экране", "wait": "Секунды"}
 const VALUE_DEFAULT := {"damage": "10", "give": "red_key", "take": "red_key", "text": "", "wait": "1"}
 
 var _graph: RefCounted
@@ -13,6 +13,7 @@ var _host: Node
 var _when := OptionButton.new()
 var _condition := OptionButton.new()
 var _condition_value := LineEdit.new()
+var _minimum := SpinBox.new()
 var _input_action := OptionButton.new()
 var _otherwise := VBoxContainer.new()
 var _branches := {}
@@ -88,6 +89,11 @@ func _ready() -> void:
 	_condition.item_selected.connect(func(_i): _sync())
 	_condition_value.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	if_row.add_child(_condition_value)
+	_minimum.min_value = 1
+	_minimum.max_value = 9999
+	_minimum.prefix = "≥"
+	_minimum.tooltip_text = "Сколько предметов нужно для выполнения условия"
+	if_row.add_child(_minimum)
 	_branch(sheet, "yes", "То")
 	sheet.add_child(_otherwise)
 	_branch(_otherwise, "no", "Иначе")
@@ -153,6 +159,7 @@ func edit_rule(frame: int, spec: Dictionary) -> void:
 	_choose(_when,str(spec.get("when","start")))
 	_choose(_condition,str(spec.get("condition","always")))
 	_condition_value.text = str(spec.get("value",""))
+	_minimum.value = int(spec.get("minimum",1))
 	_choose(_input_action,str(spec.get("action","")))
 	for side in ["yes","no"]:
 		for action in spec.get(side,[]):
@@ -166,12 +173,14 @@ func _defaults() -> void:
 	_choose(_when, "enter" if _graph != null and _graph.base_class in ["Area2D","Area3D"] else "start")
 	_choose(_condition, "always")
 	_condition_value.clear()
+	_minimum.value = 1
 	_add_row("yes", "wait", "1")
 	_error("")
 
 func _sync() -> void:
 	var condition := _key(_condition)
-	_input_action.visible = _key(_when) == "press"
+	_input_action.visible = _key(_when) in ["press","interact"]
+	_minimum.visible = condition == "item"
 	_condition_value.visible = condition != "always"
 	_condition_value.placeholder_text = "Название группы, например player" if condition == "group" else "Идентификатор предмета"
 	_otherwise.visible = condition != "always"
@@ -179,7 +188,7 @@ func _sync() -> void:
 	for i in _when.item_count:
 		var event := str(_when.get_item_metadata(i))
 		var available := true
-		if event in ["enter","exit"]:
+		if event in ["enter","exit","interact"]:
 			available = _door.visible
 		elif event == "click":
 			available = _graph != null and ClassDB.is_parent_class(_graph.base_class, "BaseButton")
@@ -269,7 +278,23 @@ func _scene_root() -> Node:
 		root = root.get_parent()
 	return root
 
+func _scenes(path: String, result: Array) -> void:
+	for file in DirAccess.get_files_at(path):
+		if file.get_extension().to_lower() in ["tscn","scn"]:
+			result.append(path.path_join(file))
+	for folder in DirAccess.get_directories_at(path):
+		if not folder.begins_with(".") and folder != "addons":
+			var sub := path.path_join(folder)
+			if not FileAccess.file_exists(sub.path_join(".gdignore")) and not FileAccess.file_exists(sub.path_join("project.godot")):
+				var dir := DirAccess.open(path)
+				if dir and not dir.is_link(folder): _scenes(sub,result)
+
 func _candidates(kind: String) -> Array:
+	if kind == "scene":
+		var scenes := []
+		_scenes("res://",scenes)
+		scenes.sort()
+		return scenes
 	var root := _scene_root()
 	var result: Array = []
 	if root == null:
@@ -287,7 +312,7 @@ func _candidates(kind: String) -> Array:
 
 func _target_options(picker: OptionButton, kind: String, path: String, optional: bool) -> void:
 	picker.clear()
-	picker.add_item("Без звука" if optional else "Выберите узел…")
+	picker.add_item("Без звука" if optional else ("Выберите сцену…" if kind == "scene" else "Выберите узел…"))
 	picker.set_item_metadata(0, "")
 	for relative in _candidates(kind):
 		picker.add_item(relative)
@@ -328,6 +353,7 @@ func _door_example() -> void:
 	_choose(_when, "enter")
 	_choose(_condition, "item")
 	_condition_value.text = "red_key"
+	_minimum.value = 1
 	_add_row("yes", "open", "", _suggest("open", ["door", "двер", "ворот"]))
 	_add_row("yes", "sound", "", _suggest("sound", ["door", "двер"]), true)
 	_add_row("yes", "take", "red_key")
@@ -339,6 +365,7 @@ func _send() -> void:
 	if _graph == null:
 		return
 	var spec := {"when": _key(_when), "condition": _key(_condition), "value": _condition_value.text.strip_edges(), "action": _key(_input_action), "yes": [], "no": []}
+	if spec.condition == "item": spec.minimum = int(_minimum.value)
 	if spec.condition != "always" and spec.value.is_empty():
 		_error("Укажите группу или предмет для условия.")
 		return

@@ -49,9 +49,45 @@ static func reason(emitter: RefCounted, node_id: int, indent: String, out: Array
 	if not emitter._graph.designer.is_empty():
 		out.append("%sif OS.is_debug_build() and EngineDebugger.is_active(): _nf_reason(%d, %s)" % [indent, node_id, expression])
 
+## Removing a scene from body_entered would mutate the physics server while it flushes queries.
+static func transition(emitter: RefCounted, indent: String, out: Array[String], path: String) -> void:
+	if not emitter._graph.designer.is_empty():
+		out.append(indent + "get_tree().paused = false")
+		out.append(indent + "Input.mouse_mode = Input.MOUSE_MODE_VISIBLE")
+	if path.is_empty():
+		out.append(indent + "get_tree().reload_current_scene.call_deferred()")
+	else:
+		out.append(indent + "get_tree().change_scene_to_file.call_deferred(" + JSON.stringify(path) + ")")
+
 static func emit(emitter: RefCounted, n: Dictionary, indent: String, out: Array[String]) -> void:
 	var p: Dictionary = n.props
 	var target: String = emitter._next_tmp("who")
+	match n.type:
+		"designer/visitor":
+			out.append(indent + "var %s: Node = null" % target)
+			out.append(indent + "for candidate in get_overlapping_bodies():")
+			out.append(indent + "\tif candidate.is_in_group(%s):" % JSON.stringify(str(p.get("group","player"))))
+			out.append(indent + "\t\t%s = candidate" % target)
+			out.append(indent + "\t\tbreak")
+			out.append(indent + "if not is_instance_valid(%s): return" % target)
+			out.append(indent + "get_viewport().set_input_as_handled()")
+			emitter._exec_outputs["%d.body" % n.id] = target
+			reason(emitter,n.id,indent,out,'"Взаимодействие · " + str(%s.name)' % target)
+			return
+		"designer/pause":
+			emitter._ready_hooks.append("\tprocess_mode = Node.PROCESS_MODE_ALWAYS\n\thide()")
+			out.append(indent + "get_tree().paused = not get_tree().paused")
+			out.append(indent + "visible = get_tree().paused")
+			out.append(indent + "if visible: set_meta(\"_nf_mouse\", Input.mouse_mode)")
+			out.append(indent + "Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if visible else int(get_meta(\"_nf_mouse\", Input.MOUSE_MODE_VISIBLE))")
+			return
+		"designer/quit":
+			out.append(indent + "get_tree().quit()")
+			return
+		"designer/toggle":
+			out.append(indent + "var %s := get_node_or_null(%s)" % [target, JSON.stringify(str(p.get("visible_path","")))])
+			out.append(indent + 'if %s != null and "visible" in %s: %s.set("visible", not %s.get("visible"))' % [target,target,target,target])
+			return
 	var arg := "self"
 	if not emitter._graph.get_input_connection(n.id, "target").is_empty():
 		arg = emitter._eval_input(n, "target", T.NODE)
@@ -67,6 +103,11 @@ static func emit(emitter: RefCounted, n: Dictionary, indent: String, out: Array[
 	var step := indent + "\t"
 	var message := ""
 	match n.type:
+		"designer/quantity":
+			var label: String = emitter._next_tmp("label")
+			out.append(step + "var %s := get_node_or_null(%s) as Label" % [label, JSON.stringify(str(p.get("label_path","")))])
+			out.append(step + 'if %s: %s.text = str(int(%s.get_meta("_nf_items", {}).get(%s, 0)))' % [label,label,target,JSON.stringify(str(p.get("item","key")))])
+			message = '"Обновлено количество предметов"'
 		"designer/inventory", "designer/item":
 			var bag: String = emitter._next_tmp("bag")
 			var item := str(p.get("item", "" if n.type == "designer/inventory" else "red_key")).strip_edges()

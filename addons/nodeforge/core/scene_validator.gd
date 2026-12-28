@@ -6,6 +6,7 @@ const Registry = preload("res://addons/nodeforge/core/node_registry.gd")
 const T = preload("res://addons/nodeforge/core/graph_types.gd")
 
 const NODE_PATHS := {
+	"visible_path":["CanvasItem","Node3D"],
 	"door_path": ["Node3D"], "audio_path": ["AudioStreamPlayer", "AudioStreamPlayer2D", "AudioStreamPlayer3D"],
 	"area_path": ["Area3D", "Area2D"], "agent_path": ["NavigationAgent3D"],
 	"anim_path": ["AnimationPlayer"], "button_path": ["BaseButton"],
@@ -190,6 +191,10 @@ static func validate(graph: RefCounted, host: Node, scene_root: Node) -> Array:
 		if kind == "game/register_sliding_door" and groups.has(group):
 			if not groups[group].any(func(member): return member is Node3D):
 				issues.append(_issue(id, "Для двери нужен игрок типа Node3D. Добавьте персонажа в группу «%s»." % group, "warning"))
+		if kind == "designer/visitor" and (host is Area3D or host is Area2D):
+			_check_area(issues,id,host)
+			if not groups.has("player"):
+				issues.append(_issue(id,"Для взаимодействия добавьте персонажа в группу player.","warning","assign_player"))
 		if kind in ["move/wasd_character", "move/topdown_2d_wasd", "move/platformer_2d", "body2d/move_and_slide", "body3d/move_and_slide"]:
 			if not checked_movement_shape and (host is CharacterBody3D or host is CharacterBody2D):
 				checked_movement_shape = true
@@ -208,6 +213,8 @@ static func validate(graph: RefCounted, host: Node, scene_root: Node) -> Array:
 					issues.append(_issue(id, "Путь «%s» от «%s» не ведёт к узлу %s в этой сцене. Выберите нужный узел или проверьте его создание при запуске." % [path, host.name, " / ".join(types)], "warning"))
 				elif not types.any(func(t): return node.is_class(t)):
 					issues.append(_issue(id, "Для «%s» нужен узел типа %s. Сейчас выбран «%s» (%s)." % [key, " / ".join(types), node.name, node.get_class()]))
+				elif key == "anim_path" and kind == "anim/play" and not node.has_animation(str(props.get("anim_name",""))):
+					issues.append(_issue(id,"Выберите существующую анимацию в «%s»." % node.name))
 				elif key == "area_path":
 					_check_area(issues, id, node)
 		if kind == "scene/call_group":

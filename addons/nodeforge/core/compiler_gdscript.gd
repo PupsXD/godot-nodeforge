@@ -442,7 +442,7 @@ func _emit_exec_chain(node_id: int, indent: String, out: Array[String], depth: i
 			out.append("%sif OS.is_debug_build(): _nf_dbg_hit(%d, false)" % [indent, node_id])
 
 	match ntype:
-		"designer/item", "designer/inventory", "designer/open", "designer/play":
+		"designer/visitor", "designer/quantity", "designer/toggle", "designer/pause", "designer/quit", "designer/item", "designer/inventory", "designer/open", "designer/play":
 			DesignerRuntime.emit(self, node, indent, out)
 		"designer/dash", "designer/stamina":
 			preload("res://addons/nodeforge/designer/abilities.gd").emit(self, node, indent, out)
@@ -1823,9 +1823,9 @@ add_to_group(%s)""" % [_eval_input(node, "radius", T.FLOAT), JSON.stringify(play
 			out.append("%semit_signal(%s, %s)" % [indent, JSON.stringify(sname), _eval_input(node, "arg", T.VARIANT)])
 		"scene/change_scene":
 			var sp := str(props.get("scene_path", "res://scenes/main.tscn"))
-			out.append("%sif not %s.is_empty(): get_tree().change_scene_to_file(%s)" % [indent, JSON.stringify(sp), JSON.stringify(sp)])
+			DesignerRuntime.transition(self, indent, out, sp)
 		"scene/reload_scene":
-			out.append("%sget_tree().reload_current_scene()" % indent)
+			DesignerRuntime.transition(self, indent, out, "")
 		"scene/set_time_scale":
 			var scl := _eval_input(node, "scale", T.FLOAT)
 			var ptree := bool(props.get("pause_tree", false))
@@ -1973,7 +1973,7 @@ func _eval_output_body(node_id: int, port_name: String, key: String) -> String:
 			return "self"
 		"designer/has_item":
 			var actor := _eval_input(node, "target", T.NODE) if not _graph.get_input_connection(node_id, "target").is_empty() else "self"
-			return '(is_instance_valid(%s) and int((%s).get_meta("_nf_items", {}).get(%s, 0)) > 0)' % [actor,actor,JSON.stringify(str(props.get("item","red_key")))]
+			return '(is_instance_valid(%s) and int((%s).get_meta("_nf_items", {}).get(%s, 0)) >= %d)' % [actor,actor,JSON.stringify(str(props.get("item","red_key"))),maxi(1,int(props.get("minimum",1)))]
 		"var/get":
 			var vname := T.sanitize_ident(str(props.get("var_name", "")), "")
 			if vname.is_empty():

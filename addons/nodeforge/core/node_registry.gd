@@ -518,9 +518,23 @@ static func get_static_defs() -> Dictionary:
 	_reg(d, "designer/inventory", "Инвентарь", "Designer", "exec",
 		[_pin("in", "", T.EXEC)], [_pin("out", "", T.EXEC)],
 		[_prop("item", "На старте", "string", ""), _prop("count", "Кол-во", "int", 1)], C_GAME, "Хранит количество предметов у этого объекта.", "inventory")
+	_reg(d, "designer/visitor", "Игрок внутри зоны", "Designer", "exec",
+		[_pin("in", "", T.EXEC)], [_pin("out", "В зоне", T.EXEC), _pin("body", "Игрок", T.NODE)],
+		[_prop("group","Группа","string","player")], C_GAME, "Продолжить, если игрок внутри Area3D или Area2D.", "zone interact area")
+	_reg(d, "designer/quantity", "Показать количество", "Designer", "exec",
+		[_pin("in","",T.EXEC),_pin("target","У кого",T.NODE)], [_pin("out","",T.EXEC)],
+		[_prop("item","Предмет","string","key"),_prop("label_path","Надпись","string","")], C_GAME, "Количество предметов на HUD.", "inventory count label")
+	_reg(d, "designer/toggle", "Переключить видимость", "Designer", "exec",
+		[_pin("in","",T.EXEC)], [_pin("out","",T.EXEC)], [_prop("visible_path","Объект","string","")],
+		C_GAME, "Включить или отключить видимость объекта.", "toggle visibility light")
+	_reg(d, "designer/pause", "Пауза с меню", "Designer", "exec",
+		[_pin("in","",T.EXEC)], [_pin("out","",T.EXEC)], [],
+		C_GAME, "Переключить паузу, показать этот Control и освободить курсор.", "pause resume menu")
+	_reg(d, "designer/quit", "Завершить игру", "Designer", "exec",
+		[_pin("in","",T.EXEC)], [_pin("out","",T.EXEC)], [], C_GAME, "Закрыть игру.", "quit exit")
 	_reg(d, "designer/has_item", "Есть предмет?", "Designer", "pure",
 		[_pin("target", "У кого", T.NODE)], [_pin("value", "Есть", T.BOOL)],
-		[_prop("item", "Предмет", "string", "red_key")], C_GAME, "Проверить инвентарь.", "key inventory")
+		[_prop("item", "Предмет", "string", "red_key"), _prop("minimum","Не меньше","int",1)], C_GAME, "Проверить инвентарь.", "key inventory")
 	_reg(d, "designer/item", "Изменить инвентарь", "Designer", "exec",
 		[_pin("in", "", T.EXEC), _pin("target", "У кого", T.NODE)], [_pin("out", "", T.EXEC)],
 		[_prop("item", "Предмет", "string", "red_key"), _prop("count", "Изменение", "int", 1)], C_GAME, "Положительное число добавляет предмет, отрицательное забирает.", "give remove item")
