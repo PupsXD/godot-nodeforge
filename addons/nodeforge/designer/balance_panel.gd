@@ -8,6 +8,7 @@ signal instance_requested(values: Dictionary)
 const Store = preload("res://addons/nodeforge/designer/balance_store.gd")
 const NFTheme = preload("res://addons/nodeforge/editor/nf_theme.gd")
 const LABELS := {
+	"sensitivity": "Чувствительность мыши",
 	"speed": "Скорость", "move_speed": "Скорость движения", "walk_speed": "Скорость ходьбы",
 	"sprint_speed": "Скорость бега", "jump_force": "Сила прыжка", "gravity": "Гравитация",
 	"max_hp": "Запас здоровья", "damage": "Урон", "dash_distance": "Дальность рывка",

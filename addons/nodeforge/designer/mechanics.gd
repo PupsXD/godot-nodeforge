@@ -6,6 +6,8 @@ const Templates = preload("res://addons/nodeforge/core/graph_templates.gd")
 const Validator = preload("res://addons/nodeforge/core/graph_validator.gd")
 
 const CATALOG := {
+	"fps_walk": ["Ходьба от первого лица", "CharacterBody3D", "WASD и бег без поворота тела. Добавьте обзор на дочернюю Camera3D", "move/wasd_character"],
+	"fps_look": ["Обзор от первого лица", "Camera3D", "Захват мыши и поворот родительского персонажа", "cam/first_person_look"],
 	"movement": ["Движение", "CharacterBody3D", "WASD, бег и прыжок", "move/wasd_character"],
 	"health": ["Здоровье", "Node", "Урон, реакция и смерть", "game/health_damage"],
 	"trap": ["Зона урона", "Area3D", "Удар при входе игрока", "phys/apply_impulse"],
@@ -56,6 +58,20 @@ static func add(g: RefCounted, key: String) -> Dictionary:
 	if TEMPLATES.has(key):
 		part = Templates.create_from_template(TEMPLATES[key], "recipe", g.base_class)
 	match key:
+		"fps_walk":
+			part = Templates.create_from_template("player_simple","recipe",g.base_class)
+			var walk := find(part,"move/wasd_character")
+			walk.props.face_move_dir = false
+			walk.inputs.jump_force = 0.0
+			_expose(part,"move/wasd_character","speed","speed",3.0,265)
+			_expose(part,"move/wasd_character","sprint_speed","sprint_speed",5.5,435)
+		"fps_look":
+			var ready: Dictionary = part.add_node("event/ready",Vector2(40,70))
+			var lock: Dictionary = part.add_node("input/set_mouse_mode",Vector2(380,70),{"mode":"captured"})
+			var look: Dictionary = part.add_node("cam/first_person_look",Vector2(730,70),{"rmb_only":false},{"max_pitch":82.0})
+			part.add_connection(ready.id,"out",lock.id,"in",true)
+			part.add_connection(lock.id,"out",look.id,"in",true)
+			_expose(part,"cam/first_person_look","sensitivity","sensitivity",0.0025,335)
 		"movement":
 			_expose(part, "move/wasd_character", "speed", "speed", 8, 245)
 			_expose(part, "move/wasd_character", "sprint_speed", "sprint_speed", 13, 410)

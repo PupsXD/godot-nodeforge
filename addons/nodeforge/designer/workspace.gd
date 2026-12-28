@@ -373,6 +373,8 @@ func refresh() -> void:
 		var entry: Array = Mechanics.CATALOG[key]
 		var known := Mechanics.find(g, entry[3])
 		if not known.is_empty():
+			if key in ["movement","fps_walk"] and (key == "fps_walk") != records.has("fps_walk"):
+				continue
 			var go := _row(_installed,entry[0],entry[2],UI.TEXT_PRIMARY,"В граф",open_graph.emit.bind(known.id),key)
 			if records.has(key):
 				_part_actions(go,records[key])

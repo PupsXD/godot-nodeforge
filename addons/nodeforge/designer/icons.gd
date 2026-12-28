@@ -2,6 +2,8 @@
 extends RefCounted
 ## Small, self-contained line icons. No imported assets or Editor-only theme required.
 const PATHS := {
+	"fps_look":"M2 12Q12 -3 22 12Q12 27 2 12ZM15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0",
+	"fps_walk":"M6 20l6-17 6 17-6-4z",
 	"movement":"M12 3v18M3 12h18M8 7l4-4 4 4M8 17l4 4 4-4M7 8l-4 4 4 4M17 8l4 4-4 4",
 	"health":"M12 21L3.8 13C-2 6 7 0 12 6C17 0 26 6 20.2 13ZM9 12h6M12 9v6",
 	"inventory":"M3 7l9-4 9 4v10l-9 4-9-4zM3 7l9 4 9-4M12 11v10M7.5 5l9 4v4",

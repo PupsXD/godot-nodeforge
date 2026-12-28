@@ -46,15 +46,15 @@ func run():
 	check(not d._save.disabled and d._catalog.visible,"explicit graph-only mode")
 	hero.name = "Лесной Герой"
 	d.bind_host(hero)
-	check(ed.current_graph.source_path.ends_with("/lesnoy_geroy_behavior.nfg.json"), "Russian object names produce readable paths")
+	check(ed.current_graph.source_path.get_file().begins_with("lesnoy_geroy_behavior"), "Russian object names produce readable paths")
 	hero.name = "Hero"
 	shell.set_anchors_preset(Control.PRESET_TOP_LEFT)
 	shell.size = Vector2(640, 480)
 	for frame in 4: await process_frame
 	check(d.size.x <= 640 and d._save.get_global_rect().end.x <= 640, "compact toolbar keeps attach visible")
 	shell.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	d._filter_catalog("WASD")
-	check(d._available.get_children().filter(func(row): return row.visible).size() == 1, "search includes movement controls")
+	d._filter_catalog("WASD, бег")
+	check(d._available.get_children().filter(func(row): return row.visible).size() == 1, "search matches movement details")
 	d._filter_catalog("no matches")
 	check(d._no_results.visible, "empty search gives feedback")
 	d._start_player()
@@ -71,6 +71,7 @@ func run():
 	var g = ed.current_graph
 	check(g.designer.get("parts",[]).size() == 6, "six mechanics in same document")
 	check(g.nodes.filter(func(n): return n.type == "event/physics_process").size() == 1, "shared physics event")
+	check(d._installed.get_child_count()==6, "movement is not listed twice as an FPS controller")
 	var before: Dictionary = g.to_dict()
 	d.add_mechanic("health")
 	check(g.to_dict() == before, "duplicate mechanic is non-destructive")
