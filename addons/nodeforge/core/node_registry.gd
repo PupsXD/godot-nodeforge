@@ -1134,6 +1134,14 @@ static func get_dynamic_classdb_defs(base_class: String) -> Dictionary:
 		var args: Array = m.get("args", [])
 		if args.size() > 4:
 			continue
+		var has_unsupported_arg := false
+		for a in args:
+			var vt: int = int(a.get("type", TYPE_NIL))
+			if vt not in [TYPE_NIL, TYPE_BOOL, TYPE_INT, TYPE_FLOAT, TYPE_STRING, TYPE_STRING_NAME, TYPE_VECTOR2, TYPE_VECTOR3, TYPE_COLOR, TYPE_NODE_PATH, TYPE_ARRAY, TYPE_DICTIONARY, TYPE_OBJECT]:
+				has_unsupported_arg = true
+				break
+		if has_unsupported_arg:
+			continue
 		seen_methods[mname] = true
 		var ret_info: Dictionary = m.get("return", {})
 		var ret_type := T.godot_variant_type_to_nf(int(ret_info.get("type", TYPE_NIL)))

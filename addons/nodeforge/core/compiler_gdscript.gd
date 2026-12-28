@@ -24,6 +24,8 @@ var _uses_shake_trigger: bool = false
 var _has_process_event: bool = false
 var _exec_outputs: Dictionary = {} # "node_id.port" -> local var name
 var _event_outputs: Dictionary = {} # "node_id.port" -> arg expr
+var _eval_depth: int = 0
+var _eval_stack: Dictionary = {}
 var _tmp_counter: int = 0
 
 func compile(graph: RefCounted) -> Dictionary:
@@ -43,6 +45,8 @@ func compile(graph: RefCounted) -> Dictionary:
 	_uses_shake_trigger = false
 	_has_process_event = false
 	_exec_outputs.clear()
+	_eval_depth = 0
+	_eval_stack.clear()
 	_event_outputs.clear()
 	_tmp_counter = 0
 
@@ -1327,7 +1331,8 @@ func _emit_exec_chain(node_id: int, indent: String, out: Array[String], depth: i
 						ret_type = pin.type
 				if has_ret:
 					var tmp := _next_tmp("res")
-					out.append("%svar %s: %s = %s(%s)" % [indent, tmp, T.gd_type(ret_type), mname, ", ".join(args_str)])
+					var gdt := "Variant" if ret_type == T.NODE else T.gd_type(ret_type)
+					out.append("%svar %s: %s = %s(%s)" % [indent, tmp, gdt, mname, ", ".join(args_str)])
 					_exec_outputs["%d.return" % node_id] = tmp
 				else:
 					out.append("%s%s(%s)" % [indent, mname, ", ".join(args_str)])
@@ -1355,11 +1360,19 @@ func _eval_input(node: Dictionary, pin_name: String, expected_type: String) -> S
 			return _format_literal(pin.get("default"), expected_type)
 	return _format_literal(T.default_value(expected_type), expected_type)
 
-func _eval_output(node_id: int, port_name: String, depth: int) -> String:
-	if depth > 48:
+func _eval_output(node_id: int, port_name: String, _depth: int = 0) -> String:
+	var key := "%d.%s" % [node_id, port_name]
+	if _eval_depth > 48 or _eval_stack.has(key):
 		_errors.append("Expression cycle detected at node %d" % node_id)
 		return "0"
-	var key := "%d.%s" % [node_id, port_name]
+	_eval_depth += 1
+	_eval_stack[key] = true
+	var res := _eval_output_body(node_id, port_name, key)
+	_eval_stack.erase(key)
+	_eval_depth -= 1
+	return res
+
+func _eval_output_body(node_id: int, port_name: String, key: String) -> String:
 	if _event_outputs.has(key):
 		return str(_event_outputs[key])
 	if _exec_outputs.has(key):

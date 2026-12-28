@@ -24,6 +24,8 @@ var _need_res_helper: bool = false
 var _need_is_type_helper: bool = false
 var _exec_outputs: Dictionary = {}
 var _event_outputs: Dictionary = {}
+var _eval_depth: int = 0
+var _eval_stack: Dictionary = {}
 var _tmp_counter: int = 0
 
 func compile(graph: RefCounted) -> Dictionary:
@@ -43,6 +45,8 @@ func compile(graph: RefCounted) -> Dictionary:
 	_need_dict_helper = false
 	_need_res_helper = false
 	_need_is_type_helper = false
+	_eval_depth = 0
+	_eval_stack.clear()
 	_exec_outputs.clear()
 	_event_outputs.clear()
 	_tmp_counter = 0
@@ -941,7 +945,8 @@ func _emit_exec_chain(node_id: int, indent: String, out: Array[String], depth: i
 	if not next_link.is_empty():
 		_emit_exec_chain(int(next_link.to_node), indent, out, depth + 1)
 
-func _get_output_port_type(node_id: int, port_name: String) -> String:
+func _get_output_port_type(node_id: int, port_name: String, depth: int = 0) -> String:
+	if depth > 24: return T.VARIANT
 	var n: Dictionary = _graph.find_node(node_id)
 	if n.is_empty(): return T.VARIANT
 	var ntype := str(n.get("type", ""))
@@ -950,7 +955,7 @@ func _get_output_port_type(node_id: int, port_name: String) -> String:
 		return str(vdef.get("type", T.VARIANT))
 	if ntype == "util/reroute":
 		var rc: Dictionary = _graph.get_input_connection(node_id, "in")
-		return _get_output_port_type(int(rc.from_node), str(rc.from_port)) if not rc.is_empty() else T.VARIANT
+		return _get_output_port_type(int(rc.from_node), str(rc.from_port), depth + 1) if not rc.is_empty() else T.VARIANT
 	var def := Registry.get_def(ntype, str(_graph.base_class))
 	for op in def.get("outputs", []):
 		if str(op.name) == port_name:
@@ -985,9 +990,19 @@ func _eval_input(node: Dictionary, pin_name: String, expected_type: String) -> S
 			return _format_literal(pin.get("default"), expected_type)
 	return _format_literal(T.default_value(expected_type), expected_type)
 
-func _eval_output(node_id: int, port_name: String, depth: int) -> String:
-	if depth > 48: return "0f"
+func _eval_output(node_id: int, port_name: String, _depth: int = 0) -> String:
 	var key := "%d.%s" % [node_id, port_name]
+	if _eval_depth > 48 or _eval_stack.has(key):
+		_errors.append("Expression cycle detected at node %d" % node_id)
+		return "0f"
+	_eval_depth += 1
+	_eval_stack[key] = true
+	var res := _eval_output_body(node_id, port_name, key)
+	_eval_stack.erase(key)
+	_eval_depth -= 1
+	return res
+
+func _eval_output_body(node_id: int, port_name: String, key: String) -> String:
 	if _event_outputs.has(key): return str(_event_outputs[key])
 	if _exec_outputs.has(key): return str(_exec_outputs[key])
 

@@ -32,6 +32,8 @@ var _cel_spec_lit: String = "0.65"
 var _frag_stmts: Array[String] = []
 var _vert_stmts: Array[String] = []
 var _cache: Dictionary = {} # "stage:node_id.port" -> { "expr": String, "type": String }
+var _eval_depth: int = 0
+var _eval_stack: Dictionary = {}
 var _tmp_id: int = 0
 
 func compile(model: RefCounted, solo_node_id: int = -1) -> Dictionary:
@@ -57,6 +59,8 @@ func compile(model: RefCounted, solo_node_id: int = -1) -> Dictionary:
 	_frag_stmts.clear()
 	_vert_stmts.clear()
 	_cache.clear()
+	_eval_depth = 0
+	_eval_stack.clear()
 	_tmp_id = 0
 
 	var out_node: Dictionary = model.find_output_node()
@@ -555,14 +559,21 @@ func _eval_input(node: Dictionary, pin_name: String, expected_t: String, stage: 
 			return {"expr": ST.format_glsl_literal(p.get("default"), expected_t), "type": expected_t}
 	return {"expr": ST.format_glsl_literal(ST.default_value(expected_t), expected_t), "type": expected_t}
 
-func _eval_output(node_id: int, port_name: String, stage: String, depth: int) -> Dictionary:
-	if depth > 48:
-		_errors.append("Shader cycle detected at node %d" % node_id)
-		return {"expr": "0.0", "type": ST.FLOAT}
+func _eval_output(node_id: int, port_name: String, stage: String, _depth: int = 0) -> Dictionary:
 	var key := "%s:%d.%s" % [stage, node_id, port_name]
 	if _cache.has(key):
 		return _cache[key]
+	if _eval_depth > 48 or _eval_stack.has(key):
+		_errors.append("Shader cycle detected at node %d" % node_id)
+		return {"expr": "0.0", "type": ST.FLOAT}
+	_eval_depth += 1
+	_eval_stack[key] = true
+	var out := _eval_output_body(node_id, port_name, stage, key)
+	_eval_stack.erase(key)
+	_eval_depth -= 1
+	return out
 
+func _eval_output_body(node_id: int, port_name: String, stage: String, key: String) -> Dictionary:
 	var node: Dictionary = _model.find_node(node_id)
 	if node.is_empty():
 		return {"expr": "0.0", "type": ST.FLOAT}
@@ -1475,7 +1486,7 @@ func _eval_output(node_id: int, port_name: String, stage: String, depth: int) ->
 			if conn.is_empty():
 				_emit_stmt(stage, "vec4 %s = vec4(1.0);" % tsamp)
 			else:
-				var tres := _eval_output(int(conn.from_node), str(conn.from_port), stage, depth + 1)
+				var tres := _eval_output(int(conn.from_node), str(conn.from_port), stage, 0)
 				_emit_stmt(stage, "vec4 %s = texture(%s, %s);" % [tsamp, str(tres.expr), uv])
 			_cache["%s:%d.color" % [stage, node_id]] = {"expr": "%s.rgb" % tsamp, "type": ST.COLOR}
 			_cache["%s:%d.alpha" % [stage, node_id]] = {"expr": "%s.a" % tsamp, "type": ST.FLOAT}
@@ -1492,7 +1503,7 @@ func _eval_output(node_id: int, port_name: String, stage: String, depth: int) ->
 			if conn.is_empty():
 				_emit_stmt(stage, "vec3 %s = vec3(1.0);" % tcol)
 			else:
-				var tres := _eval_output(int(conn.from_node), str(conn.from_port), stage, depth + 1)
+				var tres := _eval_output(int(conn.from_node), str(conn.from_port), stage, 0)
 				var tn := str(tres.expr)
 				_emit_stmt(stage, "vec3 %s = pow(abs(normalize(_nf_world_normal)), vec3(max(0.5, %s)));" % [tb, sh])
 				_emit_stmt(stage, "%s /= max(0.0001, %s.x + %s.y + %s.z);" % [tb, tb, tb, tb])
