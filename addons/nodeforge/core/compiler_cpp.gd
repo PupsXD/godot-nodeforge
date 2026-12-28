@@ -22,6 +22,12 @@ var _exec_outputs: Dictionary = {}
 var _event_outputs: Dictionary = {}
 var _eval_depth: int = 0
 var _eval_stack: Dictionary = {}
+var _current_fn_return_type: String = "void"
+var _subgraph_map: Dictionary = {}
+var _subgraph_decls: Array[String] = []
+var _subgraph_defs: Array[String] = []
+var _subgraph_stack: Dictionary = {}
+var _cur_cls_name: String = "NodeForgeClass"
 var _tmp_counter: int = 0
 
 func compile(graph: RefCounted) -> Dictionary:
@@ -42,10 +48,17 @@ func compile(graph: RefCounted) -> Dictionary:
 	_event_outputs.clear()
 	_eval_depth = 0
 	_eval_stack.clear()
+	_current_fn_return_type = "void"
+	_subgraph_map.clear()
+	_subgraph_decls.clear()
+	_subgraph_defs.clear()
+	if not str(graph.source_path).is_empty():
+		_subgraph_stack[str(graph.source_path)] = true
 	_tmp_counter = 0
 
 	var raw_cls := str(graph.class_name_str).strip_edges()
 	var cls_name: String = T.to_pascal_case(raw_cls if not raw_cls.is_empty() else str(graph.graph_name))
+	_cur_cls_name = cls_name
 	var base_hdr: String = _godot_cpp_header(str(graph.base_class))
 	var hdr_file: String = str(graph.output_path).get_file().get_basename() + ".h"
 
@@ -64,12 +77,17 @@ func compile(graph: RefCounted) -> Dictionary:
 		var ntype := str(n.get("type", ""))
 		if ntype == "event/on_key_pressed":
 			_compile_key_event(n)
-		elif ntype.begins_with("event/"):
+		elif ntype.begins_with("event/") or ntype == "fn/define":
 			var pair := _compile_event(n, cls_name)
 			if ntype == "event/ready" and ready_idx < 0:
 				ready_idx = method_defs.size()
 			method_decls.append(pair["decl"])
 			method_defs.append(pair["def"])
+
+	for sgd in _subgraph_decls:
+		method_decls.append(sgd)
+	for sgf in _subgraph_defs:
+		method_defs.append(sgf)
 
 	if not _ready_hooks.is_empty():
 		var hk := "\n".join(_ready_hooks)
@@ -217,16 +235,98 @@ func _compile_key_event(evt_node: Dictionary) -> void:
 		_emit_exec_chain(int(next_link.to_node), "\t\t", stmts, 0)
 	_input_blocks.append("\tif (event->is_action_pressed(%s)) {\n%s\n\t}" % [JSON.stringify(action), "\n".join(stmts)])
 
-func _compile_event(evt_node: Dictionary, cls_name: String) -> Dictionary:
+func _cpp_param_decl(ptype: String, pname: String) -> String:
+	var ct := T.cpp_type(ptype)
+	if ptype in [T.STRING, T.VEC2, T.VEC3, T.COLOR, T.VARIANT, T.ARRAY, T.DICT, T.NODE_PATH]:
+		return "const %s& %s = %s" % [ct, pname, _format_literal(T.default_value(ptype), ptype)]
+	return "%s %s = %s" % [ct, pname, _format_literal(T.default_value(ptype), ptype)]
+
+func _cpp_param_def(ptype: String, pname: String) -> String:
+	var ct := T.cpp_type(ptype).replace("godot::", "")
+	if ptype in [T.STRING, T.VEC2, T.VEC3, T.COLOR, T.VARIANT, T.ARRAY, T.DICT, T.NODE_PATH]:
+		return "const %s& %s" % [ct, pname]
+	return "%s %s" % [ct, pname]
+
+func _find_fn_def(fname: String) -> Dictionary:
+	var clean := T.sanitize_ident(fname, "")
+	for n in _graph.nodes:
+		if str(n.get("type", "")) == "fn/define":
+			var p: Dictionary = n.get("props", {})
+			if T.sanitize_ident(str(p.get("func_name", "")), "") == clean:
+				return p
+	return {}
+
+func _ensure_subgraph_cpp(sg_path: String, entry_func: String) -> Dictionary:
+	var key := "%s#%s" % [sg_path, entry_func]
+	if _subgraph_map.has(key):
+		return _subgraph_map[key]
+	if sg_path.is_empty() or not FileAccess.file_exists(sg_path):
+		return {}
+	if _subgraph_stack.has(sg_path):
+		_errors.append("Recursive SubGraph cycle detected: %s" % sg_path)
+		return {}
+	var GraphModelRef = load("res://addons/nodeforge/core/graph_model.gd")
+	var sub_g = GraphModelRef.load_from_file(sg_path)
+	if sub_g == null:
+		return {}
+	var target_node: Dictionary = {}
+	for n in sub_g.nodes:
+		if str(n.get("type", "")) == "fn/define":
+			var fnm := str(n.get("props", {}).get("func_name", ""))
+			if entry_func.is_empty() or fnm == entry_func:
+				target_node = n; break
+	if target_node.is_empty():
+		return {}
+	var p: Dictionary = target_node.get("props", {})
+	var slug := T.sanitize_ident(sg_path.get_file().get_basename().get_basename() + "_" + str(p.get("func_name", "fn")), "sub_fn")
+	var sub_name := "_nf_sub_%s" % slug
+	var child = get_script().new()
+	child._graph = sub_g
+	child._cur_cls_name = _cur_cls_name
+	child._subgraph_stack = _subgraph_stack.duplicate()
+	child._subgraph_stack[sg_path] = true
+	var pair: Dictionary = child._compile_event(target_node, _cur_cls_name, sub_name)
+	for e in child._errors: _errors.append(str(e))
+	for inc in child._extra_includes: _extra_includes[inc] = true
+	for sd in child._subgraph_decls: _subgraph_decls.append(sd)
+	for sf in child._subgraph_defs: _subgraph_defs.append(sf)
+	if child._need_load_helper: _need_load_helper = true
+	_subgraph_decls.append(str(pair["decl"]))
+	_subgraph_defs.append(str(pair["def"]))
+	var info := {
+		"name": sub_name,
+		"return_type": str(p.get("return_type", "float")),
+		"a_type": str(p.get("a_type", "float")),
+		"b_type": str(p.get("b_type", "float")),
+		"c_type": str(p.get("c_type", "Variant")),
+	}
+	_subgraph_map[key] = info
+	return info
+
+func _compile_event(evt_node: Dictionary, cls_name: String, override_fn_name: String = "") -> Dictionary:
 	var nid := int(evt_node.get("id", 0))
 	var ntype := str(evt_node.get("type", ""))
 	var props: Dictionary = evt_node.get("props", {})
 	_exec_outputs.clear()
 	_event_outputs.clear()
+	_current_fn_return_type = str(props.get("return_type", "float")) if ntype == "fn/define" else "void"
 
 	var decl := ""
 	var def_sig := ""
 	match ntype:
+		"fn/define":
+			var fname := override_fn_name if not override_fn_name.is_empty() else T.sanitize_ident(str(props.get("func_name", "calc_damage")), "calc_damage")
+			var rtype := str(props.get("return_type", "float"))
+			var atype := str(props.get("a_type", "float"))
+			var btype := str(props.get("b_type", "float"))
+			var ctype := str(props.get("c_type", "Variant"))
+			var r_decl := "void" if rtype == "void" else T.cpp_type(rtype)
+			var r_def := "void" if rtype == "void" else T.cpp_type(rtype).replace("godot::", "")
+			decl = "%s %s(%s, %s, %s);" % [r_decl, fname, _cpp_param_decl(atype, "a"), _cpp_param_decl(btype, "b"), _cpp_param_decl(ctype, "c")]
+			def_sig = "%s %s::%s(%s, %s, %s) {" % [r_def, cls_name, fname, _cpp_param_def(atype, "a"), _cpp_param_def(btype, "b"), _cpp_param_def(ctype, "c")]
+			_event_outputs["%d.a" % nid] = "a"
+			_event_outputs["%d.b" % nid] = "b"
+			_event_outputs["%d.c" % nid] = "c"
 		"event/ready":
 			decl = "void _ready() override;"
 			def_sig = "void %s::_ready() {" % cls_name
@@ -319,7 +419,12 @@ func _compile_event(evt_node: Dictionary, cls_name: String) -> Dictionary:
 	var next_link: Dictionary = _graph.get_exec_target(nid, "out")
 	if not next_link.is_empty():
 		_emit_exec_chain(int(next_link.to_node), "\t", lines, 0)
+	if _current_fn_return_type != "void":
+		var ends_ret := lines.size() > 1 and lines[lines.size() - 1].strip_edges().begins_with("return")
+		if not ends_ret:
+			lines.append("\treturn %s;" % _format_literal(T.default_value(_current_fn_return_type), _current_fn_return_type))
 	lines.append("}")
+	_current_fn_return_type = "void"
 	return { "decl": decl, "def": "\n".join(lines) }
 
 func _emit_exec_chain(node_id: int, indent: String, out: Array[String], depth: int) -> void:
@@ -946,6 +1051,48 @@ func _emit_exec_chain(node_id: int, indent: String, out: Array[String], depth: i
 			_add_include("godot_cpp/classes/config_file.hpp")
 			var t_cf := _next_tmp("cfg")
 			out.append("%s{ Ref<ConfigFile> %s; %s.instantiate(); %s->load(\"user://savegame.cfg\"); %s->set_value(%s, %s, %s); %s->save(\"user://savegame.cfg\"); }" % [indent, t_cf, t_cf, t_cf, t_cf, JSON.stringify(str(props.get("section", "player"))), JSON.stringify(str(props.get("key", "high_score"))), _eval_input(node, "value", T.VARIANT), t_cf])
+		"fn/return":
+			if bool(props.get("has_value", true)) and _current_fn_return_type != "void":
+				out.append("%sreturn %s;" % [indent, _eval_input(node, "value", _current_fn_return_type)])
+			else:
+				out.append("%sreturn;" % indent)
+			return
+		"fn/call":
+			var fnm := T.sanitize_ident(str(props.get("func_name", "calc_damage")), "calc_damage")
+			var fdef := _find_fn_def(fnm)
+			var tr := _next_tmp("fnr")
+			if not fdef.is_empty():
+				var ea := _eval_input(node, "a", str(fdef.get("a_type", T.FLOAT)))
+				var eb := _eval_input(node, "b", str(fdef.get("b_type", T.FLOAT)))
+				var ec := _eval_input(node, "c", str(fdef.get("c_type", T.VARIANT)))
+				if str(fdef.get("return_type", "void")) == "void":
+					out.append("%s%s(%s, %s, %s);" % [indent, fnm, ea, eb, ec])
+					_exec_outputs["%d.result" % node_id] = "Variant()"
+				else:
+					out.append("%sauto %s = %s(%s, %s, %s);" % [indent, tr, fnm, ea, eb, ec])
+					_exec_outputs["%d.result" % node_id] = tr
+			else:
+				out.append("%sVariant %s = has_method(%s) ? call(%s, %s, %s, %s) : Variant();" % [indent, tr, JSON.stringify(fnm), JSON.stringify(fnm), _eval_input(node, "a", T.VARIANT), _eval_input(node, "b", T.VARIANT), _eval_input(node, "c", T.VARIANT)])
+				_exec_outputs["%d.result" % node_id] = tr
+		"fn/subgraph":
+			var sgp := str(props.get("graph_path", "")).strip_edges()
+			var ef := str(props.get("entry_func", "")).strip_edges()
+			var info := _ensure_subgraph_cpp(sgp, ef)
+			var tr := _next_tmp("sg")
+			if not info.is_empty():
+				var ea := _eval_input(node, "a", str(info.a_type))
+				var eb := _eval_input(node, "b", str(info.b_type))
+				var ec := _eval_input(node, "c", str(info.c_type))
+				if str(info.return_type) == "void":
+					out.append("%s%s(%s, %s, %s);" % [indent, str(info.name), ea, eb, ec])
+					_exec_outputs["%d.result" % node_id] = "Variant()"
+				else:
+					out.append("%sauto %s = %s(%s, %s, %s);" % [indent, tr, str(info.name), ea, eb, ec])
+					_exec_outputs["%d.result" % node_id] = tr
+			else:
+				out.append("%sVariant %s;" % [indent, tr])
+				_exec_outputs["%d.result" % node_id] = tr
+
 		"util/print": out.append("%sUtilityFunctions::print(%s);" % [indent, _eval_input(node, "text", T.STRING)])
 		"util/code_stmt":
 			var raw := str(props.get("code", ""))
@@ -977,6 +1124,15 @@ func _get_output_port_type(node_id: int, port_name: String, depth: int = 0) -> S
 	var n: Dictionary = _graph.find_node(node_id)
 	if n.is_empty(): return T.VARIANT
 	var ntype := str(n.get("type", ""))
+	if ntype == "fn/define":
+		var p: Dictionary = n.get("props", {})
+		if port_name == "a": return str(p.get("a_type", T.FLOAT))
+		if port_name == "b": return str(p.get("b_type", T.FLOAT))
+		if port_name == "c": return str(p.get("c_type", T.VARIANT))
+	if ntype == "fn/call" or ntype == "fn/call_pure":
+		var fdef := _find_fn_def(str(n.get("props", {}).get("func_name", "")))
+		if not fdef.is_empty():
+			return str(fdef.get("return_type", T.VARIANT))
 	if ntype == "var/get" or ntype == "var/set":
 		var vdef: Dictionary = _graph.find_variable(str(n.get("props", {}).get("var_name", "")))
 		return str(vdef.get("type", T.VARIANT))
@@ -1151,6 +1307,20 @@ func _eval_output_body(node_id: int, port_name: String, key: String) -> String:
 			if port_name == "found": return "(get_tree()->get_first_node_in_group(%s) != nullptr)" % JSON.stringify(grp)
 			return "(Object::cast_to<Node3D>(get_tree()->get_first_node_in_group(%s)) ? Object::cast_to<Node3D>(get_tree()->get_first_node_in_group(%s))->get_global_position() : get_global_position())" % [JSON.stringify(grp), JSON.stringify(grp)]
 		"scene/get_node": return "get_node_or_null(%s)" % JSON.stringify(str(props.get("path", "")))
+		"fn/call_pure":
+			var fnm := T.sanitize_ident(str(props.get("func_name", "calc_damage")), "calc_damage")
+			var fdef := _find_fn_def(fnm)
+			if not fdef.is_empty():
+				return "%s(%s, %s, %s)" % [
+					fnm,
+					_eval_input(node, "a", str(fdef.get("a_type", T.FLOAT))),
+					_eval_input(node, "b", str(fdef.get("b_type", T.FLOAT))),
+					_eval_input(node, "c", str(fdef.get("c_type", T.VARIANT))),
+				]
+			return "(has_method(%s) ? call(%s, %s, %s, %s) : Variant())" % [
+				JSON.stringify(fnm), JSON.stringify(fnm),
+				_eval_input(node, "a", T.VARIANT), _eval_input(node, "b", T.VARIANT), _eval_input(node, "c", T.VARIANT)
+			]
 		"util/reroute": return _eval_input(node, "in", T.VARIANT)
 		"util/code_expr":
 			var raw := str(props.get("code", "0"))
@@ -1191,6 +1361,7 @@ func _format_literal(val: Variant, type_name: String) -> String:
 		T.ARRAY: return "godot::Array()"
 		T.DICT: return "godot::Dictionary()"
 		T.NODE: return "nullptr"
+		T.VARIANT: return "godot::Variant()"
 		T.RESOURCE: return "godot::Ref<godot::Resource>()"
 		T.PACKED_SCENE: return "godot::Ref<godot::PackedScene>()"
 		T.TEXTURE2D: return "godot::Ref<godot::Texture2D>()"

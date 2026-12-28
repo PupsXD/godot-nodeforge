@@ -1,13 +1,15 @@
 @tool
 extends EditorPlugin
-## NodeForge v3.0 EditorPlugin — Unified Visual Logic + Visual Shader Studio.
-## Uses only stable public Godot 4 EditorPlugin + GraphEdit + ClassDB APIs
+## NodeForge Studio v7.0 EditorPlugin — Unified Visual Logic + Shader Studio + Particle VFX + Live Debugger.
+## Uses only stable public Godot 4 EditorPlugin + EditorDebuggerPlugin + GraphEdit + ClassDB APIs
 ## so it stays compatible across Godot 4.8 -> 4.9 -> 4.10+ updates.
 
 const Compat = preload("res://addons/nodeforge/core/compat.gd")
 const StudioShell = preload("res://addons/nodeforge/editor/studio_shell.gd")
+const LiveDebugger = preload("res://addons/nodeforge/editor/live_debugger_plugin.gd")
 
 var _studio_panel: Control = null
+var _debugger_plugin: EditorDebuggerPlugin = null
 
 func _enter_tree() -> void:
 	_studio_panel = StudioShell.new()
@@ -17,12 +19,23 @@ func _enter_tree() -> void:
 		main_screen.add_child(_studio_panel)
 	_make_visible(false)
 
+	_debugger_plugin = LiveDebugger.new()
+	_debugger_plugin.node_hit.connect(_on_debugger_node_hit)
+	add_debugger_plugin(_debugger_plugin)
+
 func _exit_tree() -> void:
+	if _debugger_plugin != null:
+		remove_debugger_plugin(_debugger_plugin)
+		_debugger_plugin = null
 	if is_instance_valid(_studio_panel):
 		if _studio_panel.get_parent():
 			_studio_panel.get_parent().remove_child(_studio_panel)
 		_studio_panel.free()
 		_studio_panel = null
+
+func _on_debugger_node_hit(graph_path: String, node_id: int, is_bp: bool, vars_snapshot: Dictionary) -> void:
+	if is_instance_valid(_studio_panel) and _studio_panel.has_method("on_live_debug_hit"):
+		_studio_panel.call("on_live_debug_hit", graph_path, node_id, is_bp, vars_snapshot)
 
 func _has_main_screen() -> bool:
 	return true

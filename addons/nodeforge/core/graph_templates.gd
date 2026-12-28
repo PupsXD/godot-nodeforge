@@ -148,6 +148,13 @@ static func list_templates() -> Array:
 			"desc": "Exports a Weapon Resource & PackedScene prefab in Inspector: reads damage from the .tres asset and spawns projectiles on Fire!",
 		},
 		{
+			"id": "subgraph_damage_calc",
+			"title": "★ SubGraph / Function: Crit Damage Calculator (Reusable!)",
+			"base_class": "Node3D",
+			"default_name": "sub_damage",
+			"desc": "Defines a typed reusable function calc_damage(base, armor, crit) -> float with Return, callable locally or from any other graph via SubGraph!",
+		},
+		{
 			"id": "blank",
 			"title": "Blank Graph (Start From Scratch)",
 			"base_class": "Node3D",
@@ -470,6 +477,32 @@ static func create_from_template(template_id: String, name_str: String, custom_b
 			g.add_connection(int(n_sp.id), "out", int(n_pr.id), "in", true)
 			g.add_connection(int(n_ct.id), "value", int(n_pr.id), "text", false)
 			g.add_group("Equip Resource (.tres) -> Read Damage -> Spawn PackedScene", Vector2(15, 65), Vector2(1130, 480), Color(0.20, 0.50, 0.58, 0.42))
+
+		"subgraph_damage_calc":
+			g.base_class = custom_base_class if not custom_base_class.is_empty() else "Node3D"
+			g.add_function("calc_damage", T.FLOAT, T.FLOAT, T.FLOAT, T.FLOAT)
+			var n_fn: Dictionary = g.add_node("fn/define", Vector2(40, 80), {"func_name": "calc_damage", "return_type": "float", "a_type": "float", "b_type": "float", "c_type": "float"})
+			var n_sub: Dictionary = g.add_node("math/sub", Vector2(360, 140))
+			var n_mul: Dictionary = g.add_node("math/mul", Vector2(640, 160))
+			var n_max: Dictionary = g.add_node("math/max", Vector2(920, 160), {}, {"b": 1.0})
+			var n_ret: Dictionary = g.add_node("fn/return", Vector2(1200, 80), {"has_value": true})
+			g.add_connection(int(n_fn.id), "a", int(n_sub.id), "a", false)
+			g.add_connection(int(n_fn.id), "b", int(n_sub.id), "b", false)
+			g.add_connection(int(n_sub.id), "value", int(n_mul.id), "a", false)
+			g.add_connection(int(n_fn.id), "c", int(n_mul.id), "b", false)
+			g.add_connection(int(n_mul.id), "value", int(n_max.id), "a", false)
+			g.add_connection(int(n_fn.id), "out", int(n_ret.id), "in", true)
+			g.add_connection(int(n_max.id), "value", int(n_ret.id), "value", false)
+
+			var n_rd: Dictionary = g.add_node("event/ready", Vector2(40, 380))
+			var n_cp: Dictionary = g.add_node("fn/call_pure", Vector2(360, 420), {"func_name": "calc_damage"}, {"a": 50.0, "b": 10.0, "c": 2.0})
+			var n_ct: Dictionary = g.add_node("str/concat", Vector2(680, 420), {}, {"a": "Crit Damage = "})
+			var n_pr: Dictionary = g.add_node("util/print", Vector2(980, 380))
+			g.add_connection(int(n_rd.id), "out", int(n_pr.id), "in", true)
+			g.add_connection(int(n_cp.id), "result", int(n_ct.id), "b", false)
+			g.add_connection(int(n_ct.id), "value", int(n_pr.id), "text", false)
+			g.add_group("Reusable Typed Function / SubGraph: calc_damage(a, b, c) -> float", Vector2(15, 35), Vector2(1460, 290), Color(0.18, 0.44, 0.66, 0.42))
+			g.add_group("Test Call On Ready (Pure Function Call)", Vector2(15, 345), Vector2(1240, 210), Color(0.24, 0.52, 0.40, 0.42))
 
 		_:
 			g.base_class = custom_base_class if not custom_base_class.is_empty() else "Node3D"

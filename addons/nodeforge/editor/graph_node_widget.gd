@@ -19,6 +19,13 @@ var input_port_names: Array[String] = []
 var output_port_names: Array[String] = []
 var input_port_types: Array[String] = []
 var output_port_types: Array[String] = []
+var _panel_style: StyleBoxFlat = null
+var _title_style: StyleBoxFlat = null
+var _base_border_color: Color = Color(0.26, 0.30, 0.38, 0.9)
+var _base_border_width: int = 1
+var _base_accent: Color = Color(0.24, 0.30, 0.42)
+var _live_glow: float = 0.0
+var _live_is_bp: bool = false
 
 func setup(p_node_data: Dictionary, p_graph_model: RefCounted) -> void:
 	node_data = p_node_data
@@ -36,37 +43,63 @@ func setup(p_node_data: Dictionary, p_graph_model: RefCounted) -> void:
 
 func _apply_header_style() -> void:
 	var accent: Color = node_def.get("color", Color(0.24, 0.30, 0.42))
-	var is_smart := str(node_def.get("badge", "")) == "SMART BLOCK"
-	var sb_title := StyleBoxFlat.new()
-	sb_title.bg_color = accent
-	sb_title.corner_radius_top_left = 7
-	sb_title.corner_radius_top_right = 7
-	sb_title.content_margin_left = 10
-	sb_title.content_margin_right = 10
-	sb_title.content_margin_top = 6
-	sb_title.content_margin_bottom = 6
-	add_theme_stylebox_override("titlebar", sb_title)
+	var badge := str(node_def.get("badge", ""))
+	var is_smart := (badge == "SMART BLOCK" or badge == "SUBGRAPH")
+	var has_bp: bool = graph_model != null and graph_model.has_method("has_breakpoint") and bool(graph_model.call("has_breakpoint", node_id))
+	_base_accent = accent
 
-	var sb_sel := sb_title.duplicate()
-	sb_sel.bg_color = accent.lightened(0.22)
+	_title_style = StyleBoxFlat.new()
+	_title_style.bg_color = Color(0.68, 0.14, 0.18) if has_bp else accent
+	_title_style.corner_radius_top_left = 7
+	_title_style.corner_radius_top_right = 7
+	_title_style.content_margin_left = 10
+	_title_style.content_margin_right = 10
+	_title_style.content_margin_top = 6
+	_title_style.content_margin_bottom = 6
+	add_theme_stylebox_override("titlebar", _title_style)
+
+	var sb_sel := _title_style.duplicate()
+	sb_sel.bg_color = _title_style.bg_color.lightened(0.22)
 	add_theme_stylebox_override("titlebar_selected", sb_sel)
 
-	var sb_panel := StyleBoxFlat.new()
-	sb_panel.bg_color = Color(0.11, 0.125, 0.165, 0.97)
-	sb_panel.border_color = accent.lightened(0.15) if is_smart else Color(0.26, 0.30, 0.38, 0.9)
-	sb_panel.set_border_width_all(2 if is_smart else 1)
-	sb_panel.corner_radius_bottom_left = 7
-	sb_panel.corner_radius_bottom_right = 7
-	sb_panel.content_margin_left = 10
-	sb_panel.content_margin_right = 10
-	sb_panel.content_margin_top = 8
-	sb_panel.content_margin_bottom = 8
-	add_theme_stylebox_override("panel", sb_panel)
+	_base_border_color = Color(1.0, 0.28, 0.28, 1.0) if has_bp else (accent.lightened(0.15) if is_smart else Color(0.26, 0.30, 0.38, 0.9))
+	_base_border_width = 3 if has_bp else (2 if is_smart else 1)
 
-	var sb_panel_sel := sb_panel.duplicate()
+	_panel_style = StyleBoxFlat.new()
+	_panel_style.bg_color = Color(0.11, 0.125, 0.165, 0.97)
+	_panel_style.border_color = _base_border_color
+	_panel_style.set_border_width_all(_base_border_width)
+	_panel_style.corner_radius_bottom_left = 7
+	_panel_style.corner_radius_bottom_right = 7
+	_panel_style.content_margin_left = 10
+	_panel_style.content_margin_right = 10
+	_panel_style.content_margin_top = 8
+	_panel_style.content_margin_bottom = 8
+	add_theme_stylebox_override("panel", _panel_style)
+
+	var sb_panel_sel := _panel_style.duplicate()
 	sb_panel_sel.border_color = Color(0.35, 0.88, 1.0, 1.0)
 	sb_panel_sel.set_border_width_all(2)
 	add_theme_stylebox_override("panel_selected", sb_panel_sel)
+
+func set_live_glow(strength: float, is_bp: bool = false) -> void:
+	_live_glow = clampf(strength, 0.0, 1.0)
+	_live_is_bp = is_bp
+	if _panel_style == null:
+		return
+	if _live_glow > 0.01:
+		var glow_col := Color(1.0, 0.22, 0.24, 1.0) if is_bp else Color(0.24, 1.0, 0.56, 1.0)
+		_panel_style.border_color = _base_border_color.lerp(glow_col, _live_glow)
+		_panel_style.set_border_width_all(3 if _live_glow > 0.25 else _base_border_width)
+		if _title_style:
+			_title_style.bg_color = _base_accent.lerp(glow_col.darkened(0.25), _live_glow * 0.65)
+	else:
+		_panel_style.border_color = _base_border_color
+		_panel_style.set_border_width_all(_base_border_width)
+		var has_bp: bool = graph_model != null and graph_model.has_method("has_breakpoint") and bool(graph_model.call("has_breakpoint", node_id))
+		if _title_style:
+			_title_style.bg_color = Color(0.68, 0.14, 0.18) if has_bp else _base_accent
+	queue_redraw()
 
 func rebuild() -> void:
 	for ch in get_children():
@@ -113,6 +146,18 @@ func rebuild() -> void:
 	elif ntype == "event/on_key_pressed":
 		var act := str(node_data.get("props", {}).get("action", "jump"))
 		title = "When Pressed: %s" % act
+	elif ntype == "fn/define":
+		var fnm := str(node_data.get("props", {}).get("func_name", "fn"))
+		var rtp := str(node_data.get("props", {}).get("return_type", "void"))
+		title = "⚡ Function: %s() -> %s" % [fnm, rtp]
+	elif ntype == "fn/call" or ntype == "fn/call_pure":
+		var fnm := str(node_data.get("props", {}).get("func_name", "fn"))
+		title = "%s: %s()" % ["Pure Fn" if ntype == "fn/call_pure" else "Call Fn", fnm]
+	elif ntype == "fn/subgraph":
+		var sgp := str(node_data.get("props", {}).get("graph_path", "")).get_file()
+		title = "★ SubGraph: %s" % (sgp if not sgp.is_empty() else "External")
+	if graph_model != null and graph_model.has_method("has_breakpoint") and bool(graph_model.call("has_breakpoint", node_id)):
+		title = "🔴 " + title
 
 	var in_pins: Array = node_def.get("inputs", [])
 	var out_pins: Array = node_def.get("outputs", [])

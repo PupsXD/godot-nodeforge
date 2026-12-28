@@ -49,7 +49,7 @@ func _ready() -> void:
 	bar_panel.add_child(hb)
 
 	var brand := Label.new()
-	brand.text = "NODEFORGE v6.1.4"
+	brand.text = "NODEFORGE v7.0"
 	brand.add_theme_font_size_override("font_size", 13)
 	brand.add_theme_color_override("font_color", Color(0.38, 0.90, 1.0))
 	hb.add_child(brand)
@@ -162,6 +162,10 @@ func switch_tab(tab_idx: int) -> void:
 	if _btn_logic: _btn_logic.set_pressed_no_signal(tab_idx == 0)
 	if _btn_shader: _btn_shader.set_pressed_no_signal(tab_idx == 1)
 	if _btn_vfx: _btn_vfx.set_pressed_no_signal(tab_idx == 2)
+
+func on_live_debug_hit(graph_path: String, node_id: int, is_bp: bool, vars_snapshot: Dictionary) -> void:
+	if logic_editor and logic_editor.has_method("on_live_debug_hit"):
+		logic_editor.call("on_live_debug_hit", graph_path, node_id, is_bp, vars_snapshot)
 
 func save_and_compile_current() -> void:
 	if _active_tab == 0 and logic_editor and logic_editor.has_method("save_and_compile_current"):

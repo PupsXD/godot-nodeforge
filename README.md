@@ -1,9 +1,9 @@
-# NodeForge Studio v6.1.4 for Godot 4
+# NodeForge Studio v7.0.0 for Godot 4
 
-> **100% Godot 4 Parity + Live .NET Mono + AI Agent MCP Server — Zero-Overhead Visual Creative Suite:**  
-> **⚡ Logic Graphs** (`182 Manual + 312 ClassDB Pro Nodes · 21 Templates · class_name & Custom .tres Resources -> GDScript / C# / C++`) + **✨ Shader Studio** (`130 Nodes · 34 Presets · ALL 5 Godot Shader Modes`) + **★ Particle VFX Studio** (`Live 3D GPUParticles3D -> .tscn`) + **🤖 Built-in MCP Server** (`11 Tools` for AI agents!).
+> **Blueprint-Grade Prod-Ready Visual Creative Suite for Godot 4 (`629` Verified Nodes + Live Visual Debugger + Reusable SubGraphs + Live .NET Mono + AI MCP Server):**  
+> **⚡ Logic Graphs** (`187 Manual + 312 ClassDB Pro Nodes · 22 Templates · Typed Functions & External SubGraphs · Live Wire Debugger + Breakpoints · class_name & .tres Resources -> GDScript / C# / C++`) + **✨ Shader Studio** (`130 Nodes · 34 Presets · ALL 5 Godot Shader Modes`) + **★ Particle VFX Studio** (`Live 3D GPUParticles3D -> .tscn`) + **🤖 Built-in MCP Server** (`11 Tools`).
 
-![NodeForge Studio v6.0 — 100% Shader Parity Showcase](docs/screenshots/shader_v6_parity.png)
+![NodeForge Studio v7.0 — Typed Functions, Live Visual Debugger, Breakpoints & Pro UX](docs/screenshots/v7_live_debug_subgraph.png)
 
 ---
 
@@ -20,13 +20,13 @@
 
 ## Галерея
 
-| ✨ Shader Studio v4.0 (Live Godot 4.8 — Studio Shader Ball) | ★ Particle VFX Studio (Live Godot 4.8 — GPUParticles3D) |
+| ✨ Shader Studio v6.0 — All 5 Godot Shader Modes | ★ Particle VFX Studio (Live Godot 4.8 — GPUParticles3D) |
 | :---: | :---: |
-| ![Studio Shader Ball in Live Godot 4.8](docs/screenshots/live_godot_v4_shader.png) | ![Particle VFX Studio in Live Godot 4.8](docs/screenshots/vfx_studio.png) |
+| ![NodeForge Studio v6.0 — 100% Shader Parity Showcase](docs/screenshots/shader_v6_parity.png) | ![Particle VFX Studio in Live Godot 4.8](docs/screenshots/vfx_studio.png) |
 
-| ⚡ Logic Graphs (`Mode: Simple`) | Blender-Style `● Solo Preview` (0.18 мс) |
+| ✨ Shader Studio v4.0 (Live Godot 4.8 — Studio Shader Ball) | Blender-Style `● Solo Preview` (0.18 мс) |
 | :---: | :---: |
-| ![Logic Graphs](docs/screenshots/logic_editor.png) | ![Solo Preview](docs/screenshots/live_godot_solo_preview.png) |
+| ![Studio Shader Ball in Live Godot 4.8](docs/screenshots/live_godot_v4_shader.png) | ![Solo Preview](docs/screenshots/live_godot_solo_preview.png) |
 
 | Live Drag + Double-Click Wire Reroute | 3D Shader Showcase v4.1 (Refract, Potion, Cel, Nebula, Rune, Depth Foam) |
 | :---: | :---: |
@@ -42,16 +42,29 @@
 
 ---
 
-## Что внутри (v6.1.4 — 100% Engine Parity + Resources + Live Mono + MCP Server)
+## Что внутри (v7.0.0 — Blueprint-Grade Prod-Ready)
 
 ### 1. ⚡ Logic Graphs (`*.nfg.json` → `.gd` / `.cs` / `.cpp`)
-- **182 ручные ноды** (`0` заглушек — 100% паритет во всех 3 компиляторах: **GDScript 2.0**, **C# `GodotSharp 4.8.0`**, **C++17 GDExtension**) + **312 живых методов Godot `ClassDB`** (`100%` строгий парсинг GDScript 4.8) + **встроенная защита от циклов проводов** во всех 4 компиляторах (никаких `Stack overflow` в редакторе).
-- **`class_name`, наследование и полноценная система `Resource` (.tres) (NEW v6.1):**
+- **187 ручных нод** (`0` заглушек — 100% паритет во всех 3 компиляторах: **GDScript 2.0**, **C# `GodotSharp 4.8.0`**, **C++17 GDExtension**) + **312 живых методов Godot `ClassDB`** (`100%` строгий парсинг GDScript 4.8) + **защита от циклов проводов и рекурсивных SubGraph** во всех 4 компиляторах.
+- **Типизированные функции и переиспользуемые внешние SubGraphs (NEW v7.0):**
+  - 5 нод в категории **`Functions & SubGraphs`**: `fn/define` (`Function: name() -> type`), `fn/return` (`Return Value`), `fn/call` (`Call Function (Exec)`), `fn/call_pure` (`Pure Function Call`), `fn/subgraph` (`SubGraph: Call External Graph (.nfg.json)`).
+  - Внешние `.nfg.json` библиотеки компилятор **инлайнит напрямую** в приватные функции (`_nf_sub_*` / `_NfSub*`) в **GDScript, C# и C++** с **нулевым рантайм-оверхедом** и автоматическим перехватом циклов `A ↔ B`.
+  - Секция **`⚡ Functions / SubGraphs`** в левой панели: создание типизированной функции в 1 клик + дроп `Call` / `Fn` (Pure) + `✎` рефактор.
+- **Живой визуальный отладчик и Breakpoints (NEW v7.0):**
+  - Встроенный **`EditorDebuggerPlugin`** (`live_debugger_plugin.gd`) + переключатель **`🐞 Live Debug`** в тулбаре и **`Toggle Breakpoint 🔴`** в ПКМ-меню любой ноды.
+  - Во время Play в Godot активные провода и ноды **подсвечиваются в реальном времени** (`GraphEdit.set_connection_activity` + неоновые рамки), переменные показывают живые значения прямо в левой панели (**Live Watch**), а на Breakpoint срабатывает нативный `breakpoint` Godot с авто-фокусом камеры графа.
+  - Полностью обёрнуто в `if OS.is_debug_build():` — **0 строк и 0% оверхеда в релизных сборках** (и вообще не эмитится при выключенном `Live Debug`).
+- **Pro UX уровня Unreal Blueprints (NEW v7.0):**
+  - **`✎` Rename Refactor:** переименование любой переменной или функции синхронно обновляет все `var/get`, `var/set`, `fn/define`, `fn/call`, `fn/call_pure` ноды в графе с полной поддержкой `Undo/Redo`.
+  - **Межграфовый `Ctrl + C` / `Ctrl + V`:** копируй группы нод вместе с внутренними проводами из одного `.nfg.json` в другой через системный буфер обмена.
+  - **`Ctrl + F` поиск по графу:** живой фильтр по названиям нод, переменным и функциям со счётчиком `1/N`, кнопками `◀ ▶` и авто-центровкой.
+  - **Умный Topological Auto-Layout (`Tidy`):** раскладывает независимые события/функции в чистые горизонтальные полосы (swimlanes) с учётом реальной высоты каждой ноды и автоматически подгоняет рамки групп (`GraphFrame`).
+- **`class_name`, наследование и полноценная система `Resource` (.tres) (v6.1):**
   - Поле **`class_name`** в настройках графа → генерирует `class_name MyClass` (GDScript), `[GlobalClass]` (C#) и `GDCLASS` (C++), плюс кастомное наследование `Extends` от любого своего `class_name` или **`Resource`**.
-  - 5 новых типов переменных-ресурсов: **`Resource`**, **`PackedScene`**, **`Texture2D`**, **`AudioStream`**, **`Material`** с поддержкой кастомного подтипа (`@export var weapon: WeaponData`) и `preload("res://...")`.
+  - 5 типов переменных-ресурсов: **`Resource`**, **`PackedScene`**, **`Texture2D`**, **`AudioStream`**, **`Material`** с поддержкой кастомного подтипа (`@export var weapon: WeaponData`) и `preload("res://...")`.
   - Кнопка **`+ Create .tres Asset`** для графов с `extends Resource` — в 1 клик создаёт переиспользуемый `.tres` файл в `res://resources/`.
-  - 7 новых нод: `Resource: Load Asset`, `Resource: Save (.tres)`, `Resource: Unique Copy (Duplicate)`, `Resource: Get Field`, `Resource: Set Field`, `Scene: Spawn PackedScene Variable`, `Logic: Is Class / Type?`.
-- **21 готовый шаблон (`+ Template`):** включая `★ Data Resource: WeaponData (class_name + .tres!)` и `★ Gameplay: Equip Resource & Spawn PackedScene`.
+  - 7 нод ресурсов: `Resource: Load Asset`, `Resource: Save (.tres)`, `Resource: Unique Copy (Duplicate)`, `Resource: Get Field`, `Resource: Set Field`, `Scene: Spawn PackedScene Variable`, `Logic: Is Class / Type?`.
+- **22 готовых шаблона (`+ Template`):** включая **`★ Typed Function & SubGraph: Damage Calculator`**, `★ Data Resource: WeaponData (class_name + .tres!)` и `★ Gameplay: Equip Resource & Spawn PackedScene`.
   - Камеры: `3rd-Person Orbit + Shake` (SpringArm), `3rd-Person Orbit + Sprint FOV Kick`, `Top-Down / Isometric Smooth`, `First-Person Look (FPS)`, `FPS Cursor Lock + 3D Line-of-Sight + For Each`
   - Игроки (3D и 2D): `3D Player: WASD + Sprint + Jump`, `2D Player: Platformer + Coyote-Time Jump`, `2D Player: Top-Down WASD + Sprint`
   - Машины состояний, Интерактив и Триггеры: `Visual State Machine (idle / chase / attack)`, `Interactive Sliding Door (Flip-Flop + Tween + 3D Sound)`, `Trigger Zone: Trap / Lava Damage Area`, `AoE Explosive Barrel`, `UI Button: Save High Score & HUD Label`
@@ -87,8 +100,8 @@
 
 ### 5. 🤖 Встроенный MCP-сервер для ИИ-агентов (`mcp/nodeforge-mcp.mjs`)
 Нулевой `npm install` (чистый Node.js 18+ stdio JSON-RPC 2.0) + встроенный мост `addons/nodeforge/cli/nodeforge_cli.gd` (автоматически попадает в каждый проект с плагином!). Предоставляет агентам (Antigravity, Claude Code, Cursor, Codex, OpenCode) **11 инструментов**:
-- `nodeforge_discover` / `nodeforge_catalog` — живое обнаружение всех графов, шейдеров, VFX, `.tres`, сцен и точных имён/пинов всех 182+290 Logic и 130 Shader нод.
-- `nodeforge_logic_inspect` / `nodeforge_logic_create` / `nodeforge_logic_edit` / `nodeforge_logic_compile` — создание, правка, валидация + `Auto-Fix` и компиляция графов с реальным `GDScript.reload()`.
+- `nodeforge_discover` / `nodeforge_catalog` — живое обнаружение всех графов, шейдеров, VFX, `.tres`, сцен и точных имён/пинов всех 187+312 Logic и 130 Shader нод.
+- `nodeforge_logic_inspect` / `nodeforge_logic_create` / `nodeforge_logic_edit` / `nodeforge_logic_compile` — создание, правка (включая `functions`, `debug_trace`, `breakpoints`, `rename_variable`, `rename_function`, `auto_layout`), валидация + `Auto-Fix` и компиляция графов с реальным `GDScript.reload()`.
 - `nodeforge_resource_create` — создание классов `class_name ... extends Resource` и выпуск `.tres` ассетов со значениями полей.
 - `nodeforge_shader_create` / `nodeforge_vfx_create` — генерация всех 5 типов шейдеров (`.gdshader` + `.tres`) и `GPUParticles3D` префабов (`.tscn`).
 - `nodeforge_scene_wire` — безопасная привязка скриптов, ресурсов, материалов, префабов и `Quick-Setup` прямо в `.tscn`.
@@ -170,11 +183,12 @@ MCP-сервер `mcp/nodeforge-mcp.mjs` работает на чистом **No
 
 | Таргет / Подсистема | Статус | Что проверено |
 | :--- | :---: | :--- |
-| **GDScript 2.0** (`.gd`, `class_name`, `.tres`) | **Prod-Ready** | **182/182** ручных + **312/312** `ClassDB` Pro нод (`GDScript.reload()`), 21 шаблон, живая 3D-игра *Sunlit Sky-Isles* (WIN/LOSE, физика, 0 ошибок, `0` рантайм-зависимостей). |
-| **C# (.NET 10 / `GodotSharp 4.8.0`)** | **Prod-Ready** | **41/41** скриптов (`dotnet build`: `0` Warning / `0` Error) + **живой запуск в `Godot 4.8 Mono`** (`[GlobalClass] Resource`, `CallGroup`/`Call` с авто-совместимостью `snake_case`/`PascalCase`, `Cooldown`, `WASD` fallback — `STDERR: <EMPTY>`). |
+| **GDScript 2.0** (`.gd`, `SubGraphs`, `Live Debug`) | **Prod-Ready** | **187/187** ручных + **312/312** `ClassDB` Pro нод (`GDScript.reload()`), **22** шаблона, живое исполнение `fn/define` + внешнего `fn/subgraph` + `Live Debug`/`Breakpoint`, 3D-игра *Sunlit Sky-Isles* (`STDERR: <EMPTY>`). |
+| **C# (.NET 10 / `GodotSharp 4.8.0`)** | **Prod-Ready** | **33/33** классов (`dotnet build`: `0` Warning / `0` Error) + **живой запуск в `Godot 4.8 Mono`** (`[GlobalClass] Resource`, `fn/define` + инлайненный внешний `fn/subgraph` `_NfSub*`, `CallGroup`/`Call`, `Cooldown`, `WASD` — `STDERR: <EMPTY>`). |
 | **Shader Studio (все 5 типов)** & **VFX** | **Prod-Ready** | **130/130** нод, **34** пресета (`spatial`, `canvas_item`, `post_fx`, `sky`, `particles`), **10** VFX префабов, **0** SPIR-V ошибок на RTX 3060 Vulkan. |
-| **MCP Server (11 инструментов)** | **Prod-Ready** | E2E JSON-RPC 2.0 тест всех инструментов включая живой 1:1 Vulkan GPU `nodeforge_render_preview`. |
-| **C++17 GDExtension** (`.h` + `.cpp`) | **Beta (MSVC Verified)** | **41/41** `.obj` собраны MSVC 2026 `/std:c++17 /W3` (`0` Error / `0` Warning) против `godot-cpp` shim; полная линковка `.dll` требует проекта с официальным `godot-cpp` + `SCons`. |
+| **Editor UI & Live Debugger** | **Prod-Ready** | Реальный `--editor --quit` старт `EditorPlugin` + `EditorDebuggerPlugin`, 1:1 Vulkan аудит UI v7.0 (`1440×860`), 0 скриптовых ошибок. |
+| **MCP Server v7.0.0 (11 инструментов)** | **Prod-Ready** | E2E JSON-RPC 2.0 тест всех инструментов (`187` Logic / `22` Templates / `130` Shader) включая живой 1:1 Vulkan GPU `nodeforge_render_preview`. |
+| **C++17 GDExtension** (`.h` + `.cpp`) | **Beta (MSVC Verified)** | **33/33** `.obj` (включая `V70Caller` с `fn/subgraph` и `SubgraphDamageCalc`) собраны MSVC 2026 `/std:c++17 /W3` (`0` Error / `0` Warning) против `godot-cpp` shim; полная линковка `.dll` требует проекта с официальным `godot-cpp` + `SCons`. |
 
 ---
 
@@ -183,14 +197,16 @@ MCP-сервер `mcp/nodeforge-mcp.mjs` работает на чистом **No
 | Хоткей / Жест | Действие |
 | :--- | :--- |
 | **ПКМ по пустому полю** / `Shift + A` | Открыть поиск нод |
-| **ПКМ по ноде** | Контекстное меню ноды (Solo / Duplicate / Disconnect / Group / Delete) |
+| **ПКМ по ноде** | Контекстное меню ноды (`Toggle Breakpoint 🔴` / Copy / Duplicate / Disconnect / Group / Delete) |
 | **Перетащить провод в пустоту** | Smart Context Drop (фильтрованное меню + авто-`Delta Time`) |
 | **Двойной клик по проводу** | Вставить Reroute-точку (`•` / `▶`) |
+| `Ctrl + F` | Поиск по графу (ноды, переменные, функции + фокус камеры) |
+| `Ctrl + C` / `Ctrl + V` | Межграфовое копирование/вставка выделенных нод со связями |
 | `F` | Вписать весь граф в окно (`Fit View`) |
-| `Ctrl + Z` / `Ctrl + Y` | Undo / Redo (включая перемещение нод и групп) |
+| `Ctrl + Z` / `Ctrl + Y` | Undo / Redo (включая перемещение нод, групп, рефактор и авто-раскладку) |
 | `Ctrl + D` | Дублировать выделенные ноды со связями |
 | `Ctrl + G` | Обернуть выделенные ноды в цветную группу (`GraphFrame`) |
-| `Ctrl + S` | Сохранить и скомпилировать (`.gd` / `.gdshader` / `.tscn`) |
+| `Ctrl + S` | Сохранить и скомпилировать (`.gd` / `.cs` / `.cpp` / `.gdshader` / `.tscn`) |
 
 ---
 
@@ -200,7 +216,7 @@ MCP-сервер `mcp/nodeforge-mcp.mjs` работает на чистом **No
 godot --headless --audio-driver Dummy --path . --script res://tools/compile_all_graphs.gd
 ```
 
-Проверяет за один прогон: все **10 VFX пресетов** (`.tscn`), все **34 шейдер-пресета** (все 5 типов `.gdshader` + `Solo Preview`), все **4 графа арены + 21 логический шаблон** (`GDScript.reload()`, C#, C++, `lint=0`), 3 живые `SceneTree`-симуляции и монтирование всех 3 вкладок `StudioShell`.
+Проверяет за один прогон: все **10 VFX пресетов** (`.tscn`), все **34 шейдер-пресета** (все 5 типов `.gdshader` + `Solo Preview`), все **4 графа арены + 22 логических шаблона** (`GDScript.reload()`, C#, C++, `lint=0`), 3 живые `SceneTree`-симуляции и монтирование всех 3 вкладок `StudioShell`.
 
 ## Лицензия
 

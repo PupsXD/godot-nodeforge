@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 /**
- * NodeForge Studio v6.1 — Zero-Dependency MCP Server (stdio JSON-RPC 2.0)
+ * NodeForge Studio v7.0 — Zero-Dependency MCP Server (stdio JSON-RPC 2.0)
  * Gives AI agents full programmatic access to Godot 4 NodeForge:
- *   - Logic Graphs (182 manual + ~290 ClassDB nodes, class_name, GDScript/C#/C++)
+ *   - Logic Graphs (187 manual + 312 ClassDB Pro nodes, Typed Functions & Reusable SubGraphs, Live Visual Debugger + Breakpoints, class_name, GDScript/C#/C++)
  *   - Custom Resources (extends Resource + .tres asset creation & wiring)
  *   - Shader Studio (130 nodes, ALL 5 Godot shader types: spatial, canvas_item, post_fx, sky, particles)
  *   - Particle VFX Studio (10 presets -> native GPUParticles3D .tscn)
@@ -133,7 +133,7 @@ const TOOLS = [
   },
   {
     name: "nodeforge_catalog",
-    description: "Query exact live NodeForge node definitions (182 manual Logic nodes + ~290 ClassDB methods, 130 Shader nodes across all 5 modes, 10 VFX presets) including exact pin names, types, defaults, and properties.",
+    description: "Query exact live NodeForge node definitions (187 manual Logic nodes including Functions & SubGraphs + 312 ClassDB Pro methods, 130 Shader nodes across all 5 modes, 10 VFX presets) including exact pin names, types, defaults, and properties.",
     inputSchema: {
       type: "object",
       properties: {
@@ -162,22 +162,26 @@ const TOOLS = [
   },
   {
     name: "nodeforge_logic_create",
-    description: "Create a Logic Graph (*.nfg.json) from a starter template or custom spec (supports class_name, custom base_class/Resource, variables with Resource subtypes, nodes with symbolic 'ref' IDs, connections, auto-fix), and compile to GDScript / C# / C++.",
+    description: "Create a Logic Graph (*.nfg.json) from a starter template or custom spec (supports Typed Functions & reusable external SubGraphs, Live Debug & Breakpoints, Topological Auto-Layout, class_name, custom base_class/Resource, variables with Resource subtypes, nodes with symbolic 'ref' IDs, connections, auto-fix), and compile to GDScript / C# / C++.",
     inputSchema: {
       type: "object",
       properties: {
         ...PROJ_PROP,
         graph_name: { type: "string", description: "Graph name (PascalCase or snake_case)." },
-        template_id: { type: "string", description: "Optional starter template ID (see nodeforge_discover)." },
+        template_id: { type: "string", description: "Optional starter template ID (22 available; see nodeforge_discover)." },
         class_name: { type: "string", description: "Optional global Godot class_name / C# [GlobalClass]." },
         base_class: { type: "string", description: "Godot parent class or custom class_name (e.g. 'CharacterBody3D', 'Resource', 'Node3D')." },
         target_language: { type: "string", enum: ["gdscript", "csharp", "cpp"] },
         graph_path: { type: "string", description: "Optional custom res://graphs/...nfg.json path." },
         output_path: { type: "string", description: "Optional custom compiled script path." },
+        functions: { type: "array", items: { type: "object" }, description: "Array of typed functions {name, return_type?, a_type?, b_type?, c_type?}." },
         variables: { type: "array", items: { type: "object" }, description: "Array of {name, type, default, exported, subtype}." },
         nodes: { type: "array", items: { type: "object" }, description: "Array of {ref?, type, pos?, props?, inputs?}." },
         connections: { type: "array", items: { type: "object" }, description: "Array of {from_node, from_port, to_node, to_port, is_exec?} (node IDs or refs)." },
         groups: { type: "array", items: { type: "object" } },
+        debug_trace: { type: "boolean", description: "Emit Live Visual Debugger telemetry (EngineDebugger.send_message) in debug builds." },
+        breakpoints: { type: "array", description: "Node IDs or symbolic refs to mark as Breakpoints." },
+        auto_layout: { type: "boolean", description: "Run topological Auto-Layout before saving." },
         auto_fix: { type: "boolean", description: "Run Validator auto-fix before compiling (default true)." },
       },
       required: ["graph_name"],
@@ -185,7 +189,7 @@ const TOOLS = [
   },
   {
     name: "nodeforge_logic_edit",
-    description: "Non-destructively edit an existing Logic Graph (*.nfg.json): change class_name/base_class/language, add/remove variables/nodes/connections, update node props/inputs, validate, and recompile.",
+    description: "Non-destructively edit an existing Logic Graph (*.nfg.json): change class_name/base_class/language, add/remove/rename variables & functions, toggle Live Debug & Breakpoints, run Auto-Layout, add/remove/update nodes & connections, validate, and recompile.",
     inputSchema: {
       type: "object",
       properties: {
@@ -194,14 +198,21 @@ const TOOLS = [
         class_name: { type: "string" },
         base_class: { type: "string" },
         target_language: { type: "string", enum: ["gdscript", "csharp", "cpp"] },
+        functions: { type: "array", items: { type: "object" } },
+        remove_functions: { type: "array", items: { type: "string" } },
+        rename_function: { type: "object", description: "{old: string, new: string} — refactor function name across all fn/define, fn/call, fn/call_pure nodes." },
         variables: { type: "array", items: { type: "object" } },
         remove_variables: { type: "array", items: { type: "string" } },
+        rename_variable: { type: "object", description: "{old: string, new: string} — refactor variable name across all var/get & var/set nodes." },
         nodes: { type: "array", items: { type: "object" } },
         update_nodes: { type: "array", items: { type: "object" } },
         remove_nodes: { type: "array", items: { type: "integer" } },
         connections: { type: "array", items: { type: "object" } },
         remove_connections: { type: "array", items: { type: "object" } },
         groups: { type: "array", items: { type: "object" } },
+        debug_trace: { type: "boolean" },
+        breakpoints: { type: "array" },
+        auto_layout: { type: "boolean" },
         auto_fix: { type: "boolean" },
       },
       required: ["graph_path"],
@@ -346,7 +357,7 @@ async function handleRequest(msg) {
       result: {
         protocolVersion: params?.protocolVersion || "2024-11-05",
         capabilities: { tools: {} },
-        serverInfo: { name: "godot-nodeforge-mcp", version: "6.1.4" },
+        serverInfo: { name: "godot-nodeforge-mcp", version: "7.0.0" },
       },
     });
     return;

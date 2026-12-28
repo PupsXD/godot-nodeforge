@@ -1,5 +1,5 @@
 extends SceneTree
-## Headless / GPU CLI Bridge for NodeForge Studio v6.1 & NodeForge MCP Server.
+## Headless / GPU CLI Bridge for NodeForge Studio v7.0 & NodeForge MCP Server.
 ## Usage:
 ##   godot --headless --audio-driver Dummy --path <proj> --script res://addons/nodeforge/cli/nodeforge_cli.gd -- <req.json> <resp.json>
 ## For GPU preview rendering (`action == "render_preview"`), run without `--headless` (e.g. minimized + `--audio-driver Dummy`).
@@ -145,6 +145,9 @@ func _act_discover(_params: Dictionary) -> Dictionary:
 				"output_path": g.output_path,
 				"nodes": g.nodes.size(),
 				"variables": g.variables.size(),
+				"functions": g.functions.size(),
+				"breakpoints": g.breakpoints.size(),
+				"debug_trace": g.debug_trace,
 			})
 
 	var shader_info: Array = []
@@ -295,6 +298,8 @@ func _act_logic_edit(params: Dictionary) -> Dictionary:
 
 	for rem_v in params.get("remove_variables", []):
 		g.remove_variable(str(rem_v))
+	for rem_f in params.get("remove_functions", []):
+		g.remove_function(str(rem_f))
 	for rem_n in params.get("remove_nodes", []):
 		g.remove_node(int(rem_n))
 	for rem_c in params.get("remove_connections", []):
@@ -315,6 +320,15 @@ func _act_logic_edit(params: Dictionary) -> Dictionary:
 	return _save_and_verify_logic(g, bool(params.get("auto_fix", true)))
 
 func _apply_logic_mutations(g: RefCounted, params: Dictionary) -> void:
+	for fdef in params.get("functions", []):
+		if fdef is Dictionary:
+			g.add_function(
+				str(fdef.get("name", "my_func")),
+				str(fdef.get("return_type", T.VARIANT)),
+				str(fdef.get("a_type", T.FLOAT)),
+				str(fdef.get("b_type", T.FLOAT)),
+				str(fdef.get("c_type", T.FLOAT))
+			)
 	for v in params.get("variables", []):
 		if v is Dictionary:
 			g.add_variable(
@@ -342,6 +356,22 @@ func _apply_logic_mutations(g: RefCounted, params: Dictionary) -> void:
 			var p = grp.get("pos", [40.0, 40.0])
 			var s = grp.get("size", [520.0, 260.0])
 			g.add_group(str(grp.get("title", "Group")), Vector2(float(p[0]), float(p[1])), Vector2(float(s[0]), float(s[1])))
+	if params.has("debug_trace"):
+		g.debug_trace = bool(params.get("debug_trace", false))
+	if params.has("breakpoints") and params.breakpoints is Array:
+		g.breakpoints.clear()
+		for bpid in params.breakpoints:
+			var bid := int(alias_map[str(bpid)]) if alias_map.has(str(bpid)) else int(bpid)
+			if bid > 0 and not g.breakpoints.has(bid):
+				g.breakpoints.append(bid)
+	if params.has("rename_variable") and params.rename_variable is Dictionary:
+		var rv: Dictionary = params.rename_variable
+		g.rename_variable(str(rv.get("old", "")), str(rv.get("new", "")))
+	if params.has("rename_function") and params.rename_function is Dictionary:
+		var rf: Dictionary = params.rename_function
+		g.rename_function(str(rf.get("old", "")), str(rf.get("new", "")))
+	if bool(params.get("auto_layout", false)):
+		g.auto_layout()
 
 func _save_and_verify_logic(g: RefCounted, auto_fix: bool) -> Dictionary:
 	if auto_fix:

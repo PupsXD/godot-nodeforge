@@ -1110,6 +1110,45 @@ static func get_static_defs() -> Dictionary:
 		[_prop("code", "Code", "string", "pass")], C_UTIL,
 		"Pro escape hatch: emit raw statements using {a} and {b}.", "code raw statement inline", false)
 
+	# === FUNCTIONS & SUBGRAPHS (v7.0 Pro Blueprint Parity!) ===
+	var C_FN := Color(0.24, 0.56, 0.78)
+	var FN_TYPES := ["void", "float", "int", "bool", "String", "Vector2", "Vector3", "Variant"]
+	var FN_ARG_TYPES := ["float", "int", "bool", "String", "Vector2", "Vector3", "Variant"]
+	_reg(d, "fn/define", "★ Define Function (Typed Entry)", "Functions & SubGraphs", "event",
+		[], [_pin("out", "", T.EXEC), _pin("a", "Arg A", T.VARIANT), _pin("b", "Arg B", T.VARIANT), _pin("c", "Arg C", T.VARIANT)],
+		[
+			_prop("func_name", "Function Name", "string", "calc_damage"),
+			_prop("return_type", "Return Type", "enum", "float", FN_TYPES),
+			_prop("a_type", "Arg A Type", "enum", "float", FN_ARG_TYPES),
+			_prop("b_type", "Arg B Type", "enum", "float", FN_ARG_TYPES),
+			_prop("c_type", "Arg C Type", "enum", "Variant", FN_ARG_TYPES),
+		], C_FN,
+		"Declares a reusable typed function with up to 3 inputs (A, B, C) and a Return value — callable locally or as an external SubGraph!",
+		"function define method subgraph macro reusable def", true, "SUBGRAPH")
+	_reg(d, "fn/return", "↩ Return Value (Exit Function)", "Functions & SubGraphs", "exec",
+		[_pin("in", "", T.EXEC), _pin("value", "Return Value", T.VARIANT, 0.0)], [],
+		[_prop("has_value", "Return Value?", "bool", true)], C_FN,
+		"Returns a value from the current Define Function block and exits the function.",
+		"return exit function result value output", true, "SUBGRAPH")
+	_reg(d, "fn/call", "⚡ Call Function (Exec)", "Functions & SubGraphs", "exec",
+		[_pin("in", "", T.EXEC), _pin("a", "Arg A", T.VARIANT, 0.0), _pin("b", "Arg B", T.VARIANT, 0.0), _pin("c", "Arg C", T.VARIANT, 0.0)],
+		[_pin("out", "", T.EXEC), _pin("result", "Result", T.VARIANT)],
+		[_prop("func_name", "Function Name", "string", "calc_damage")], C_FN,
+		"Calls a local Define Function with arguments A, B, C and outputs its Return Value.",
+		"call function invoke method local subgraph", true, "SUBGRAPH")
+	_reg(d, "fn/call_pure", "⚡ Pure Function Call (Inline)", "Functions & SubGraphs", "pure",
+		[_pin("a", "Arg A", T.VARIANT, 0.0), _pin("b", "Arg B", T.VARIANT, 0.0), _pin("c", "Arg C", T.VARIANT, 0.0)],
+		[_pin("result", "Result", T.VARIANT)],
+		[_prop("func_name", "Function Name", "string", "calc_damage")], C_FN,
+		"Pure Blueprint-style function call — wire directly into math, conditions, or labels with no ▶ exec wire needed!",
+		"call pure function inline math expression subgraph", true, "SUBGRAPH")
+	_reg(d, "fn/subgraph", "★ SubGraph: Call External Graph (.nfg.json)", "Functions & SubGraphs", "exec",
+		[_pin("in", "", T.EXEC), _pin("a", "Arg A", T.VARIANT, 0.0), _pin("b", "Arg B", T.VARIANT, 0.0), _pin("c", "Arg C", T.VARIANT, 0.0)],
+		[_pin("out", "", T.EXEC), _pin("result", "Result", T.VARIANT)],
+		[_prop("graph_path", "SubGraph (.nfg.json)", "string", "res://graphs/sub_damage.nfg.json"), _prop("entry_func", "Entry Function (Blank=First)", "string", "")], C_FN,
+		"Inlines a reusable external .nfg.json SubGraph directly into compiled GDScript / C# / C++ with ZERO runtime overhead!",
+		"subgraph external macro module reusable library include", true, "SUBGRAPH")
+
 	_static_defs = d
 	return _static_defs
 

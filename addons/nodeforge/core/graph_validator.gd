@@ -33,7 +33,7 @@ static func validate(graph: RefCounted) -> Array:
 		var def := Registry.get_def(ntype, base_cls)
 		var title := str(def.get("title", ntype))
 
-		if ntype.begins_with("event/"):
+		if ntype.begins_with("event/") or ntype == "fn/define":
 			has_event = true
 
 		# 1. Check required base class compatibility
@@ -71,6 +71,34 @@ static func validate(graph: RefCounted) -> Array:
 					"severity": "error",
 					"node_id": nid,
 					"message": "'%s' has no valid variable selected." % title,
+					"fix_kind": "",
+					"fix_data": {},
+				})
+
+		# 3b. Check SubGraph external path & local function calls
+		if ntype == "fn/subgraph":
+			var sgp := str(n.get("props", {}).get("graph_path", "")).strip_edges()
+			if sgp.is_empty() or not FileAccess.file_exists(sgp):
+				issues.append({
+					"severity": "warning",
+					"node_id": nid,
+					"message": "'SubGraph' points to missing file '%s'." % sgp,
+					"fix_kind": "",
+					"fix_data": {},
+				})
+		elif ntype == "fn/call" or ntype == "fn/call_pure":
+			var fnm := str(n.get("props", {}).get("func_name", "")).strip_edges()
+			var found_fn := false
+			for on in graph.nodes:
+				var ot := str(on.get("type", ""))
+				if (ot == "fn/define" or ot == "event/function") and str(on.get("props", {}).get("func_name", "")).strip_edges() == fnm:
+					found_fn = true
+					break
+			if not fnm.is_empty() and not found_fn:
+				issues.append({
+					"severity": "warning",
+					"node_id": nid,
+					"message": "'%s' references undefined function '%s' — add a 'Define Function' block." % [title, fnm],
 					"fix_kind": "",
 					"fix_data": {},
 				})

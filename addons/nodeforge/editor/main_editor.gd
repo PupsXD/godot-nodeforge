@@ -38,7 +38,16 @@ var _fit_frames_left: int = 0
 # UI controls
 var _graph_list: ItemList
 var _var_list_box: VBoxContainer
+var _fn_list_box: VBoxContainer
+var _new_fn_name: LineEdit
+var _new_fn_ret: OptionButton
+var _var_live_labels: Dictionary = {} # var_name -> Label
 var _graph_edit: GraphEdit
+var _find_bar: HBoxContainer
+var _find_edit: LineEdit
+var _find_count_lbl: Label
+var _find_matches: Array[int] = []
+var _find_idx: int = 0
 var _code_panel: VBoxContainer
 var _settings_bar: HBoxContainer
 var _validator_bar: PanelContainer
@@ -50,6 +59,7 @@ var _code_tabs: TabContainer
 var _status_label: Label
 var _btn_undo: Button
 var _btn_redo: Button
+var _debug_btn: Button
 var _mode_btn: Button
 var _code_btn: Button
 var _settings_btn: Button
@@ -64,6 +74,10 @@ var _search_popup: PopupPanel
 var _new_var_name: LineEdit
 var _new_var_type: OptionButton
 
+# Live Visual Debugger state (node glow & GraphEdit connection activity decay)
+var _live_node_glows: Dictionary = {} # node_id -> { "v": float, "bp": bool }
+var _live_wire_glows: Dictionary = {} # "fn|fp|tn|tp" -> { "fn": StringName, "fp": int, "tn": StringName, "tp": int, "v": float }
+
 # Dialogs
 var _tpl_dialog: ConfirmationDialog
 var _tpl_list: ItemList
@@ -72,6 +86,10 @@ var _tpl_name_edit: LineEdit
 var _tpl_base_opt: OptionButton
 var _group_dialog: ConfirmationDialog
 var _group_title_edit: LineEdit
+var _rename_dialog: ConfirmationDialog
+var _rename_edit: LineEdit
+var _rename_kind: String = "" # "var" | "fn"
+var _rename_old: String = ""
 var _node_ctx_menu: PopupMenu
 var _ctx_node_id: int = -1
 
@@ -116,6 +134,22 @@ func _shortcut_input(event: InputEvent) -> void:
 		elif ke.keycode == KEY_G:
 			_open_group_dialog()
 			accept_event()
+		elif ke.keycode == KEY_F:
+			open_find_bar()
+			accept_event()
+		elif ke.keycode == KEY_C:
+			var fo := get_viewport().gui_get_focus_owner()
+			if not (fo is LineEdit or fo is TextEdit or fo is CodeEdit):
+				copy_selected_nodes()
+				accept_event()
+		elif ke.keycode == KEY_V:
+			var fo := get_viewport().gui_get_focus_owner()
+			if not (fo is LineEdit or fo is TextEdit or fo is CodeEdit):
+				paste_clipboard_nodes()
+				accept_event()
+	elif ke.keycode == KEY_ESCAPE and _find_bar and _find_bar.visible:
+		_find_bar.visible = false
+		accept_event()
 	elif ke.shift_pressed and ke.keycode == KEY_A:
 		_pending_wire.clear()
 		_pending_spawn_pos = (_graph_edit.scroll_offset + _graph_edit.size * 0.35) / maxf(0.25, _graph_edit.zoom)
@@ -209,6 +243,19 @@ func _build_ui() -> void:
 
 	tb.add_child(VSeparator.new())
 
+	_debug_btn = Button.new()
+	_debug_btn.toggle_mode = true
+	_debug_btn.button_pressed = false
+	_debug_btn.text = "🐞 Live Debug"
+	_debug_btn.tooltip_text = "Inject debug-build visual trace pulses & breakpoints (glows active nodes, wires & live variables while playing; stripped in release builds!)"
+	_debug_btn.toggled.connect(func(on: bool):
+		if _suppress_graph_signals or not current_graph: return
+		current_graph.debug_trace = on
+		_update_code_preview()
+		_status_label.text = "Live Debug ON — Save & press Play to watch wires glow!" if on else "Live Debug OFF (zero-overhead release code)"
+	)
+	tb.add_child(_debug_btn)
+
 	_mode_btn = Button.new()
 	_mode_btn.toggle_mode = true
 	_mode_btn.button_pressed = false
@@ -242,12 +289,12 @@ func _build_ui() -> void:
 	)
 	tb.add_child(_settings_btn)
 
-	var spacer := Control.new()
-	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	tb.add_child(spacer)
-
 	_status_label = Label.new()
 	_status_label.text = "Ready"
+	_status_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_status_label.clip_text = true
+	_status_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_status_label.add_theme_color_override("font_color", Color(0.45, 0.95, 0.60))
 	tb.add_child(_status_label)
 
@@ -418,6 +465,38 @@ func _build_ui() -> void:
 	var_scroll.add_child(_var_list_box)
 	left_vb.add_child(var_scroll)
 
+	left_vb.add_child(HSeparator.new())
+
+	var lbl_fn := Label.new()
+	lbl_fn.text = "⚡ Functions / SubGraphs"
+	lbl_fn.add_theme_color_override("font_color", Color(0.46, 0.82, 1.0))
+	left_vb.add_child(lbl_fn)
+
+	var add_fn_row := HBoxContainer.new()
+	_new_fn_name = LineEdit.new()
+	_new_fn_name.placeholder_text = "fn name"
+	_new_fn_name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_new_fn_name.text_submitted.connect(func(_t): _on_add_function())
+	add_fn_row.add_child(_new_fn_name)
+	_new_fn_ret = OptionButton.new()
+	for rt in ["float", "int", "bool", "String", "Vector3", "void", "Variant"]:
+		_new_fn_ret.add_item(rt)
+	add_fn_row.add_child(_new_fn_ret)
+	var btn_add_fn := Button.new()
+	btn_add_fn.text = "+"
+	btn_add_fn.tooltip_text = "Create typed Function & drop 'Define Function' block"
+	btn_add_fn.pressed.connect(_on_add_function)
+	add_fn_row.add_child(btn_add_fn)
+	left_vb.add_child(add_fn_row)
+
+	var fn_scroll := ScrollContainer.new()
+	fn_scroll.custom_minimum_size = Vector2(0, 95)
+	_fn_list_box = VBoxContainer.new()
+	_fn_list_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_fn_list_box.add_theme_constant_override("separation", 4)
+	fn_scroll.add_child(_fn_list_box)
+	left_vb.add_child(fn_scroll)
+
 	# CENTER + RIGHT SPLIT (GraphEdit + Collapsible Live Code Preview)
 	var right_split := HSplitContainer.new()
 	right_split.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -429,6 +508,25 @@ func _build_ui() -> void:
 	canvas_vb.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	canvas_vb.add_theme_constant_override("separation", 2)
 	right_split.add_child(canvas_vb)
+
+	# Inline Ctrl+F Graph Search Bar
+	_find_bar = HBoxContainer.new()
+	_find_bar.visible = false
+	_find_bar.add_theme_constant_override("separation", 6)
+	var flbl := Label.new(); flbl.text = "🔍 Find in Graph:"
+	_find_bar.add_child(flbl)
+	_find_edit = LineEdit.new()
+	_find_edit.placeholder_text = "node title, variable, function..."
+	_find_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_find_edit.text_changed.connect(_on_find_text_changed)
+	_find_edit.text_submitted.connect(func(_t): _step_find(1))
+	_find_bar.add_child(_find_edit)
+	_find_count_lbl = Label.new(); _find_count_lbl.text = "0/0"
+	_find_bar.add_child(_find_count_lbl)
+	var fprev := Button.new(); fprev.text = "◀"; fprev.pressed.connect(func(): _step_find(-1)); _find_bar.add_child(fprev)
+	var fnext := Button.new(); fnext.text = "▶"; fnext.pressed.connect(func(): _step_find(1)); _find_bar.add_child(fnext)
+	var fclose := Button.new(); fclose.text = "×"; fclose.pressed.connect(func(): _find_bar.visible = false); _find_bar.add_child(fclose)
+	canvas_vb.add_child(_find_bar)
 
 	_graph_edit = GraphEdit.new()
 	_graph_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -460,7 +558,7 @@ func _build_ui() -> void:
 	canvas_vb.add_child(_graph_edit)
 
 	var tip_lbl := Label.new()
-	tip_lbl.text = "  Tip: Drag wire to empty -> Smart Connect (Delta auto-wires!)  •  Double-click wire -> Insert Reroute Dot  •  F Fit View  •  Ctrl+Z/Y Undo  •  Ctrl+D Duplicate"
+	tip_lbl.text = "  Tip: Drag wire -> Smart Connect  •  Ctrl+F Find  •  Ctrl+C/V Cross-Graph Copy/Paste  •  RMB Node -> 🔴 Breakpoint  •  F Fit  •  Ctrl+Z/Y Undo"
 	tip_lbl.add_theme_font_size_override("font_size", 11)
 	tip_lbl.modulate = Color(0.68, 0.78, 0.90)
 	canvas_vb.add_child(tip_lbl)
@@ -473,7 +571,8 @@ func _build_ui() -> void:
 	right_split.split_offset = -380
 
 	var lbl_code := Label.new()
-	lbl_code.text = "Live Compiled Output (Zero Runtime Overhead)"
+	lbl_code.text = "Live Compiled Output"
+	lbl_code.clip_text = true
 	lbl_code.add_theme_color_override("font_color", Color(1.0, 0.84, 0.42))
 	_code_panel.add_child(lbl_code)
 
@@ -513,13 +612,26 @@ func _build_ui() -> void:
 	add_child(_group_dialog)
 
 	_node_ctx_menu = PopupMenu.new()
+	_node_ctx_menu.add_item("Toggle Breakpoint 🔴", 5)
+	_node_ctx_menu.add_separator()
 	_node_ctx_menu.add_item("Duplicate Node (Ctrl+D)", 1)
+	_node_ctx_menu.add_item("Copy Selected (Ctrl+C)", 6)
 	_node_ctx_menu.add_item("Disconnect All Wires", 2)
 	_node_ctx_menu.add_item("Wrap Selected in Group (Ctrl+G)", 3)
 	_node_ctx_menu.add_separator()
 	_node_ctx_menu.add_item("Delete Node", 4)
 	_node_ctx_menu.id_pressed.connect(_on_node_ctx_action)
 	add_child(_node_ctx_menu)
+
+	_rename_dialog = ConfirmationDialog.new()
+	_rename_dialog.title = "Refactor Rename"
+	var rvb := VBoxContainer.new()
+	_rename_edit = LineEdit.new()
+	_rename_edit.placeholder_text = "new_identifier"
+	rvb.add_child(_rename_edit)
+	_rename_dialog.add_child(rvb)
+	_rename_dialog.confirmed.connect(_on_confirm_rename)
+	add_child(_rename_dialog)
 
 func _build_template_dialog() -> void:
 	_tpl_dialog = ConfirmationDialog.new()
@@ -698,11 +810,150 @@ func _open_graph_file(path: String) -> void:
 	if g:
 		_load_graph_model(g)
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	if _fit_frames_left > 0 and visible:
 		_fit_frames_left -= 1
 		if _fit_frames_left == 0:
 			fit_view()
+	# Smooth decay for Live Visual Debugger node glow & active wire energy!
+	if not _live_node_glows.is_empty():
+		var rem_n: Array = []
+		for nid in _live_node_glows:
+			var st: Dictionary = _live_node_glows[nid]
+			st["v"] = maxf(0.0, float(st["v"]) - delta * 2.0)
+			if _widgets.has(nid) and is_instance_valid(_widgets[nid]):
+				_widgets[nid].set_live_glow(float(st["v"]), bool(st["bp"]))
+			if float(st["v"]) <= 0.001:
+				rem_n.append(nid)
+		for rn in rem_n:
+			_live_node_glows.erase(rn)
+	if not _live_wire_glows.is_empty() and _graph_edit and _graph_edit.has_method("set_connection_activity"):
+		var rem_w: Array = []
+		for wk in _live_wire_glows:
+			var ws: Dictionary = _live_wire_glows[wk]
+			ws["v"] = maxf(0.0, float(ws["v"]) - delta * 2.2)
+			_graph_edit.call("set_connection_activity", ws["fn"], int(ws["fp"]), ws["tn"], int(ws["tp"]), float(ws["v"]))
+			if float(ws["v"]) <= 0.001:
+				rem_w.append(wk)
+		for rw in rem_w:
+			_live_wire_glows.erase(rw)
+
+func on_live_debug_hit(graph_path: String, node_id: int, is_bp: bool, vars_snapshot: Dictionary) -> void:
+	if current_graph == null:
+		return
+	var cur_src := str(current_graph.source_path)
+	var cur_nm := str(current_graph.graph_name)
+	if graph_path != cur_src and graph_path != cur_nm and graph_path.get_file() != cur_src.get_file():
+		return
+	_live_node_glows[node_id] = {"v": 1.0, "bp": is_bp}
+	if _widgets.has(node_id) and is_instance_valid(_widgets[node_id]):
+		_widgets[node_id].set_live_glow(1.0, is_bp)
+	if _graph_edit and _graph_edit.has_method("set_connection_activity"):
+		for c in current_graph.connections:
+			var fn_id := int(c.from_node)
+			var tn_id := int(c.to_node)
+			if fn_id == node_id or tn_id == node_id:
+				if _widgets.has(fn_id) and _widgets.has(tn_id):
+					var fw: NodeWidget = _widgets[fn_id]
+					var tw: NodeWidget = _widgets[tn_id]
+					var fp := fw.find_output_port_index(str(c.from_port))
+					var tp := tw.find_input_port_index(str(c.to_port))
+					if fp >= 0 and tp >= 0:
+						var wk := "%s|%d|%s|%d" % [fw.name, fp, tw.name, tp]
+						_live_wire_glows[wk] = {"fn": fw.name, "fp": fp, "tn": tw.name, "tp": tp, "v": 1.0}
+						_graph_edit.call("set_connection_activity", fw.name, fp, tw.name, tp, 1.0)
+	for vn in vars_snapshot:
+		if _var_live_labels.has(vn) and is_instance_valid(_var_live_labels[vn]):
+			(_var_live_labels[vn] as Label).text = "= " + str(vars_snapshot[vn])
+			(_var_live_labels[vn] as Label).visible = true
+	if _status_label:
+		var nd_title := (str(_widgets[node_id].title) if _widgets.has(node_id) else ("#%d" % node_id)).replace("🔴 ", "")
+		_status_label.text = ("🔴 BREAKPOINT #%d · %s" if is_bp else "🐞 LIVE #%d · %s") % [node_id, nd_title]
+		_status_label.add_theme_color_override("font_color", Color(1.0, 0.36, 0.36) if is_bp else Color(0.28, 1.0, 0.62))
+	if is_bp:
+		focus_node(node_id)
+
+func focus_node(node_id: int) -> void:
+	if not _widgets.has(node_id) or not is_instance_valid(_widgets[node_id]) or _graph_edit == null:
+		return
+	for id in _widgets:
+		if is_instance_valid(_widgets[id]):
+			_widgets[id].selected = (int(id) == node_id)
+	var w: NodeWidget = _widgets[node_id]
+	var z := maxf(0.5, _graph_edit.zoom)
+	var center := w.position_offset + Vector2(maxf(220.0, w.size.x), maxf(100.0, w.size.y)) * 0.5
+	_graph_edit.scroll_offset = center * z - _graph_edit.size * 0.5
+
+func open_find_bar() -> void:
+	if _find_bar:
+		_find_bar.visible = true
+		_find_edit.grab_focus()
+		_find_edit.select_all()
+		_on_find_text_changed(_find_edit.text)
+
+func _on_find_text_changed(q: String) -> void:
+	_find_matches.clear()
+	_find_idx = 0
+	var needle := q.strip_edges().to_lower()
+	if current_graph and not needle.is_empty():
+		for n in current_graph.nodes:
+			var nid := int(n.id)
+			var w_title := str(_widgets[nid].title) if _widgets.has(nid) else ""
+			var hay := (w_title + " " + str(n.get("type", "")) + " " + JSON.stringify(n.get("props", {}))).to_lower()
+			if hay.find(needle) != -1:
+				_find_matches.append(nid)
+	if _find_matches.is_empty():
+		_find_count_lbl.text = "0/0"
+	else:
+		_find_count_lbl.text = "1/%d" % _find_matches.size()
+		focus_node(_find_matches[0])
+
+func _step_find(delta_i: int) -> void:
+	if _find_matches.is_empty():
+		return
+	_find_idx = (_find_idx + delta_i + _find_matches.size()) % _find_matches.size()
+	_find_count_lbl.text = "%d/%d" % [_find_idx + 1, _find_matches.size()]
+	focus_node(_find_matches[_find_idx])
+
+func copy_selected_nodes() -> int:
+	if current_graph == null:
+		return 0
+	var sel_ids: Array[int] = []
+	for id in _widgets:
+		if is_instance_valid(_widgets[id]) and _widgets[id].selected:
+			sel_ids.append(int(id))
+	if sel_ids.is_empty():
+		return 0
+	var clip: Dictionary = current_graph.serialize_subset(sel_ids)
+	if clip.is_empty():
+		return 0
+	DisplayServer.clipboard_set("NODEFORGE_CLIP_V1:" + JSON.stringify(clip))
+	if _status_label:
+		_status_label.text = "Copied %d node(s) — paste in any graph with Ctrl+V!" % sel_ids.size()
+		_status_label.add_theme_color_override("font_color", Color(0.42, 0.92, 1.0))
+	return sel_ids.size()
+
+func paste_clipboard_nodes() -> int:
+	if current_graph == null:
+		return 0
+	var raw := DisplayServer.clipboard_get()
+	if not raw.begins_with("NODEFORGE_CLIP_V1:"):
+		return 0
+	var parsed = JSON.parse_string(raw.substr("NODEFORGE_CLIP_V1:".length()))
+	if not (parsed is Dictionary):
+		return 0
+	_push_undo()
+	var anchor := (_graph_edit.scroll_offset + _graph_edit.size * 0.30) / maxf(0.25, _graph_edit.zoom)
+	var created: Array[int] = current_graph.paste_subset(parsed, anchor)
+	_rebuild_canvas()
+	for id in _widgets:
+		if is_instance_valid(_widgets[id]):
+			_widgets[id].selected = created.has(int(id))
+	_update_code_preview()
+	if _status_label and not created.is_empty():
+		_status_label.text = "Pasted %d node(s)!" % created.size()
+		_status_label.add_theme_color_override("font_color", Color(0.42, 0.96, 0.65))
+	return created.size()
 
 func request_fit_view() -> void:
 	_fit_frames_left = 2
@@ -711,6 +962,8 @@ func _load_graph_model(graph: RefCounted) -> void:
 	current_graph = graph
 	_undo_stack.clear()
 	_redo_stack.clear()
+	_live_node_glows.clear()
+	_live_wire_glows.clear()
 	_sync_undo_buttons()
 	_reload_ui_from_current_graph()
 	request_fit_view()
@@ -795,12 +1048,16 @@ func _reload_ui_from_current_graph() -> void:
 	var lang_idx := T.TARGET_LANGUAGES.find(str(current_graph.target_language))
 	_lang_opt.selected = maxi(0, lang_idx)
 
+	if _debug_btn:
+		_debug_btn.set_pressed_no_signal(bool(current_graph.debug_trace))
 	_rebuild_variable_panel()
+	_rebuild_function_panel()
 	_rebuild_canvas(false)
 	_suppress_graph_signals = false
 	_update_code_preview()
 
 func _rebuild_variable_panel() -> void:
+	_var_live_labels.clear()
 	for ch in _var_list_box.get_children():
 		ch.queue_free()
 	if not current_graph:
@@ -812,7 +1069,7 @@ func _rebuild_variable_panel() -> void:
 		card.add_theme_constant_override("separation", 3)
 
 		var row := HBoxContainer.new()
-		row.add_theme_constant_override("separation", 4)
+		row.add_theme_constant_override("separation", 3)
 
 		var dot := ColorRect.new()
 		dot.color = T.port_color(vtype)
@@ -827,6 +1084,13 @@ func _rebuild_variable_panel() -> void:
 		lbl.add_theme_font_size_override("font_size", 11)
 		row.add_child(lbl)
 
+		var live_lbl := Label.new()
+		live_lbl.visible = false
+		live_lbl.add_theme_font_size_override("font_size", 10)
+		live_lbl.add_theme_color_override("font_color", Color(0.32, 1.0, 0.66))
+		row.add_child(live_lbl)
+		_var_live_labels[vname] = live_lbl
+
 		var exp_cb := CheckBox.new()
 		exp_cb.tooltip_text = "Show slider in Godot Inspector (@export)"
 		exp_cb.button_pressed = bool(v.get("exported", true))
@@ -837,13 +1101,21 @@ func _rebuild_variable_panel() -> void:
 		)
 		row.add_child(exp_cb)
 
+		var btn_ren := Button.new()
+		btn_ren.text = "✎"
+		btn_ren.tooltip_text = "Refactor Rename variable across entire graph"
+		btn_ren.pressed.connect(func(): _open_rename_dialog("var", vname))
+		row.add_child(btn_ren)
+
 		var btn_get := Button.new()
-		btn_get.text = "Get"
+		btn_get.text = "G"
+		btn_get.tooltip_text = "Drop Get Variable block"
 		btn_get.pressed.connect(func(): _spawn_var_node("var/get", vname))
 		row.add_child(btn_get)
 
 		var btn_set := Button.new()
-		btn_set.text = "Set"
+		btn_set.text = "S"
+		btn_set.tooltip_text = "Drop Set Variable block"
 		btn_set.pressed.connect(func(): _spawn_var_node("var/set", vname))
 		row.add_child(btn_set)
 
@@ -964,6 +1236,117 @@ func _create_var_default_editor(v: Dictionary) -> Control:
 				hb.add_child(sb)
 			return hb
 	return null
+
+func _rebuild_function_panel() -> void:
+	if _fn_list_box == null:
+		return
+	for ch in _fn_list_box.get_children():
+		ch.queue_free()
+	if not current_graph:
+		return
+	# Collect functions declared either in current_graph.functions or via fn/define nodes
+	var seen := {}
+	var fn_items: Array = []
+	for f in current_graph.functions:
+		var nm := str(f.get("name", ""))
+		if not nm.is_empty() and not seen.has(nm):
+			seen[nm] = true
+			fn_items.append({"name": nm, "ret": str(f.get("return_type", "float"))})
+	for n in current_graph.nodes:
+		if str(n.get("type", "")) == "fn/define":
+			var nm := str(n.get("props", {}).get("func_name", ""))
+			if not nm.is_empty() and not seen.has(nm):
+				seen[nm] = true
+				fn_items.append({"name": nm, "ret": str(n.get("props", {}).get("return_type", "float"))})
+	for item in fn_items:
+		var fnm := str(item.name)
+		var rtp := str(item.ret)
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 2)
+		var lbl := Label.new()
+		lbl.text = "%s()→%s" % [fnm, rtp]
+		lbl.tooltip_text = "%s() -> %s" % [fnm, rtp]
+		lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		lbl.clip_text = true
+		lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		lbl.add_theme_font_size_override("font_size", 11)
+		lbl.add_theme_color_override("font_color", Color(0.68, 0.90, 1.0))
+		row.add_child(lbl)
+
+		var b_ren := Button.new(); b_ren.text = "✎"; b_ren.tooltip_text = "Refactor Rename function"
+		b_ren.pressed.connect(func(): _open_rename_dialog("fn", fnm))
+		row.add_child(b_ren)
+
+		var b_call := Button.new(); b_call.text = "Call"; b_call.tooltip_text = "Drop Call Function (Exec)"
+		b_call.pressed.connect(func(): _spawn_fn_node("fn/call", fnm))
+		row.add_child(b_call)
+
+		var b_pure := Button.new(); b_pure.text = "Fn"; b_pure.tooltip_text = "Drop Pure Function Call (Inline)"
+		b_pure.pressed.connect(func(): _spawn_fn_node("fn/call_pure", fnm))
+		row.add_child(b_pure)
+
+		var b_del := Button.new(); b_del.text = "×"; b_del.tooltip_text = "Remove function"
+		b_del.pressed.connect(func():
+			_push_undo()
+			current_graph.remove_function(fnm)
+			_rebuild_function_panel()
+			_update_code_preview()
+		)
+		row.add_child(b_del)
+		_fn_list_box.add_child(row)
+
+func _on_add_function() -> void:
+	if not current_graph:
+		return
+	var fnm := T.sanitize_ident(_new_fn_name.text.strip_edges(), "")
+	if fnm.is_empty():
+		return
+	_push_undo()
+	var rtp := _new_fn_ret.get_item_text(_new_fn_ret.selected)
+	current_graph.add_function(fnm, rtp)
+	var pos := (_graph_edit.scroll_offset + _graph_edit.size * 0.25) / maxf(0.25, _graph_edit.zoom)
+	current_graph.add_node("fn/define", pos, {"func_name": fnm, "return_type": rtp, "a_type": "float", "b_type": "float", "c_type": "Variant"})
+	_new_fn_name.text = ""
+	_rebuild_function_panel()
+	_rebuild_canvas()
+	_update_code_preview()
+
+func _spawn_fn_node(node_type: String, fnm: String) -> void:
+	if not current_graph:
+		return
+	_push_undo()
+	var pos := (_graph_edit.scroll_offset + _graph_edit.size * 0.35) / maxf(0.25, _graph_edit.zoom)
+	current_graph.add_node(node_type, pos, {"func_name": fnm})
+	_rebuild_canvas()
+	_update_code_preview()
+
+func _open_rename_dialog(kind: String, old_name: String) -> void:
+	_rename_kind = kind
+	_rename_old = old_name
+	_rename_dialog.title = "Refactor Rename %s '%s'" % ["Variable" if kind == "var" else "Function", old_name]
+	_rename_edit.text = old_name
+	_rename_dialog.popup_centered(Vector2i(340, 120))
+	_rename_edit.grab_focus()
+	_rename_edit.select_all()
+
+func _on_confirm_rename() -> void:
+	if not current_graph:
+		return
+	var nv := _rename_edit.text.strip_edges()
+	if nv.is_empty() or nv == _rename_old:
+		return
+	_push_undo()
+	var res: Dictionary = current_graph.rename_variable(_rename_old, nv) if _rename_kind == "var" else current_graph.rename_function(_rename_old, nv)
+	if bool(res.get("ok", false)):
+		_rebuild_variable_panel()
+		_rebuild_function_panel()
+		_rebuild_canvas()
+		_update_code_preview()
+		_status_label.text = "Renamed '%s' -> '%s' (%d node(s) updated)" % [_rename_old, str(res.new_name), int(res.updated_nodes)]
+		_status_label.add_theme_color_override("font_color", Color(0.42, 0.96, 0.72))
+	else:
+		_status_label.text = str(res.get("error", "Rename failed"))
+		_status_label.add_theme_color_override("font_color", Color(1.0, 0.45, 0.42))
 
 func _spawn_var_node(node_type: String, vname: String) -> void:
 	if not current_graph:
@@ -1213,6 +1596,14 @@ func _on_node_ctx_action(action_id: int) -> void:
 			current_graph.remove_node(_ctx_node_id)
 			_rebuild_canvas()
 			_update_code_preview()
+		5:
+			_push_undo()
+			var bp_on: bool = current_graph.toggle_breakpoint(_ctx_node_id)
+			_rebuild_canvas()
+			_update_code_preview()
+			_status_label.text = "🔴 Breakpoint SET on node #%d" % _ctx_node_id if bp_on else "Breakpoint removed from node #%d" % _ctx_node_id
+		6:
+			copy_selected_nodes()
 
 func _on_node_chosen(node_type: String) -> void:
 	if not current_graph:
@@ -1275,18 +1666,9 @@ func _auto_layout() -> void:
 	if not current_graph:
 		return
 	_push_undo()
-	var y_cursor := 70.0
-	var placed := {}
-	for n in current_graph.nodes:
-		if str(n.get("type", "")).begins_with("event/"):
-			_layout_chain(int(n.id), 70.0, y_cursor, placed)
-			y_cursor += 300.0
-	var orphan_x := 70.0
-	for n in current_graph.nodes:
-		if not placed.has(int(n.id)):
-			n["pos"] = [orphan_x, y_cursor]
-			orphan_x += 290.0
+	current_graph.auto_layout(340.0, 210.0)
 	_rebuild_canvas()
+	fit_view()
 
 func _layout_chain(node_id: int, x: float, y: float, placed: Dictionary) -> void:
 	if placed.has(node_id):
