@@ -86,7 +86,8 @@ static func emit(emitter: RefCounted, n: Dictionary, indent: String, out: Array[
 			return
 		"designer/toggle":
 			out.append(indent + "var %s := get_node_or_null(%s)" % [target, JSON.stringify(str(p.get("visible_path","")))])
-			out.append(indent + 'if %s != null and "visible" in %s: %s.set("visible", not %s.get("visible"))' % [target,target,target,target])
+			var expr: String = {"show":"true","hide":"false"}.get(p.get("mode","toggle"),'not %s.get("visible")' % target)
+			out.append(indent + 'if %s != null and "visible" in %s: %s.set("visible", %s)' % [target,target,target,expr])
 			return
 	var arg := "self"
 	if not emitter._graph.get_input_connection(n.id, "target").is_empty():

@@ -525,7 +525,7 @@ static func get_static_defs() -> Dictionary:
 		[_pin("in","",T.EXEC),_pin("target","У кого",T.NODE)], [_pin("out","",T.EXEC)],
 		[_prop("item","Предмет","string","key"),_prop("label_path","Надпись","string","")], C_GAME, "Количество предметов на HUD.", "inventory count label")
 	_reg(d, "designer/toggle", "Переключить видимость", "Designer", "exec",
-		[_pin("in","",T.EXEC)], [_pin("out","",T.EXEC)], [_prop("visible_path","Объект","string","")],
+		[_pin("in","",T.EXEC)], [_pin("out","",T.EXEC)], [_prop("visible_path","Объект","string",""), _prop("mode","Видимость","enum","toggle",["toggle","show","hide"])],
 		C_GAME, "Включить или отключить видимость объекта.", "toggle visibility light")
 	_reg(d, "designer/pause", "Пауза с меню", "Designer", "exec",
 		[_pin("in","",T.EXEC)], [_pin("out","",T.EXEC)], [],

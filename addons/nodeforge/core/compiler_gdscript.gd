@@ -539,15 +539,21 @@ func _emit_exec_chain(node_id: int, indent: String, out: Array[String], depth: i
 			out.append("%s_nf_fps_max_pitch = %s" % [indent, max_p])
 			if not _has_fps_input:
 				_has_fps_input = true
+				# Viewport stretch scales relative, which made FPS sensitivity depend on resolution.
+				var live_sens := "_nf_fps_sens"
+				var source: Dictionary = _graph.get_input_connection(node_id, "sensitivity")
+				if not source.is_empty() and _graph.find_node(int(source.from_node)).get("type") == "var/get":
+					live_sens = sens
 				var guard := "Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT)" if rmb_only else "true"
 				_input_blocks.append(
 					"\tif event is InputEventMouseMotion and %s:\n" % guard +
+					"\t\tvar _motion: Vector2 = event.screen_relative if event.screen_relative != Vector2.ZERO else event.relative\n" +
 					"\t\tvar _fps_body := get_parent() as Node3D\n" +
 					"\t\tif _fps_body != null:\n" +
-					"\t\t\t_fps_body.rotate_y(-event.relative.x * _nf_fps_sens)\n" +
+					"\t\t\t_fps_body.rotate_y(-_motion.x * %s)\n" % live_sens +
 					"\t\telse:\n" +
-					"\t\t\trotate_y(-event.relative.x * _nf_fps_sens)\n" +
-					"\t\trotation.x = clampf(rotation.x - event.relative.y * _nf_fps_sens, deg_to_rad(-_nf_fps_max_pitch), deg_to_rad(_nf_fps_max_pitch))"
+					"\t\t\trotate_y(-_motion.x * %s)\n" % live_sens +
+					"\t\trotation.x = clampf(rotation.x - _motion.y * %s, deg_to_rad(-_nf_fps_max_pitch), deg_to_rad(_nf_fps_max_pitch))" % live_sens
 				)
 
 		"cam/screen_shake":
@@ -1515,7 +1521,9 @@ add_to_group(%s)""" % [_eval_input(node, "radius", T.FLOAT), JSON.stringify(play
 		# --- FLOW & TIMERS ---
 		"flow/wait":
 			var secs := _eval_input(node, "seconds", T.FLOAT)
-			out.append("%sawait get_tree().create_timer(maxf(0.0, %s)).timeout" % [indent, secs])
+			# Designer waits follow the same pause state as the active level.
+			var mode := "" if _graph.designer.is_empty() else ", false"
+			out.append("%sawait get_tree().create_timer(maxf(0.0, %s)%s).timeout" % [indent, secs, mode])
 
 		"flow/cooldown":
 			var secs := _eval_input(node, "seconds", T.FLOAT)

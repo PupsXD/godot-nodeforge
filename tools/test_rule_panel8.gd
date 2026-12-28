@@ -37,7 +37,18 @@ func run() -> void:
 	root.add_child(panel)
 	panel.size = Vector2(670, 400)
 	panel.rule_requested.connect(func(next): captured = next)
+	for i in 30:
+		var extra := Node3D.new()
+		extra.name = "Room%d" % i
+		scene.add_child(extra)
 	panel._door_example()
+	var choice = panel._branches.yes.get_child(0)
+	var filter = choice.get_node("Filter")
+	filter.text = "door"
+	filter.text_changed.emit("door")
+	expect(filter.visible and choice.get_node("Target").item_count<=3, "target search handles large scenes")
+	filter.clear()
+	filter.text_changed.emit("")
 	panel._send()
 	expect(captured.get("when") == "enter" and captured.get("value") == "red_key", "Door example uses zone and inventory condition")
 	if not captured.is_empty():

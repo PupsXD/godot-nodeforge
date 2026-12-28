@@ -207,12 +207,22 @@ func _add_row(side: String, kind := "damage", value := "", preferred_path := "",
 	_fill(action, Rules.ACTIONS)
 	_choose(action, kind)
 	row.add_child(action)
+	var search := LineEdit.new()
+	search.name = "Filter"
+	search.placeholder_text = "Поиск"
+	search.custom_minimum_size.x = 98
+	search.clear_button_enabled = true
+	search.tooltip_text = "Фильтр по имени или пути к цели"
+	search.hide()
+	row.add_child(search)
 	var target := OptionButton.new()
 	target.name = "Target"
 	target.fit_to_longest_item = false
 	target.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	target.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	row.add_child(target)
+	search.text_changed.connect(func(query: String):
+		_fill_targets(target, _key(action), _key(target), row.get_meta("optional"), query))
 	var input := LineEdit.new()
 	input.name = "Value"
 	input.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -261,6 +271,7 @@ func _configure(row: HBoxContainer, kind: String, value: String, path: String) -
 	input.visible = VALUE_HINT.has(kind)
 	input.placeholder_text = VALUE_HINT.get(kind, "")
 	input.text = value if not value.is_empty() else str(VALUE_DEFAULT.get(kind, ""))
+	row.get_node("Filter").hide()
 	target.visible = Rules.TARGETS.has(kind)
 	row.get_node("Space").visible = not input.visible and not target.visible
 	if target.visible:
@@ -311,10 +322,21 @@ func _candidates(kind: String) -> Array:
 	return result
 
 func _target_options(picker: OptionButton, kind: String, path: String, optional: bool) -> void:
+	var options := _candidates(kind)
+	picker.set_meta("options",options)
+	var search := picker.get_parent().get_node("Filter") as LineEdit
+	search.clear()
+	search.visible = options.size() > 24
+	_fill_targets(picker,kind,path,optional,"")
+
+func _fill_targets(picker: OptionButton, kind: String, path: String, optional: bool, query: String) -> void:
+	var needle := query.strip_edges().to_lower()
 	picker.clear()
 	picker.add_item("Без звука" if optional else ("Выберите сцену…" if kind == "scene" else "Выберите узел…"))
 	picker.set_item_metadata(0, "")
-	for relative in _candidates(kind):
+	for relative in picker.get_meta("options"):
+		if not needle.is_empty() and not needle in str(relative).to_lower() and path != relative:
+			continue
 		picker.add_item(relative)
 		picker.set_item_metadata(picker.item_count - 1, relative)
 		picker.set_item_tooltip(picker.item_count - 1, relative)

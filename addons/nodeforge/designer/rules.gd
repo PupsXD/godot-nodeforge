@@ -15,11 +15,11 @@ const CONDITIONS := {"group": "Входит в группу", "item": "Есть 
 const ACTIONS := {
 	"damage": "Нанести урон", "give": "Выдать предмет", "take": "Забрать предмет",
 	"open": "Открыть дверь", "sound": "Проиграть звук", "text": "Показать текст",
-	"quantity":"Показать количество", "animation":"Запустить анимацию", "toggle":"Переключить видимость",
+	"quantity":"Показать количество", "animation":"Запустить анимацию", "toggle":"Переключить видимость", "show":"Показать объект", "hide":"Скрыть объект",
 	"scene":"Перейти в сцену", "retry":"Начать заново", "pause":"Пауза с меню", "quit":"Выйти из игры",
 	"wait": "Подождать, с", "free": "Удалить этот объект"
 }
-const TARGETS := {"quantity":["Label"], "animation":["AnimationPlayer"], "toggle":["CanvasItem","Node3D"], "scene":["PackedScene"], "open":["Node3D"], "sound":["AudioStreamPlayer","AudioStreamPlayer2D","AudioStreamPlayer3D"], "text":["Label"]}
+const TARGETS := {"quantity":["Label"], "animation":["AnimationPlayer"], "toggle":["CanvasItem","Node3D"], "show":["CanvasItem","Node3D"], "hide":["CanvasItem","Node3D"], "scene":["PackedScene"], "open":["Node3D"], "sound":["AudioStreamPlayer","AudioStreamPlayer2D","AudioStreamPlayer3D"], "text":["Label"]}
 
 static func build(g: RefCounted, spec: Dictionary) -> Dictionary:
 	var when := str(spec.get("when",""))
@@ -96,7 +96,7 @@ static func build(g: RefCounted, spec: Dictionary) -> Dictionary:
 				"text": n = part.add_node("ui/set_label_text",pos,{"label_path":path},{"text":value})
 				"animation": n = part.add_node("anim/play",pos,{"anim_path":path,"anim_name":value})
 				"quantity": n = part.add_node("designer/quantity",pos,{"item":value,"label_path":path})
-				"toggle": n = part.add_node("designer/toggle",pos,{"visible_path":path})
+				"toggle","show","hide": n = part.add_node("designer/toggle",pos,{"visible_path":path,"mode":kind})
 				"pause","quit": n = part.add_node("designer/"+kind,pos)
 				"scene": n = part.add_node("scene/change_scene",pos,{"scene_path":path})
 				"retry": n = part.add_node("scene/reload_scene",pos)
