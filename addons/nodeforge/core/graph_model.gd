@@ -197,10 +197,18 @@ func paste_subset(clip: Dictionary, anchor_pos: Vector2) -> Array[int]:
 
 static func _estimate_node_height(n: Dictionary) -> float:
 	var nt := str(n.get("type", ""))
-	if nt == "fn/define":
-		return 330.0
-	if nt == "fn/subgraph":
-		return 250.0
+	match nt:
+		"ai/state_machine": return 540.0
+		"ai/can_see_target": return 380.0
+		"ai/move_to_point": return 340.0
+		"ai/strafe_keep_dist": return 340.0
+		"ai/wander": return 310.0
+		"ai/find_nearest": return 260.0
+		"ai/turn_toward": return 260.0
+		"ai/weighted_random": return 260.0
+		"ai/set_state": return 225.0
+		"fn/define": return 330.0
+		"fn/subgraph": return 250.0
 	var props_sz := (n.get("props", {}) as Dictionary).size() if n.get("props") is Dictionary else 0
 	var inputs_sz := (n.get("inputs", {}) as Dictionary).size() if n.get("inputs") is Dictionary else 0
 	return maxf(145.0, 96.0 + float(props_sz) * 34.0 + float(inputs_sz) * 24.0)

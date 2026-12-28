@@ -192,10 +192,12 @@ func compile(graph: RefCounted) -> Dictionary:
 		"errors": _errors.duplicate(),
 	}
 
-func _add_field(key: String, decl: String) -> void:
+func _add_field(key: String, decl: String, overwrite: bool = false) -> void:
 	if _internal_field_keys.has(key):
+		if overwrite:
+			_internal_fields[int(_internal_field_keys[key])] = decl
 		return
-	_internal_field_keys[key] = true
+	_internal_field_keys[key] = _internal_fields.size()
 	_internal_fields.append(decl)
 
 func _add_include(hdr: String) -> void:
@@ -542,6 +544,269 @@ func _emit_exec_chain(node_id: int, indent: String, out: Array[String], depth: i
 			var fl := "_nf_patrol_b_%d" % node_id
 			_add_field(fl, "bool %s = true;" % fl)
 			out.append("%sif (auto* _pn = Object::cast_to<NavigationAgent3D>(get_node_or_null(%s))) { Vector3 g = %s ? (%s) : (%s); if (get_global_position().distance_to(g) < 1.2) %s = !%s; _pn->set_target_position(g); move_and_slide(); }" % [indent, JSON.stringify(apath), fl, _eval_input(node, "point_b", T.VEC3), _eval_input(node, "point_a", T.VEC3), fl, fl])
+
+		# --- PRO AI & STATE MACHINE TOOLKIT (v7.2 — 12 SMART AI/FSM NODES!) ---
+		"ai/state_machine":
+			var init_st := str(props.get("initial_state", "patrol")).strip_edges()
+			if init_st.is_empty(): init_st = "patrol"
+			var dt := _eval_input(node, "delta", T.FLOAT)
+			_add_field("fsm_state", "godot::String ai_fsm_state = godot::String(%s);" % JSON.stringify(init_st), true)
+			_add_field("fsm_prev", "godot::String _nf_fsm_prev = godot::String(\"\");")
+			_add_field("fsm_time", "double _nf_fsm_time = 0.0;")
+			_add_field("fsm_enter", "bool _nf_fsm_enter = true;")
+			var t_ent := _next_tmp("fsm_ent")
+			var t_tm := _next_tmp("fsm_t")
+			out.append("%sbool %s = _nf_fsm_enter;" % [indent, t_ent])
+			out.append("%sif (_nf_fsm_enter) { _nf_fsm_enter = false; } else { _nf_fsm_time += (double)(%s); }" % [indent, dt])
+			out.append("%sdouble %s = _nf_fsm_time;" % [indent, t_tm])
+			_exec_outputs["%d.current_state" % node_id] = "ai_fsm_state"
+			_exec_outputs["%d.state_time" % node_id] = t_tm
+			_exec_outputs["%d.is_enter" % node_id] = t_ent
+			var first := true
+			var seen_st: Dictionary = {}
+			for i in 6:
+				var st_name := str(props.get("state_%d" % i, "")).strip_edges()
+				var lnk: Dictionary = _graph.get_exec_target(node_id, "s%d" % i)
+				if not lnk.is_empty() and not st_name.is_empty() and not seen_st.has(st_name):
+					seen_st[st_name] = true
+					out.append("%s%sif (ai_fsm_state == String(%s)) {" % [indent, "" if first else "} else ", JSON.stringify(st_name)])
+					first = false
+					_emit_exec_chain(int(lnk.to_node), indent + "\t", out, depth + 1)
+			var def_lnk: Dictionary = _graph.get_exec_target(node_id, "default")
+			if not def_lnk.is_empty():
+				if not first: out.append("%s} else {" % indent)
+				_emit_exec_chain(int(def_lnk.to_node), indent + ("\t" if not first else ""), out, depth + 1)
+			if not first: out.append("%s}" % indent)
+			return
+
+		"ai/set_state":
+			var ns := _eval_input(node, "new_state", T.STRING)
+			var ign := bool(props.get("ignore_if_same", true))
+			_add_field("fsm_state", "godot::String ai_fsm_state = godot::String(\"patrol\");")
+			_add_field("fsm_prev", "godot::String _nf_fsm_prev = godot::String(\"\");")
+			_add_field("fsm_time", "double _nf_fsm_time = 0.0;")
+			_add_field("fsm_enter", "bool _nf_fsm_enter = true;")
+			var t_ns := _next_tmp("ns")
+			out.append("%sString %s = %s;" % [indent, t_ns, ns])
+			if ign:
+				out.append("%sif (ai_fsm_state != %s) { _nf_fsm_prev = ai_fsm_state; ai_fsm_state = %s; _nf_fsm_time = 0.0; _nf_fsm_enter = true; }" % [indent, t_ns, t_ns])
+			else:
+				out.append("%s{ _nf_fsm_prev = ai_fsm_state; ai_fsm_state = %s; _nf_fsm_time = 0.0; _nf_fsm_enter = true; }" % [indent, t_ns])
+
+		"ai/can_see_target":
+			_add_include("godot_cpp/classes/node3d.hpp")
+			_add_include("godot_cpp/classes/physics_ray_query_parameters3d.hpp")
+			_add_include("godot_cpp/classes/physics_direct_space_state3d.hpp")
+			_add_include("godot_cpp/classes/world3d.hpp")
+			var grp := str(props.get("target_group", "player"))
+			var chk_w := bool(props.get("check_walls", true))
+			var rng := _eval_input(node, "range", T.FLOAT)
+			var fov := _eval_input(node, "fov_deg", T.FLOAT)
+			var eyeh := _eval_input(node, "eye_height", T.FLOAT)
+			_add_field("ai_mem", "godot::Dictionary _nf_ai_mem;")
+			var t_s3 := _next_tmp("see_s"); var t_best := _next_tmp("see_t"); var t_pos := _next_tmp("see_p"); var t_dist := _next_tmp("see_d")
+			var t_fwd := _next_tmp("see_f"); var t_cos := _next_tmp("see_c"); var t_arr := _next_tmp("see_a"); var t_i := _next_tmp("see_i")
+			var t_n3 := _next_tmp("see_n3"); var t_to := _next_tmp("see_to"); var t_cd := _next_tmp("see_cd"); var t_hd := _next_tmp("see_hd")
+			out.append("%sNode* %s = nullptr; Vector3 %s(0.0f, 0.0f, 0.0f); double %s = 9999.0;" % [indent, t_best, t_pos, t_dist])
+			out.append("%sif (auto* %s = Object::cast_to<Node3D>(this); %s && get_tree()) {" % [indent, t_s3, t_s3])
+			out.append("%s\tVector3 %s = -%s->get_global_transform().basis.get_column(2); %s.y = 0.0f; %s = (%s.dot(%s) > 0.0001f) ? %s.normalized() : Vector3(0.0f, 0.0f, -1.0f);" % [indent, t_fwd, t_s3, t_fwd, t_fwd, t_fwd, t_fwd, t_fwd])
+			out.append("%s\tdouble %s = std::cos(Math::deg_to_rad(Math::clamp((double)(%s), 1.0, 360.0) * 0.5));" % [indent, t_cos, fov])
+			out.append("%s\tTypedArray<Node> %s = get_tree()->get_nodes_in_group(%s);" % [indent, t_arr, JSON.stringify(grp)])
+			out.append("%s\tfor (int64_t %s = 0; %s < %s.size(); ++%s) {" % [indent, t_i, t_i, t_arr, t_i])
+			out.append("%s\t\tauto* %s = Object::cast_to<Node3D>(%s[%s]); if (!%s || %s == %s) continue;" % [indent, t_n3, t_arr, t_i, t_n3, t_n3, t_s3])
+			out.append("%s\t\tVector3 %s = %s->get_global_position() - %s->get_global_position(); double %s = (double)%s.length();" % [indent, t_to, t_n3, t_s3, t_cd, t_to])
+			out.append("%s\t\tif (%s > (double)(%s) || %s >= %s) continue;" % [indent, t_cd, rng, t_cd, t_dist])
+			out.append("%s\t\tVector3 %s(%s.x, 0.0f, %s.z); if (%s.dot(%s) > 0.0001f && (double)%s.dot(%s.normalized()) < %s) continue;" % [indent, t_hd, t_to, t_to, t_hd, t_hd, t_fwd, t_hd, t_cos])
+			if chk_w:
+				var t_ok := _next_tmp("see_ok"); var t_rh := _next_tmp("see_rh"); var t_hc := _next_tmp("see_hc")
+				out.append("%s\t\tbool %s = true;" % [indent, t_ok])
+				out.append("%s\t\tif (%s->get_world_3d().is_valid() && %s->get_world_3d()->get_direct_space_state()) {" % [indent, t_s3, t_s3])
+				out.append("%s\t\t\tDictionary %s = %s->get_world_3d()->get_direct_space_state()->intersect_ray(PhysicsRayQueryParameters3D::create(%s->get_global_position() + Vector3(0.0f, (real_t)(%s), 0.0f), %s->get_global_position() + Vector3(0.0f, (real_t)(%s), 0.0f)));" % [indent, t_rh, t_s3, t_s3, eyeh, t_n3, eyeh])
+				out.append("%s\t\t\tif (!%s.is_empty()) { Node* %s = Object::cast_to<Node>(%s[\"collider\"]); if (%s && %s != %s && %s != %s) %s = false; }" % [indent, t_rh, t_hc, t_rh, t_hc, t_hc, t_s3, t_hc, t_n3, t_ok])
+				out.append("%s\t\t}\n%s\t\tif (!%s) continue;" % [indent, indent, t_ok])
+			out.append("%s\t\t%s = %s; %s = %s->get_global_position(); %s = %s;" % [indent, t_best, t_n3, t_pos, t_n3, t_dist, t_cd])
+			out.append("%s\t}\n%s}" % [indent, indent])
+			out.append("%sif (%s) _nf_ai_mem[\"last_seen_pos\"] = %s;" % [indent, t_best, t_pos])
+			_exec_outputs["%d.target" % node_id] = t_best
+			_exec_outputs["%d.target_pos" % node_id] = t_pos
+			_exec_outputs["%d.distance" % node_id] = t_dist
+			out.append("%sif (%s) {" % [indent, t_best])
+			var seen_l: Dictionary = _graph.get_exec_target(node_id, "seen")
+			if not seen_l.is_empty(): _emit_exec_chain(int(seen_l.to_node), indent + "\t", out, depth + 1)
+			var nseen_l: Dictionary = _graph.get_exec_target(node_id, "not_seen")
+			if not nseen_l.is_empty():
+				out.append("%s} else {" % indent)
+				_emit_exec_chain(int(nseen_l.to_node), indent + "\t", out, depth + 1)
+			out.append("%s}" % indent)
+			return
+
+		"ai/find_nearest":
+			_add_include("godot_cpp/classes/node3d.hpp")
+			var grp := str(props.get("group", "player"))
+			var rng := _eval_input(node, "max_range", T.FLOAT)
+			var t_s3 := _next_tmp("fn_s"); var t_best := _next_tmp("fn_t"); var t_pos := _next_tmp("fn_p"); var t_dist := _next_tmp("fn_d")
+			var t_arr := _next_tmp("fn_a"); var t_i := _next_tmp("fn_i"); var t_n3 := _next_tmp("fn_n3"); var t_cd := _next_tmp("fn_cd")
+			out.append("%sNode* %s = nullptr; Vector3 %s(0.0f, 0.0f, 0.0f); double %s = 9999.0;" % [indent, t_best, t_pos, t_dist])
+			out.append("%sif (auto* %s = Object::cast_to<Node3D>(this); %s && get_tree()) {" % [indent, t_s3, t_s3])
+			out.append("%s\tTypedArray<Node> %s = get_tree()->get_nodes_in_group(%s);" % [indent, t_arr, JSON.stringify(grp)])
+			out.append("%s\tfor (int64_t %s = 0; %s < %s.size(); ++%s) {" % [indent, t_i, t_i, t_arr, t_i])
+			out.append("%s\t\tauto* %s = Object::cast_to<Node3D>(%s[%s]); if (!%s || %s == %s) continue;" % [indent, t_n3, t_arr, t_i, t_n3, t_n3, t_s3])
+			out.append("%s\t\tdouble %s = (double)%s->get_global_position().distance_to(%s->get_global_position());" % [indent, t_cd, t_s3, t_n3])
+			out.append("%s\t\tif (%s <= (double)(%s) && %s < %s) { %s = %s; %s = %s->get_global_position(); %s = %s; }" % [indent, t_cd, rng, t_cd, t_dist, t_best, t_n3, t_pos, t_n3, t_dist, t_cd])
+			out.append("%s\t}\n%s}" % [indent, indent])
+			_exec_outputs["%d.target" % node_id] = t_best
+			_exec_outputs["%d.target_pos" % node_id] = t_pos
+			_exec_outputs["%d.distance" % node_id] = t_dist
+			out.append("%sif (%s) {" % [indent, t_best])
+			var f_l: Dictionary = _graph.get_exec_target(node_id, "found")
+			if not f_l.is_empty(): _emit_exec_chain(int(f_l.to_node), indent + "\t", out, depth + 1)
+			var n_l: Dictionary = _graph.get_exec_target(node_id, "none")
+			if not n_l.is_empty():
+				out.append("%s} else {" % indent)
+				_emit_exec_chain(int(n_l.to_node), indent + "\t", out, depth + 1)
+			out.append("%s}" % indent)
+			return
+
+		"ai/move_to_point":
+			_add_include("godot_cpp/classes/node3d.hpp")
+			_add_include("godot_cpp/classes/character_body3d.hpp")
+			var apath := str(props.get("agent_path", "NavigationAgent3D"))
+			var fdir := bool(props.get("face_move_dir", true))
+			var dt := _eval_input(node, "delta", T.FLOAT)
+			var has_tp: bool = not _graph.get_input_connection(node_id, "target_pos").is_empty()
+			var tp_expr := "(Vector3)Variant(%s)" % _eval_input(node, "target_pos", T.VARIANT) if has_tp else _eval_input(node, "target_pos", T.VEC3)
+			var spd := _eval_input(node, "speed", T.FLOAT)
+			var stop_d := _eval_input(node, "stop_dist", T.FLOAT)
+			var t_s3 := _next_tmp("mp_s"); var t_tp := _next_tmp("mp_tp"); var t_dist := _next_tmp("mp_d"); var t_arr := _next_tmp("mp_ar")
+			var t_ag := _next_tmp("mp_ag"); var t_nxt := _next_tmp("mp_nx"); var t_dir := _next_tmp("mp_dr"); var t_cb := _next_tmp("mp_cb"); var t_rot := _next_tmp("mp_r")
+			out.append("%sVector3 %s = %s; double %s = 0.0; bool %s = true;" % [indent, t_tp, tp_expr, t_dist, t_arr])
+			out.append("%sif (auto* %s = Object::cast_to<Node3D>(this)) {" % [indent, t_s3])
+			out.append("%s\t%s = (double)Vector2(%s.x - %s->get_global_position().x, %s.z - %s->get_global_position().z).length();" % [indent, t_dist, t_tp, t_s3, t_tp, t_s3])
+			out.append("%s\t%s = %s <= (double)(%s);" % [indent, t_arr, t_dist, stop_d])
+			out.append("%s\tauto* %s = Object::cast_to<NavigationAgent3D>(get_node_or_null(%s)); Vector3 %s = %s;" % [indent, t_ag, JSON.stringify(apath), t_nxt, t_tp])
+			out.append("%s\tif (%s) { %s->set_target_position(%s); if (!%s->is_navigation_finished()) %s = %s->get_next_path_position(); }" % [indent, t_ag, t_ag, t_tp, t_ag, t_nxt, t_ag])
+			out.append("%s\tVector3 %s = %s - %s->get_global_position(); %s.y = 0.0f;" % [indent, t_dir, t_nxt, t_s3, t_dir])
+			out.append("%s\tauto* %s = Object::cast_to<CharacterBody3D>(this);" % [indent, t_cb])
+			out.append("%s\tif (!%s && %s.length() > 0.05f) {" % [indent, t_arr, t_dir])
+			out.append("%s\t\t%s = %s.normalized();" % [indent, t_dir, t_dir])
+			out.append("%s\t\tif (%s) { %s->set_velocity(Vector3((real_t)((double)%s.x * (double)(%s)), %s->get_velocity().y, (real_t)((double)%s.z * (double)(%s)))); %s->move_and_slide(); }" % [indent, t_cb, t_cb, t_dir, spd, t_cb, t_dir, spd, t_cb])
+			out.append("%s\t\telse %s->set_global_position(%s->get_global_position() + %s * (real_t)((double)(%s) * (double)(%s)));" % [indent, t_s3, t_s3, t_dir, spd, dt])
+			if fdir:
+				out.append("%s\t\tVector3 %s = %s->get_rotation(); %s.y = (real_t)Math::lerp_angle((double)%s.y, std::atan2(-(double)%s.x, -(double)%s.z), Math::clamp((double)(%s) * 8.0, 0.0, 1.0)); %s->set_rotation(%s);" % [indent, t_rot, t_s3, t_rot, t_rot, t_dir, t_dir, dt, t_s3, t_rot])
+			out.append("%s\t} else if (%s) { %s->set_velocity(Vector3(0.0f, %s->get_velocity().y, 0.0f)); %s->move_and_slide(); }" % [indent, t_cb, t_cb, t_cb, t_cb])
+			out.append("%s}" % indent)
+			_exec_outputs["%d.distance" % node_id] = t_dist
+			out.append("%sif (%s) {" % [indent, t_arr])
+			var arr_l: Dictionary = _graph.get_exec_target(node_id, "arrived")
+			if not arr_l.is_empty(): _emit_exec_chain(int(arr_l.to_node), indent + "\t", out, depth + 1)
+			var mov_l: Dictionary = _graph.get_exec_target(node_id, "moving")
+			if not mov_l.is_empty():
+				out.append("%s} else {" % indent)
+				_emit_exec_chain(int(mov_l.to_node), indent + "\t", out, depth + 1)
+			out.append("%s}" % indent)
+			return
+
+		"ai/wander":
+			_add_include("godot_cpp/classes/node3d.hpp")
+			_add_include("godot_cpp/classes/character_body3d.hpp")
+			var apath := str(props.get("agent_path", "NavigationAgent3D"))
+			var dt := _eval_input(node, "delta", T.FLOAT)
+			var rad := _eval_input(node, "radius", T.FLOAT)
+			var spd := _eval_input(node, "speed", T.FLOAT)
+			var wsec := _eval_input(node, "wait_sec", T.FLOAT)
+			var fo := "_nf_wnd_org_%d" % node_id
+			var fg := "_nf_wnd_goal_%d" % node_id
+			var fi := "_nf_wnd_init_%d" % node_id
+			var ft := "_nf_wnd_wait_%d" % node_id
+			_add_field(fo, "godot::Vector3 %s = godot::Vector3(0.0f, 0.0f, 0.0f);" % fo)
+			_add_field(fg, "godot::Vector3 %s = godot::Vector3(0.0f, 0.0f, 0.0f);" % fg)
+			_add_field(fi, "bool %s = false;" % fi)
+			_add_field(ft, "double %s = 0.0;" % ft)
+			var t_s3 := _next_tmp("wn_s"); var t_wait := _next_tmp("wn_w"); var t_ag := _next_tmp("wn_ag")
+			var t_nxt := _next_tmp("wn_nx"); var t_dir := _next_tmp("wn_d"); var t_cb := _next_tmp("wn_cb"); var t_rot := _next_tmp("wn_r")
+			out.append("%sbool %s = false;" % [indent, t_wait])
+			out.append("%sif (auto* %s = Object::cast_to<Node3D>(this)) {" % [indent, t_s3])
+			out.append("%s\tif (!%s) { %s = %s->get_global_position(); %s = %s; %s = true; }" % [indent, fi, fo, t_s3, fg, fo, fi])
+			out.append("%s\tif (%s > 0.0) { %s -= (double)(%s); %s = true; if (%s <= 0.0) { double _ang = UtilityFunctions::randf_range(0.0, 6.283185307179586); double _rr = UtilityFunctions::randf_range((double)(%s) * 0.35, (double)(%s)); %s = %s + Vector3((real_t)(std::cos(_ang) * _rr), 0.0f, (real_t)(std::sin(_ang) * _rr)); } }" % [indent, ft, ft, dt, t_wait, ft, rad, rad, fg, fo])
+			out.append("%s\telse if (Vector2(%s.x - %s->get_global_position().x, %s.z - %s->get_global_position().z).length() <= 1.2f) { %s = Math::max(0.1, (double)(%s)); %s = true; }" % [indent, fg, t_s3, fg, t_s3, ft, wsec, t_wait])
+			out.append("%s\telse {" % indent)
+			out.append("%s\t\tauto* %s = Object::cast_to<NavigationAgent3D>(get_node_or_null(%s)); Vector3 %s = %s;" % [indent, t_ag, JSON.stringify(apath), t_nxt, fg])
+			out.append("%s\t\tif (%s) { %s->set_target_position(%s); if (!%s->is_navigation_finished()) %s = %s->get_next_path_position(); }" % [indent, t_ag, t_ag, fg, t_ag, t_nxt, t_ag])
+			out.append("%s\t\tVector3 %s = %s - %s->get_global_position(); %s.y = 0.0f;" % [indent, t_dir, t_nxt, t_s3, t_dir])
+			out.append("%s\t\tif (%s.length() > 0.05f) { %s = %s.normalized(); auto* %s = Object::cast_to<CharacterBody3D>(this); if (%s) { %s->set_velocity(Vector3((real_t)((double)%s.x * (double)(%s)), %s->get_velocity().y, (real_t)((double)%s.z * (double)(%s)))); %s->move_and_slide(); } else %s->set_global_position(%s->get_global_position() + %s * (real_t)((double)(%s) * (double)(%s))); Vector3 %s = %s->get_rotation(); %s.y = (real_t)Math::lerp_angle((double)%s.y, std::atan2(-(double)%s.x, -(double)%s.z), Math::clamp((double)(%s) * 6.0, 0.0, 1.0)); %s->set_rotation(%s); }" % [indent, t_dir, t_dir, t_dir, t_cb, t_cb, t_cb, t_dir, spd, t_cb, t_dir, spd, t_cb, t_s3, t_s3, t_dir, spd, dt, t_rot, t_s3, t_rot, t_rot, t_dir, t_dir, dt, t_s3, t_rot])
+			out.append("%s\t}\n%s}" % [indent, indent])
+			_exec_outputs["%d.is_waiting" % node_id] = t_wait
+
+		"ai/strafe_keep_dist":
+			_add_include("godot_cpp/classes/node3d.hpp")
+			_add_include("godot_cpp/classes/character_body3d.hpp")
+			var dt := _eval_input(node, "delta", T.FLOAT)
+			var has_tp: bool = not _graph.get_input_connection(node_id, "target_pos").is_empty()
+			var tp_expr := "(Vector3)Variant(%s)" % _eval_input(node, "target_pos", T.VARIANT) if has_tp else _eval_input(node, "target_pos", T.VEC3)
+			var ideal := _eval_input(node, "ideal_dist", T.FLOAT)
+			var spd := _eval_input(node, "speed", T.FLOAT)
+			var sspd := _eval_input(node, "strafe_speed", T.FLOAT)
+			var fsgn := "_nf_strf_sgn_%d" % node_id
+			var ftmr := "_nf_strf_tmr_%d" % node_id
+			_add_field(fsgn, "double %s = 1.0;" % fsgn)
+			_add_field(ftmr, "double %s = 2.0;" % ftmr)
+			var t_s3 := _next_tmp("sk_s"); var t_tp := _next_tmp("sk_tp"); var t_dist := _next_tmp("sk_d"); var t_sw := _next_tmp("sk_sw")
+			var t_to := _next_tmp("sk_to"); var t_mv := _next_tmp("sk_mv"); var t_cb := _next_tmp("sk_cb"); var t_rot := _next_tmp("sk_r"); var t_id := _next_tmp("sk_id")
+			out.append("%sVector3 %s = %s; double %s = 999.0; bool %s = false;" % [indent, t_tp, tp_expr, t_dist, t_sw])
+			out.append("%sif (auto* %s = Object::cast_to<Node3D>(this)) {" % [indent, t_s3])
+			out.append("%s\t%s -= (double)(%s); if (%s <= 0.0) { %s = -%s; %s = UtilityFunctions::randf_range(1.4, 3.0); }" % [indent, ftmr, dt, ftmr, fsgn, fsgn, ftmr])
+			out.append("%s\tVector3 %s = %s - %s->get_global_position(); %s.y = 0.0f; %s = (double)%s.length();" % [indent, t_to, t_tp, t_s3, t_to, t_dist, t_to])
+			out.append("%s\tdouble %s = (double)(%s); %s = Math::abs(%s - %s) <= Math::max(1.5, %s * 0.25);" % [indent, t_id, ideal, t_sw, t_dist, t_id, t_id])
+			out.append("%s\tif (%s > 0.05) {" % [indent, t_dist])
+			out.append("%s\t\tVector3 _f = %s * (real_t)(1.0 / %s); Vector3 _r(-_f.z, 0.0f, _f.x);" % [indent, t_to, t_dist])
+			out.append("%s\t\tdouble _rad_v = (%s > %s + 1.2) ? (double)(%s) : ((%s < %s - 1.2) ? -(double)(%s) : 0.0);" % [indent, t_dist, t_id, spd, t_dist, t_id, spd])
+			out.append("%s\t\tVector3 %s = _f * (real_t)_rad_v + _r * (real_t)((double)(%s) * %s);" % [indent, t_mv, sspd, fsgn])
+			out.append("%s\t\tauto* %s = Object::cast_to<CharacterBody3D>(this);" % [indent, t_cb])
+			out.append("%s\t\tif (%s) { %s->set_velocity(Vector3(%s.x, %s->get_velocity().y, %s.z)); %s->move_and_slide(); } else %s->set_global_position(%s->get_global_position() + %s * (real_t)(%s));" % [indent, t_cb, t_cb, t_mv, t_cb, t_mv, t_cb, t_s3, t_s3, t_mv, dt])
+			out.append("%s\t\tVector3 %s = %s->get_rotation(); %s.y = (real_t)Math::lerp_angle((double)%s.y, std::atan2(-(double)_f.x, -(double)_f.z), Math::clamp((double)(%s) * 10.0, 0.0, 1.0)); %s->set_rotation(%s);" % [indent, t_rot, t_s3, t_rot, t_rot, dt, t_s3, t_rot])
+			out.append("%s\t}\n%s}" % [indent, indent])
+			_exec_outputs["%d.distance" % node_id] = t_dist
+			_exec_outputs["%d.in_sweet_spot" % node_id] = t_sw
+
+		"ai/turn_toward":
+			_add_include("godot_cpp/classes/node3d.hpp")
+			var dt := _eval_input(node, "delta", T.FLOAT)
+			var has_tp: bool = not _graph.get_input_connection(node_id, "target_pos").is_empty()
+			var tp_expr := "(Vector3)Variant(%s)" % _eval_input(node, "target_pos", T.VARIANT) if has_tp else _eval_input(node, "target_pos", T.VEC3)
+			var tspd := _eval_input(node, "turn_speed", T.FLOAT)
+			var t_s3 := _next_tmp("tt_s"); var t_tp := _next_tmp("tt_tp"); var t_face := _next_tmp("tt_f"); var t_d := _next_tmp("tt_d"); var t_rot := _next_tmp("tt_r"); var t_ty := _next_tmp("tt_ty")
+			out.append("%sVector3 %s = %s; bool %s = false;" % [indent, t_tp, tp_expr, t_face])
+			out.append("%sif (auto* %s = Object::cast_to<Node3D>(this)) {" % [indent, t_s3])
+			out.append("%s\tVector3 %s = %s - %s->get_global_position(); %s.y = 0.0f;" % [indent, t_d, t_tp, t_s3, t_d])
+			out.append("%s\tif (%s.dot(%s) > 0.001f) { double %s = std::atan2(-(double)%s.x, -(double)%s.z); Vector3 %s = %s->get_rotation(); %s.y = (real_t)Math::lerp_angle((double)%s.y, %s, Math::clamp((double)(%s) * (double)(%s), 0.0, 1.0)); %s->set_rotation(%s); double _ad = Math::fposmod(%s - (double)%s.y + 3.141592653589793, 6.283185307179586) - 3.141592653589793; %s = Math::abs(_ad) < 0.21; }" % [indent, t_d, t_d, t_ty, t_d, t_d, t_rot, t_s3, t_rot, t_rot, t_ty, dt, tspd, t_s3, t_rot, t_ty, t_rot, t_face])
+			out.append("%s}" % indent)
+			_exec_outputs["%d.is_facing" % node_id] = t_face
+
+		"ai/weighted_random":
+			var w0 := _eval_input(node, "w0", T.FLOAT); var w1 := _eval_input(node, "w1", T.FLOAT)
+			var w2 := _eval_input(node, "w2", T.FLOAT); var w3 := _eval_input(node, "w3", T.FLOAT)
+			var tw0 := _next_tmp("wr0"); var tw1 := _next_tmp("wr1"); var tw2 := _next_tmp("wr2"); var tw3 := _next_tmp("wr3"); var tr := _next_tmp("wrr")
+			out.append("%sdouble %s = Math::max(0.0, (double)(%s)); double %s = Math::max(0.0, (double)(%s)); double %s = Math::max(0.0, (double)(%s)); double %s = Math::max(0.0, (double)(%s));" % [indent, tw0, w0, tw1, w1, tw2, w2, tw3, w3])
+			out.append("%sdouble %s = UtilityFunctions::randf_range(0.0, Math::max(0.0001, %s + %s + %s + %s));" % [indent, tr, tw0, tw1, tw2, tw3])
+			var l0: Dictionary = _graph.get_exec_target(node_id, "opt_0")
+			var l1: Dictionary = _graph.get_exec_target(node_id, "opt_1")
+			var l2: Dictionary = _graph.get_exec_target(node_id, "opt_2")
+			var l3: Dictionary = _graph.get_exec_target(node_id, "opt_3")
+			out.append("%sif (%s < %s) {" % [indent, tr, tw0])
+			if not l0.is_empty(): _emit_exec_chain(int(l0.to_node), indent + "\t", out, depth + 1)
+			out.append("%s} else if (%s < %s + %s) {" % [indent, tr, tw0, tw1])
+			if not l1.is_empty(): _emit_exec_chain(int(l1.to_node), indent + "\t", out, depth + 1)
+			out.append("%s} else if (%s < %s + %s + %s) {" % [indent, tr, tw0, tw1, tw2])
+			if not l2.is_empty(): _emit_exec_chain(int(l2.to_node), indent + "\t", out, depth + 1)
+			out.append("%s} else {" % indent)
+			if not l3.is_empty(): _emit_exec_chain(int(l3.to_node), indent + "\t", out, depth + 1)
+			out.append("%s}" % indent)
+			return
+
+		"ai/memory_set":
+			var mk := JSON.stringify(str(props.get("key", "last_seen_pos")))
+			_add_field("ai_mem", "godot::Dictionary _nf_ai_mem;")
+			out.append("%s_nf_ai_mem[%s] = %s;" % [indent, mk, _eval_input(node, "value", T.VARIANT)])
 
 		"game/pickup_when_near":
 			var grp := str(props.get("target_group", "player"))
@@ -1306,6 +1571,20 @@ func _eval_output_body(node_id: int, port_name: String, key: String) -> String:
 			var grp := str(props.get("group", "player"))
 			if port_name == "found": return "(get_tree()->get_first_node_in_group(%s) != nullptr)" % JSON.stringify(grp)
 			return "(Object::cast_to<Node3D>(get_tree()->get_first_node_in_group(%s)) ? Object::cast_to<Node3D>(get_tree()->get_first_node_in_group(%s))->get_global_position() : get_global_position())" % [JSON.stringify(grp), JSON.stringify(grp)]
+		"ai/get_state":
+			_add_field("fsm_state", "godot::String ai_fsm_state = godot::String(\"patrol\");")
+			_add_field("fsm_prev", "godot::String _nf_fsm_prev = godot::String(\"\");")
+			_add_field("fsm_time", "double _nf_fsm_time = 0.0;")
+			_add_field("fsm_enter", "bool _nf_fsm_enter = true;")
+			if port_name == "prev_state": return "_nf_fsm_prev"
+			if port_name == "time": return "_nf_fsm_time"
+			if port_name == "is_enter": return "_nf_fsm_enter"
+			return "ai_fsm_state"
+		"ai/memory_get":
+			var mk := JSON.stringify(str(props.get("key", "last_seen_pos")))
+			_add_field("ai_mem", "godot::Dictionary _nf_ai_mem;")
+			if port_name == "has_key": return "_nf_ai_mem.has(%s)" % mk
+			return "_nf_ai_mem.get(%s, %s)" % [mk, _eval_input(node, "fallback", T.VARIANT)]
 		"scene/get_node": return "get_node_or_null(%s)" % JSON.stringify(str(props.get("path", "")))
 		"fn/call_pure":
 			var fnm := T.sanitize_ident(str(props.get("func_name", "calc_damage")), "calc_damage")
@@ -1361,15 +1640,15 @@ func _format_literal(val: Variant, type_name: String) -> String:
 		T.ARRAY: return "godot::Array()"
 		T.DICT: return "godot::Dictionary()"
 		T.NODE: return "nullptr"
-		T.VARIANT: return "godot::Variant()"
 		T.RESOURCE: return "godot::Ref<godot::Resource>()"
 		T.PACKED_SCENE: return "godot::Ref<godot::PackedScene>()"
 		T.TEXTURE2D: return "godot::Ref<godot::Texture2D>()"
 		T.AUDIO_STREAM: return "godot::Ref<godot::AudioStream>()"
 		T.MATERIAL: return "godot::Ref<godot::Material>()"
 		_:
+			if val == null: return "godot::Variant()"
 			if val is bool: return "true" if val else "false"
 			if val is int: return str(val)
 			if val is float: return str(val)
 			if val is String: return "godot::String(%s)" % JSON.stringify(val)
-			return "0.0"
+			return "godot::Variant()"

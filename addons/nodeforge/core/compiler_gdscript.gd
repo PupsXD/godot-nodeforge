@@ -208,10 +208,12 @@ func compile(graph: RefCounted) -> Dictionary:
 		"errors": _errors.duplicate(),
 	}
 
-func _add_field(key: String, decl: String) -> void:
+func _add_field(key: String, decl: String, overwrite: bool = false) -> void:
 	if _internal_field_keys.has(key):
+		if overwrite:
+			_internal_fields[int(_internal_field_keys[key])] = decl
 		return
-	_internal_field_keys[key] = true
+	_internal_field_keys[key] = _internal_fields.size()
 	_internal_fields.append(decl)
 
 func _next_tmp(prefix: String = "nf") -> String:
@@ -680,6 +682,342 @@ func _emit_exec_chain(node_id: int, indent: String, out: Array[String], depth: i
 			out.append("%s\t\tvelocity.x = %s.x * (%s); velocity.z = %s.z * (%s)" % [indent, t_dir, spd, t_dir, spd])
 			out.append("%s\t\trotation.y = lerp_angle(rotation.y, atan2(%s.x, %s.z), clampf((%s) * 8.0, 0.0, 1.0))" % [indent, t_dir, t_dir, dt])
 			out.append("%s\tmove_and_slide()" % indent)
+
+		# --- PRO AI & STATE MACHINE TOOLKIT (v7.2 — 12 SMART AI/FSM NODES!) ---
+		"ai/state_machine":
+			var init_st := str(props.get("initial_state", "patrol")).strip_edges()
+			if init_st.is_empty(): init_st = "patrol"
+			var dt := _eval_input(node, "delta", T.FLOAT)
+			_add_field("fsm_state", "@export var ai_fsm_state: String = %s" % JSON.stringify(init_st), true)
+			_add_field("fsm_prev", "var _nf_fsm_prev: String = \"\"")
+			_add_field("fsm_time", "var _nf_fsm_time: float = 0.0")
+			_add_field("fsm_enter", "var _nf_fsm_enter: bool = true")
+			var t_enter := _next_tmp("fsm_ent")
+			var t_time := _next_tmp("fsm_t")
+			out.append("%svar %s: bool = _nf_fsm_enter" % [indent, t_enter])
+			out.append("%sif _nf_fsm_enter:" % indent)
+			out.append("%s\t_nf_fsm_enter = false" % indent)
+			out.append("%selse:" % indent)
+			out.append("%s\t_nf_fsm_time += float(%s)" % [indent, dt])
+			out.append("%svar %s: float = _nf_fsm_time" % [indent, t_time])
+			_exec_outputs["%d.current_state" % node_id] = "ai_fsm_state"
+			_exec_outputs["%d.state_time" % node_id] = t_time
+			_exec_outputs["%d.is_enter" % node_id] = t_enter
+			out.append("%smatch ai_fsm_state:" % indent)
+			var seen_st: Dictionary = {}
+			for i in 6:
+				var st_name := str(props.get("state_%d" % i, "")).strip_edges()
+				var lnk: Dictionary = _graph.get_exec_target(node_id, "s%d" % i)
+				if not lnk.is_empty() and not st_name.is_empty() and not seen_st.has(st_name):
+					seen_st[st_name] = true
+					out.append("%s\t%s:" % [indent, JSON.stringify(st_name)])
+					var sub: Array[String] = []
+					_emit_exec_chain(int(lnk.to_node), indent + "\t\t", sub, depth + 1)
+					if sub.is_empty(): sub.append(indent + "\t\tpass")
+					out.append_array(sub)
+			var def_lnk: Dictionary = _graph.get_exec_target(node_id, "default")
+			out.append("%s\t_:" % indent)
+			var dsub: Array[String] = []
+			if not def_lnk.is_empty():
+				_emit_exec_chain(int(def_lnk.to_node), indent + "\t\t", dsub, depth + 1)
+			if dsub.is_empty(): dsub.append(indent + "\t\tpass")
+			out.append_array(dsub)
+			return
+
+		"ai/set_state":
+			var ns := _eval_input(node, "new_state", T.STRING)
+			var ign := bool(props.get("ignore_if_same", true))
+			_add_field("fsm_state", "@export var ai_fsm_state: String = \"patrol\"")
+			_add_field("fsm_prev", "var _nf_fsm_prev: String = \"\"")
+			_add_field("fsm_time", "var _nf_fsm_time: float = 0.0")
+			_add_field("fsm_enter", "var _nf_fsm_enter: bool = true")
+			var t_ns := _next_tmp("ns")
+			out.append("%svar %s: String = str(%s)" % [indent, t_ns, ns])
+			if ign:
+				out.append("%sif ai_fsm_state != %s:" % [indent, t_ns])
+				out.append("%s\t_nf_fsm_prev = ai_fsm_state; ai_fsm_state = %s; _nf_fsm_time = 0.0; _nf_fsm_enter = true" % [indent, t_ns])
+			else:
+				out.append("%s_nf_fsm_prev = ai_fsm_state; ai_fsm_state = %s; _nf_fsm_time = 0.0; _nf_fsm_enter = true" % [indent, t_ns])
+
+		"ai/can_see_target":
+			var grp := str(props.get("target_group", "player"))
+			var chk_w := bool(props.get("check_walls", true))
+			var rng := _eval_input(node, "range", T.FLOAT)
+			var fov := _eval_input(node, "fov_deg", T.FLOAT)
+			var eyeh := _eval_input(node, "eye_height", T.FLOAT)
+			_add_field("ai_mem", "var _nf_ai_mem: Dictionary = {}")
+			var t_s3 := _next_tmp("see_s")
+			var t_best := _next_tmp("see_t")
+			var t_pos := _next_tmp("see_p")
+			var t_dist := _next_tmp("see_d")
+			var t_fwd := _next_tmp("see_f")
+			var t_cos := _next_tmp("see_c")
+			var t_cand := _next_tmp("see_n")
+			var t_n3 := _next_tmp("see_n3")
+			var t_to := _next_tmp("see_to")
+			var t_cd := _next_tmp("see_cd")
+			var t_ok := _next_tmp("see_ok")
+			out.append("%svar %s: Node = null; var %s: Vector3 = Vector3.ZERO; var %s: float = 9999.0" % [indent, t_best, t_pos, t_dist])
+			out.append("%svar %s := (self as Node) as Node3D" % [indent, t_s3])
+			out.append("%sif %s != null and get_tree() != null:" % [indent, t_s3])
+			out.append("%s\tvar %s: Vector3 = -%s.global_transform.basis.z; %s.y = 0.0; %s = %s.normalized() if %s.length_squared() > 0.0001 else Vector3.FORWARD" % [indent, t_fwd, t_s3, t_fwd, t_fwd, t_fwd, t_fwd])
+			out.append("%s\tvar %s: float = cos(deg_to_rad(clampf(float(%s), 1.0, 360.0) * 0.5))" % [indent, t_cos, fov])
+			out.append("%s\tfor %s in get_tree().get_nodes_in_group(%s):" % [indent, t_cand, JSON.stringify(grp)])
+			out.append("%s\t\tvar %s := %s as Node3D" % [indent, t_n3, t_cand])
+			out.append("%s\t\tif %s == null or %s == %s: continue" % [indent, t_n3, t_n3, t_s3])
+			out.append("%s\t\tvar %s: Vector3 = %s.global_position - %s.global_position" % [indent, t_to, t_n3, t_s3])
+			out.append("%s\t\tvar %s: float = %s.length()" % [indent, t_cd, t_to])
+			out.append("%s\t\tif %s > float(%s) or %s >= %s: continue" % [indent, t_cd, rng, t_cd, t_dist])
+			out.append("%s\t\tvar _hd := Vector3(%s.x, 0.0, %s.z)" % [indent, t_to, t_to])
+			out.append("%s\t\tif _hd.length_squared() > 0.0001 and %s.dot(_hd.normalized()) < %s: continue" % [indent, t_fwd, t_cos])
+			if chk_w:
+				out.append("%s\t\tvar %s := true" % [indent, t_ok])
+				out.append("%s\t\tif %s.get_world_3d() != null and %s.get_world_3d().direct_space_state != null:" % [indent, t_s3, t_s3])
+				out.append("%s\t\t\tvar _q := PhysicsRayQueryParameters3D.create(%s.global_position + Vector3(0.0, float(%s), 0.0), %s.global_position + Vector3(0.0, float(%s), 0.0))" % [indent, t_s3, eyeh, t_n3, eyeh])
+				out.append("%s\t\t\tif %s is CollisionObject3D: _q.exclude = [(%s as CollisionObject3D).get_rid()]" % [indent, t_s3, t_s3])
+				out.append("%s\t\t\tvar _rh := %s.get_world_3d().direct_space_state.intersect_ray(_q)" % [indent, t_s3])
+				out.append("%s\t\t\tif not _rh.is_empty() and _rh.get(\"collider\") != %s: %s = false" % [indent, t_n3, t_ok])
+				out.append("%s\t\tif not %s: continue" % [indent, t_ok])
+			out.append("%s\t\t%s = %s; %s = %s.global_position; %s = %s" % [indent, t_best, t_n3, t_pos, t_n3, t_dist, t_cd])
+			out.append("%sif %s != null: _nf_ai_mem[\"last_seen_pos\"] = %s" % [indent, t_best, t_pos])
+			_exec_outputs["%d.target" % node_id] = t_best
+			_exec_outputs["%d.target_pos" % node_id] = t_pos
+			_exec_outputs["%d.distance" % node_id] = t_dist
+			out.append("%sif %s != null:" % [indent, t_best])
+			var seen_l: Dictionary = _graph.get_exec_target(node_id, "seen")
+			var s_sub: Array[String] = []
+			if not seen_l.is_empty(): _emit_exec_chain(int(seen_l.to_node), indent + "\t", s_sub, depth + 1)
+			if s_sub.is_empty(): s_sub.append(indent + "\tpass")
+			out.append_array(s_sub)
+			var nseen_l: Dictionary = _graph.get_exec_target(node_id, "not_seen")
+			if not nseen_l.is_empty():
+				out.append("%selse:" % indent)
+				var ns_sub: Array[String] = []
+				_emit_exec_chain(int(nseen_l.to_node), indent + "\t", ns_sub, depth + 1)
+				if ns_sub.is_empty(): ns_sub.append(indent + "\tpass")
+				out.append_array(ns_sub)
+			return
+
+		"ai/find_nearest":
+			var grp := str(props.get("group", "player"))
+			var rng := _eval_input(node, "max_range", T.FLOAT)
+			var t_s3 := _next_tmp("fn_s")
+			var t_best := _next_tmp("fn_t")
+			var t_pos := _next_tmp("fn_p")
+			var t_dist := _next_tmp("fn_d")
+			var t_cand := _next_tmp("fn_n")
+			var t_n3 := _next_tmp("fn_n3")
+			var t_cd := _next_tmp("fn_cd")
+			out.append("%svar %s: Node = null; var %s: Vector3 = Vector3.ZERO; var %s: float = 9999.0" % [indent, t_best, t_pos, t_dist])
+			out.append("%svar %s := (self as Node) as Node3D" % [indent, t_s3])
+			out.append("%sif %s != null and get_tree() != null:" % [indent, t_s3])
+			out.append("%s\tfor %s in get_tree().get_nodes_in_group(%s):" % [indent, t_cand, JSON.stringify(grp)])
+			out.append("%s\t\tvar %s := %s as Node3D" % [indent, t_n3, t_cand])
+			out.append("%s\t\tif %s == null or %s == %s: continue" % [indent, t_n3, t_n3, t_s3])
+			out.append("%s\t\tvar %s: float = %s.global_position.distance_to(%s.global_position)" % [indent, t_cd, t_s3, t_n3])
+			out.append("%s\t\tif %s <= float(%s) and %s < %s: %s = %s; %s = %s.global_position; %s = %s" % [indent, t_cd, rng, t_cd, t_dist, t_best, t_n3, t_pos, t_n3, t_dist, t_cd])
+			_exec_outputs["%d.target" % node_id] = t_best
+			_exec_outputs["%d.target_pos" % node_id] = t_pos
+			_exec_outputs["%d.distance" % node_id] = t_dist
+			out.append("%sif %s != null:" % [indent, t_best])
+			var f_l: Dictionary = _graph.get_exec_target(node_id, "found")
+			var f_sub: Array[String] = []
+			if not f_l.is_empty(): _emit_exec_chain(int(f_l.to_node), indent + "\t", f_sub, depth + 1)
+			if f_sub.is_empty(): f_sub.append(indent + "\tpass")
+			out.append_array(f_sub)
+			var n_l: Dictionary = _graph.get_exec_target(node_id, "none")
+			if not n_l.is_empty():
+				out.append("%selse:" % indent)
+				var n_sub: Array[String] = []
+				_emit_exec_chain(int(n_l.to_node), indent + "\t", n_sub, depth + 1)
+				if n_sub.is_empty(): n_sub.append(indent + "\tpass")
+				out.append_array(n_sub)
+			return
+
+		"ai/move_to_point":
+			var apath := str(props.get("agent_path", "NavigationAgent3D"))
+			var fdir := bool(props.get("face_move_dir", true))
+			var dt := _eval_input(node, "delta", T.FLOAT)
+			var tp_raw := _eval_input(node, "target_pos", T.VARIANT) if not _graph.get_input_connection(node_id, "target_pos").is_empty() else _eval_input(node, "target_pos", T.VEC3)
+			var spd := _eval_input(node, "speed", T.FLOAT)
+			var stop_d := _eval_input(node, "stop_dist", T.FLOAT)
+			var t_s3 := _next_tmp("mp_s")
+			var t_tp := _next_tmp("mp_tp")
+			var t_dist := _next_tmp("mp_d")
+			var t_arr := _next_tmp("mp_ar")
+			var t_ag := _next_tmp("mp_ag")
+			var t_nxt := _next_tmp("mp_nx")
+			var t_dir := _next_tmp("mp_dr")
+			var t_cb := _next_tmp("mp_cb")
+			out.append("%svar %s: Variant = %s" % [indent, t_tp + "_v", tp_raw])
+			out.append("%svar %s: Vector3 = %s if %s is Vector3 else Vector3.ZERO" % [indent, t_tp, t_tp + "_v", t_tp + "_v"])
+			out.append("%svar %s: float = 0.0; var %s: bool = true" % [indent, t_dist, t_arr])
+			out.append("%svar %s := (self as Node) as Node3D" % [indent, t_s3])
+			out.append("%sif %s != null:" % [indent, t_s3])
+			out.append("%s\t%s = Vector2(%s.x - %s.global_position.x, %s.z - %s.global_position.z).length()" % [indent, t_dist, t_tp, t_s3, t_tp, t_s3])
+			out.append("%s\t%s = %s <= float(%s)" % [indent, t_arr, t_dist, stop_d])
+			out.append("%s\tvar %s := get_node_or_null(%s) as NavigationAgent3D" % [indent, t_ag, JSON.stringify(apath)])
+			out.append("%s\tvar %s: Vector3 = %s" % [indent, t_nxt, t_tp])
+			out.append("%s\tif %s != null: %s.target_position = %s; if not %s.is_navigation_finished(): %s = %s.get_next_path_position()" % [indent, t_ag, t_ag, t_tp, t_ag, t_nxt, t_ag])
+			out.append("%s\tvar %s: Vector3 = %s - %s.global_position; %s.y = 0.0" % [indent, t_dir, t_nxt, t_s3, t_dir])
+			out.append("%s\tvar %s := (self as Node) as CharacterBody3D" % [indent, t_cb])
+			out.append("%s\tif not %s and %s.length() > 0.05:" % [indent, t_arr, t_dir])
+			out.append("%s\t\t%s = %s.normalized()" % [indent, t_dir, t_dir])
+			out.append("%s\t\tif %s != null: %s.velocity.x = %s.x * float(%s); %s.velocity.z = %s.z * float(%s); %s.move_and_slide()" % [indent, t_cb, t_cb, t_dir, spd, t_cb, t_dir, spd, t_cb])
+			out.append("%s\t\telse: %s.global_position += %s * float(%s) * float(%s)" % [indent, t_s3, t_dir, spd, dt])
+			if fdir:
+				out.append("%s\t\t%s.rotation.y = lerp_angle(%s.rotation.y, atan2(-%s.x, -%s.z), clampf(float(%s) * 8.0, 0.0, 1.0))" % [indent, t_s3, t_s3, t_dir, t_dir, dt])
+			out.append("%s\telif %s != null: %s.velocity.x = 0.0; %s.velocity.z = 0.0; %s.move_and_slide()" % [indent, t_cb, t_cb, t_cb, t_cb])
+			_exec_outputs["%d.distance" % node_id] = t_dist
+			out.append("%sif %s:" % [indent, t_arr])
+			var arr_l: Dictionary = _graph.get_exec_target(node_id, "arrived")
+			var a_sub: Array[String] = []
+			if not arr_l.is_empty(): _emit_exec_chain(int(arr_l.to_node), indent + "\t", a_sub, depth + 1)
+			if a_sub.is_empty(): a_sub.append(indent + "\tpass")
+			out.append_array(a_sub)
+			var mov_l: Dictionary = _graph.get_exec_target(node_id, "moving")
+			if not mov_l.is_empty():
+				out.append("%selse:" % indent)
+				var m_sub: Array[String] = []
+				_emit_exec_chain(int(mov_l.to_node), indent + "\t", m_sub, depth + 1)
+				if m_sub.is_empty(): m_sub.append(indent + "\tpass")
+				out.append_array(m_sub)
+			return
+
+		"ai/wander":
+			var apath := str(props.get("agent_path", "NavigationAgent3D"))
+			var dt := _eval_input(node, "delta", T.FLOAT)
+			var rad := _eval_input(node, "radius", T.FLOAT)
+			var spd := _eval_input(node, "speed", T.FLOAT)
+			var wsec := _eval_input(node, "wait_sec", T.FLOAT)
+			var fo := "_nf_wnd_org_%d" % node_id
+			var fg := "_nf_wnd_goal_%d" % node_id
+			var fi := "_nf_wnd_init_%d" % node_id
+			var ft := "_nf_wnd_wait_%d" % node_id
+			_add_field(fo, "var %s: Vector3 = Vector3.ZERO" % fo)
+			_add_field(fg, "var %s: Vector3 = Vector3.ZERO" % fg)
+			_add_field(fi, "var %s: bool = false" % fi)
+			_add_field(ft, "var %s: float = 0.0" % ft)
+			var t_s3 := _next_tmp("wn_s")
+			var t_wait := _next_tmp("wn_w")
+			var t_ag := _next_tmp("wn_ag")
+			var t_dir := _next_tmp("wn_d")
+			var t_cb := _next_tmp("wn_cb")
+			out.append("%svar %s: bool = false" % [indent, t_wait])
+			out.append("%svar %s := (self as Node) as Node3D" % [indent, t_s3])
+			out.append("%sif %s != null:" % [indent, t_s3])
+			out.append("%s\tif not %s: %s = %s.global_position; %s = %s; %s = true" % [indent, fi, fo, t_s3, fg, fo, fi])
+			out.append("%s\tif %s > 0.0:" % [indent, ft])
+			out.append("%s\t\t%s -= float(%s); %s = true" % [indent, ft, dt, t_wait])
+			out.append("%s\t\tif %s <= 0.0:" % [indent, ft])
+			out.append("%s\t\t\tvar _ang := randf() * TAU; var _rr := randf_range(float(%s) * 0.35, float(%s))" % [indent, rad, rad])
+			out.append("%s\t\t\t%s = %s + Vector3(cos(_ang) * _rr, 0.0, sin(_ang) * _rr)" % [indent, fg, fo])
+			out.append("%s\telse:" % indent)
+			out.append("%s\t\tif Vector2(%s.x - %s.global_position.x, %s.z - %s.global_position.z).length() <= 1.2:" % [indent, fg, t_s3, fg, t_s3])
+			out.append("%s\t\t\t%s = maxf(0.1, float(%s)); %s = true" % [indent, ft, wsec, t_wait])
+			out.append("%s\t\telse:" % indent)
+			out.append("%s\t\t\tvar %s := get_node_or_null(%s) as NavigationAgent3D" % [indent, t_ag, JSON.stringify(apath)])
+			out.append("%s\t\t\tvar _nxt: Vector3 = %s" % [indent, fg])
+			out.append("%s\t\t\tif %s != null: %s.target_position = %s; if not %s.is_navigation_finished(): _nxt = %s.get_next_path_position()" % [indent, t_ag, t_ag, fg, t_ag, t_ag])
+			out.append("%s\t\t\tvar %s: Vector3 = _nxt - %s.global_position; %s.y = 0.0" % [indent, t_dir, t_s3, t_dir])
+			out.append("%s\t\t\tif %s.length() > 0.05:" % [indent, t_dir])
+			out.append("%s\t\t\t\t%s = %s.normalized()" % [indent, t_dir, t_dir])
+			out.append("%s\t\t\t\tvar %s := (self as Node) as CharacterBody3D" % [indent, t_cb])
+			out.append("%s\t\t\t\tif %s != null: %s.velocity.x = %s.x * float(%s); %s.velocity.z = %s.z * float(%s); %s.move_and_slide()" % [indent, t_cb, t_cb, t_dir, spd, t_cb, t_dir, spd, t_cb])
+			out.append("%s\t\t\t\telse: %s.global_position += %s * float(%s) * float(%s)" % [indent, t_s3, t_dir, spd, dt])
+			out.append("%s\t\t\t\t%s.rotation.y = lerp_angle(%s.rotation.y, atan2(-%s.x, -%s.z), clampf(float(%s) * 6.0, 0.0, 1.0))" % [indent, t_s3, t_s3, t_dir, t_dir, dt])
+			_exec_outputs["%d.is_waiting" % node_id] = t_wait
+
+		"ai/strafe_keep_dist":
+			var dt := _eval_input(node, "delta", T.FLOAT)
+			var tp_raw := _eval_input(node, "target_pos", T.VARIANT) if not _graph.get_input_connection(node_id, "target_pos").is_empty() else _eval_input(node, "target_pos", T.VEC3)
+			var ideal := _eval_input(node, "ideal_dist", T.FLOAT)
+			var spd := _eval_input(node, "speed", T.FLOAT)
+			var sspd := _eval_input(node, "strafe_speed", T.FLOAT)
+			var fsgn := "_nf_strf_sgn_%d" % node_id
+			var ftmr := "_nf_strf_tmr_%d" % node_id
+			_add_field(fsgn, "var %s: float = 1.0" % fsgn)
+			_add_field(ftmr, "var %s: float = 2.0" % ftmr)
+			var t_s3 := _next_tmp("sk_s")
+			var t_tp := _next_tmp("sk_tp")
+			var t_dist := _next_tmp("sk_d")
+			var t_sw := _next_tmp("sk_sw")
+			var t_to := _next_tmp("sk_to")
+			var t_mv := _next_tmp("sk_mv")
+			var t_cb := _next_tmp("sk_cb")
+			out.append("%svar %s: Variant = %s; var %s: Vector3 = %s if %s is Vector3 else Vector3.ZERO" % [indent, t_tp + "_v", tp_raw, t_tp, t_tp + "_v", t_tp + "_v"])
+			out.append("%svar %s: float = 999.0; var %s: bool = false" % [indent, t_dist, t_sw])
+			out.append("%svar %s := (self as Node) as Node3D" % [indent, t_s3])
+			out.append("%sif %s != null:" % [indent, t_s3])
+			out.append("%s\t%s -= float(%s); if %s <= 0.0: %s = -%s; %s = randf_range(1.4, 3.0)" % [indent, ftmr, dt, ftmr, fsgn, fsgn, ftmr])
+			out.append("%s\tvar %s: Vector3 = %s - %s.global_position; %s.y = 0.0" % [indent, t_to, t_tp, t_s3, t_to])
+			out.append("%s\t%s = %s.length()" % [indent, t_dist, t_to])
+			out.append("%s\tvar _id := float(%s); %s = absf(%s - _id) <= maxf(1.5, _id * 0.25)" % [indent, ideal, t_sw, t_dist])
+			out.append("%s\tif %s > 0.05:" % [indent, t_dist])
+			out.append("%s\t\tvar _f: Vector3 = %s / %s; var _r := Vector3(-_f.z, 0.0, _f.x)" % [indent, t_to, t_dist])
+			out.append("%s\t\tvar _rad_v: float = float(%s) if %s > _id + 1.2 else (-float(%s) if %s < _id - 1.2 else 0.0)" % [indent, spd, t_dist, spd, t_dist])
+			out.append("%s\t\tvar %s: Vector3 = _f * _rad_v + _r * (float(%s) * %s)" % [indent, t_mv, sspd, fsgn])
+			out.append("%s\t\tvar %s := (self as Node) as CharacterBody3D" % [indent, t_cb])
+			out.append("%s\t\tif %s != null: %s.velocity.x = %s.x; %s.velocity.z = %s.z; %s.move_and_slide()" % [indent, t_cb, t_cb, t_mv, t_cb, t_mv, t_cb])
+			out.append("%s\t\telse: %s.global_position += %s * float(%s)" % [indent, t_s3, t_mv, dt])
+			out.append("%s\t\t%s.rotation.y = lerp_angle(%s.rotation.y, atan2(-_f.x, -_f.z), clampf(float(%s) * 10.0, 0.0, 1.0))" % [indent, t_s3, t_s3, dt])
+			_exec_outputs["%d.distance" % node_id] = t_dist
+			_exec_outputs["%d.in_sweet_spot" % node_id] = t_sw
+
+		"ai/turn_toward":
+			var dt := _eval_input(node, "delta", T.FLOAT)
+			var tp_raw := _eval_input(node, "target_pos", T.VARIANT) if not _graph.get_input_connection(node_id, "target_pos").is_empty() else _eval_input(node, "target_pos", T.VEC3)
+			var tspd := _eval_input(node, "turn_speed", T.FLOAT)
+			var t_s3 := _next_tmp("tt_s")
+			var t_tp := _next_tmp("tt_tp")
+			var t_face := _next_tmp("tt_f")
+			var t_d := _next_tmp("tt_d")
+			out.append("%svar %s: Variant = %s; var %s: Vector3 = %s if %s is Vector3 else Vector3.ZERO" % [indent, t_tp + "_v", tp_raw, t_tp, t_tp + "_v", t_tp + "_v"])
+			out.append("%svar %s: bool = false" % [indent, t_face])
+			out.append("%svar %s := (self as Node) as Node3D" % [indent, t_s3])
+			out.append("%sif %s != null:" % [indent, t_s3])
+			out.append("%s\tvar %s: Vector3 = %s - %s.global_position; %s.y = 0.0" % [indent, t_d, t_tp, t_s3, t_d])
+			out.append("%s\tif %s.length_squared() > 0.001:" % [indent, t_d])
+			out.append("%s\t\tvar _ty: float = atan2(-%s.x, -%s.z)" % [indent, t_d, t_d])
+			out.append("%s\t\t%s.rotation.y = lerp_angle(%s.rotation.y, _ty, clampf(float(%s) * float(%s), 0.0, 1.0))" % [indent, t_s3, t_s3, dt, tspd])
+			out.append("%s\t\t%s = absf(angle_difference(%s.rotation.y, _ty)) < 0.21" % [indent, t_face, t_s3])
+			_exec_outputs["%d.is_facing" % node_id] = t_face
+
+		"ai/weighted_random":
+			var w0 := _eval_input(node, "w0", T.FLOAT)
+			var w1 := _eval_input(node, "w1", T.FLOAT)
+			var w2 := _eval_input(node, "w2", T.FLOAT)
+			var w3 := _eval_input(node, "w3", T.FLOAT)
+			var tw0 := _next_tmp("wr0"); var tw1 := _next_tmp("wr1"); var tw2 := _next_tmp("wr2"); var tw3 := _next_tmp("wr3")
+			var tr := _next_tmp("wrr")
+			out.append("%svar %s: float = maxf(0.0, float(%s)); var %s: float = maxf(0.0, float(%s)); var %s: float = maxf(0.0, float(%s)); var %s: float = maxf(0.0, float(%s))" % [indent, tw0, w0, tw1, w1, tw2, w2, tw3, w3])
+			out.append("%svar %s: float = randf() * maxf(0.0001, %s + %s + %s + %s)" % [indent, tr, tw0, tw1, tw2, tw3])
+			var l0: Dictionary = _graph.get_exec_target(node_id, "opt_0")
+			var l1: Dictionary = _graph.get_exec_target(node_id, "opt_1")
+			var l2: Dictionary = _graph.get_exec_target(node_id, "opt_2")
+			var l3: Dictionary = _graph.get_exec_target(node_id, "opt_3")
+			out.append("%sif %s < %s:" % [indent, tr, tw0])
+			var s0: Array[String] = []; if not l0.is_empty(): _emit_exec_chain(int(l0.to_node), indent + "\t", s0, depth + 1)
+			if s0.is_empty(): s0.append(indent + "\tpass")
+			out.append_array(s0)
+			out.append("%selif %s < %s + %s:" % [indent, tr, tw0, tw1])
+			var s1: Array[String] = []; if not l1.is_empty(): _emit_exec_chain(int(l1.to_node), indent + "\t", s1, depth + 1)
+			if s1.is_empty(): s1.append(indent + "\tpass")
+			out.append_array(s1)
+			out.append("%selif %s < %s + %s + %s:" % [indent, tr, tw0, tw1, tw2])
+			var s2: Array[String] = []; if not l2.is_empty(): _emit_exec_chain(int(l2.to_node), indent + "\t", s2, depth + 1)
+			if s2.is_empty(): s2.append(indent + "\tpass")
+			out.append_array(s2)
+			out.append("%selse:" % indent)
+			var s3: Array[String] = []; if not l3.is_empty(): _emit_exec_chain(int(l3.to_node), indent + "\t", s3, depth + 1)
+			if s3.is_empty(): s3.append(indent + "\tpass")
+			out.append_array(s3)
+			return
+
+		"ai/memory_set":
+			var mk := JSON.stringify(str(props.get("key", "last_seen_pos")))
+			_add_field("ai_mem", "var _nf_ai_mem: Dictionary = {}")
+			out.append("%s_nf_ai_mem[%s] = %s" % [indent, mk, _eval_input(node, "value", T.VARIANT)])
 
 		# --- GAMEPLAY SMART BLOCKS ---
 		"game/pickup_when_near":
@@ -1697,6 +2035,22 @@ func _eval_output_body(node_id: int, port_name: String, key: String) -> String:
 			if port_name == "found":
 				return "(get_tree().get_first_node_in_group(%s) != null)" % JSON.stringify(grp)
 			return "((get_tree().get_first_node_in_group(%s) as Node3D).global_position if get_tree().get_first_node_in_group(%s) != null else global_position)" % [JSON.stringify(grp), JSON.stringify(grp)]
+
+		"ai/get_state":
+			_add_field("fsm_state", "@export var ai_fsm_state: String = \"patrol\"")
+			_add_field("fsm_prev", "var _nf_fsm_prev: String = \"\"")
+			_add_field("fsm_time", "var _nf_fsm_time: float = 0.0")
+			_add_field("fsm_enter", "var _nf_fsm_enter: bool = true")
+			if port_name == "prev_state": return "_nf_fsm_prev"
+			if port_name == "time": return "_nf_fsm_time"
+			if port_name == "is_enter": return "_nf_fsm_enter"
+			return "ai_fsm_state"
+
+		"ai/memory_get":
+			var mk := JSON.stringify(str(props.get("key", "last_seen_pos")))
+			_add_field("ai_mem", "var _nf_ai_mem: Dictionary = {}")
+			if port_name == "has_key": return "_nf_ai_mem.has(%s)" % mk
+			return "_nf_ai_mem.get(%s, %s)" % [mk, _eval_input(node, "fallback", T.VARIANT)]
 
 		"scene/get_node":
 			return "get_node_or_null(%s)" % JSON.stringify(str(props.get("path", "")))

@@ -319,6 +319,195 @@ static func get_static_defs() -> Dictionary:
 		"Gets the 3D position of the first node in a group (e.g. 'player').",
 		"find player position target group location")
 
+	# --- PRO AI & STATE MACHINE TOOLKIT (v7.2 — 12 SMART AI/FSM NODES!) ---
+	_reg(d, "ai/state_machine", "AI State Machine (6 States + Timer)", "AI & NavMesh", "exec",
+		[
+			_pin("in", "", T.EXEC),
+			_pin("delta", "Delta Time", T.FLOAT, 0.016),
+		],
+		[
+			_pin("s0", "State 0", T.EXEC),
+			_pin("s1", "State 1", T.EXEC),
+			_pin("s2", "State 2", T.EXEC),
+			_pin("s3", "State 3", T.EXEC),
+			_pin("s4", "State 4", T.EXEC),
+			_pin("s5", "State 5", T.EXEC),
+			_pin("default", "Other", T.EXEC),
+			_pin("current_state", "State", T.STRING),
+			_pin("state_time", "State Time (s)", T.FLOAT),
+			_pin("is_enter", "Just Entered?", T.BOOL),
+		],
+		[
+			_prop("initial_state", "Start State", "string", "patrol"),
+			_prop("state_0", "State 0", "string", "patrol"),
+			_prop("state_1", "State 1", "string", "investigate"),
+			_prop("state_2", "State 2", "string", "chase"),
+			_prop("state_3", "State 3", "string", "attack"),
+			_prop("state_4", "State 4", "string", "stagger"),
+			_prop("state_5", "State 5", "string", "retreat"),
+		], C_AI,
+		"Full 6-state visual FSM with built-in State Time (interrupt-safe!) and Just Entered (OnEnter) pulse — zero boilerplate variables needed!",
+		"ai state machine fsm 6 states timer enter transition patrol chase attack boss", true, "SMART BLOCK")
+
+	_reg(d, "ai/set_state", "AI: Change State (FSM)", "AI & NavMesh", "exec",
+		[
+			_pin("in", "", T.EXEC),
+			_pin("new_state", "New State", T.STRING, "chase"),
+		],
+		[_pin("out", "", T.EXEC)],
+		[_prop("ignore_if_same", "Ignore If Already In State", "bool", true)], C_AI,
+		"Switches the AI State Machine cleanly: updates Previous State, resets State Time to 0, and triggers Just Entered on the next tick!",
+		"ai set change state transition fsm switch enter", true, "SMART BLOCK")
+
+	_reg(d, "ai/get_state", "AI: State & Timer Info", "AI & NavMesh", "pure",
+		[],
+		[
+			_pin("state", "Current State", T.STRING),
+			_pin("prev_state", "Prev State", T.STRING),
+			_pin("time", "State Time (s)", T.FLOAT),
+			_pin("is_enter", "Just Entered?", T.BOOL),
+		], [], C_AI,
+		"Reads the current FSM state, previous state, elapsed seconds in state, and Just Entered flag from anywhere in the graph.",
+		"ai get state timer previous enter fsm info")
+
+	_reg(d, "ai/can_see_target", "AI: Can See Target (FOV + LoS)", "AI & NavMesh", "exec",
+		[
+			_pin("in", "", T.EXEC),
+			_pin("range", "Sight Range (m)", T.FLOAT, 16.0),
+			_pin("fov_deg", "Vision Cone (deg)", T.FLOAT, 110.0),
+			_pin("eye_height", "Eye Height (m)", T.FLOAT, 1.4),
+		],
+		[
+			_pin("seen", "On Seen", T.EXEC),
+			_pin("not_seen", "Not Seen", T.EXEC),
+			_pin("target", "Target Node", T.NODE),
+			_pin("target_pos", "Target Pos", T.VEC3),
+			_pin("distance", "Distance", T.FLOAT),
+		],
+		[
+			_prop("target_group", "Target Group", "string", "player"),
+			_prop("check_walls", "Check Walls (Raycast)", "bool", true),
+		], C_AI,
+		"Full stealth perception: checks nearest target in group within Sight Range, Vision Cone FOV, and 3D Line-of-Sight — auto-saves 'last_seen_pos' to AI Memory!",
+		"ai vision sight perception fov cone stealth raycast line of sight see player", true, "SMART BLOCK")
+
+	_reg(d, "ai/find_nearest", "AI: Find Nearest In Group", "AI & NavMesh", "exec",
+		[
+			_pin("in", "", T.EXEC),
+			_pin("max_range", "Max Range (m)", T.FLOAT, 30.0),
+		],
+		[
+			_pin("found", "On Found", T.EXEC),
+			_pin("none", "None", T.EXEC),
+			_pin("target", "Nearest Node", T.NODE),
+			_pin("target_pos", "Target Pos", T.VEC3),
+			_pin("distance", "Distance", T.FLOAT),
+		],
+		[_prop("group", "Target Group", "string", "player")], C_AI,
+		"Finds the closest Node3D in a Godot Group within Max Range (perfect for multi-player, cover spots, medkits or squad targeting!).",
+		"ai find nearest closest target group cover enemy player")
+
+	_reg(d, "ai/move_to_point", "AI: Move To Point (NavMesh)", "AI & NavMesh", "exec",
+		[
+			_pin("in", "", T.EXEC),
+			_pin("delta", "Delta Time", T.FLOAT, 0.016),
+			_pin("target_pos", "Destination", T.VEC3, [0.0, 0.0, 0.0]),
+			_pin("speed", "Move Speed", T.FLOAT, 4.5),
+			_pin("stop_dist", "Arrive Dist", T.FLOAT, 1.2),
+		],
+		[
+			_pin("moving", "Moving", T.EXEC),
+			_pin("arrived", "On Arrived", T.EXEC),
+			_pin("distance", "Distance", T.FLOAT),
+		],
+		[
+			_prop("agent_path", "NavAgent Node", "string", "NavigationAgent3D"),
+			_prop("face_move_dir", "Smooth Turn To Path", "bool", true),
+		], C_AI,
+		"Navigates via NavMesh to any 3D point (e.g. last_seen_pos or cover), smoothly turns to face movement, and splits into Moving vs On Arrived!",
+		"ai move to point navmesh investigate cover waypoint destination", true, "SMART BLOCK")
+
+	_reg(d, "ai/wander", "AI: Wander Random Nav Point", "AI & NavMesh", "exec",
+		[
+			_pin("in", "", T.EXEC),
+			_pin("delta", "Delta Time", T.FLOAT, 0.016),
+			_pin("radius", "Wander Radius", T.FLOAT, 8.0),
+			_pin("speed", "Walk Speed", T.FLOAT, 2.6),
+			_pin("wait_sec", "Pause Time (s)", T.FLOAT, 1.5),
+		],
+		[
+			_pin("out", "", T.EXEC),
+			_pin("is_waiting", "Paused?", T.BOOL),
+		],
+		[_prop("agent_path", "NavAgent Node", "string", "NavigationAgent3D")], C_AI,
+		"Natural ambient patrol: picks random points around spawn within Wander Radius, walks via NavMesh, pauses, then picks a new point!",
+		"ai wander roam random patrol ambient guard npc navmesh", true, "SMART BLOCK")
+
+	_reg(d, "ai/strafe_keep_dist", "AI: Strafe / Keep Distance", "AI & NavMesh", "exec",
+		[
+			_pin("in", "", T.EXEC),
+			_pin("delta", "Delta Time", T.FLOAT, 0.016),
+			_pin("target_pos", "Target Pos", T.VEC3, [0.0, 0.0, 0.0]),
+			_pin("ideal_dist", "Ideal Range (m)", T.FLOAT, 9.0),
+			_pin("speed", "Move Speed", T.FLOAT, 4.2),
+			_pin("strafe_speed", "Strafe Speed", T.FLOAT, 3.0),
+		],
+		[
+			_pin("out", "", T.EXEC),
+			_pin("distance", "Distance", T.FLOAT),
+			_pin("in_sweet_spot", "In Range?", T.BOOL),
+		], [], C_AI,
+		"Tactical ranged AI movement: backs away if too close, closes in if too far, strafes sideways around Target Pos, and faces the target!",
+		"ai strafe kite keep distance ranged archer shooter flee orbit", true, "SMART BLOCK")
+
+	_reg(d, "ai/turn_toward", "AI: Smooth Turn Toward Point", "AI & NavMesh", "exec",
+		[
+			_pin("in", "", T.EXEC),
+			_pin("delta", "Delta Time", T.FLOAT, 0.016),
+			_pin("target_pos", "Target Pos", T.VEC3, [0.0, 0.0, 0.0]),
+			_pin("turn_speed", "Turn Speed", T.FLOAT, 8.0),
+		],
+		[
+			_pin("out", "", T.EXEC),
+			_pin("is_facing", "Facing Target?", T.BOOL),
+		], [], C_AI,
+		"Smoothly rotates yaw toward Target Pos and outputs Facing Target? (true within ~12 deg) — ideal before firing or melee lunges!",
+		"ai turn face rotate yaw aim target look smooth")
+
+	_reg(d, "ai/weighted_random", "AI: Weighted Random Choice (4)", "AI & NavMesh", "exec",
+		[
+			_pin("in", "", T.EXEC),
+			_pin("w0", "Weight 0", T.FLOAT, 50.0),
+			_pin("w1", "Weight 1", T.FLOAT, 30.0),
+			_pin("w2", "Weight 2", T.FLOAT, 15.0),
+			_pin("w3", "Weight 3", T.FLOAT, 5.0),
+		],
+		[
+			_pin("opt_0", "Option 0", T.EXEC),
+			_pin("opt_1", "Option 1", T.EXEC),
+			_pin("opt_2", "Option 2", T.EXEC),
+			_pin("opt_3", "Option 3", T.EXEC),
+		], [], C_AI,
+		"Picks 1 of 4 branches using weighted probability (e.g. Boss attack selector: 50% Slash, 30% Dash, 15% AoE, 5% Ultimate!).",
+		"ai weighted random choice attack selector boss rng probability branch", true, "SMART BLOCK")
+
+	_reg(d, "ai/memory_set", "AI: Remember Value (Blackboard)", "AI & NavMesh", "exec",
+		[
+			_pin("in", "", T.EXEC),
+			_pin("value", "Value", T.VARIANT, null),
+		],
+		[_pin("out", "", T.EXEC)],
+		[_prop("key", "Memory Key", "string", "last_seen_pos")], C_AI,
+		"Stores any position, target, or value in this AI's built-in Blackboard dictionary.",
+		"ai memory blackboard remember store set last seen")
+
+	_reg(d, "ai/memory_get", "AI: Recall Memory (Blackboard)", "AI & NavMesh", "pure",
+		[_pin("fallback", "Default", T.VARIANT, null)],
+		[_pin("value", "Value", T.VARIANT), _pin("has_key", "Known?", T.BOOL)],
+		[_prop("key", "Memory Key", "string", "last_seen_pos")], C_AI,
+		"Reads a value from this AI's Blackboard (e.g. 'last_seen_pos' auto-saved by AI: Can See Target!).",
+		"ai memory blackboard recall get last seen pos")
+
 	# --- GAMEPLAY ---
 	_reg(d, "game/pickup_when_near", "Pickup: When Player Near", "Gameplay", "exec",
 		[

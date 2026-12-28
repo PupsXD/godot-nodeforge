@@ -19,6 +19,7 @@ var input_port_names: Array[String] = []
 var output_port_names: Array[String] = []
 var input_port_types: Array[String] = []
 var output_port_types: Array[String] = []
+var _out_labels: Dictionary = {}
 var _panel_style: StyleBoxFlat = null
 var _title_style: StyleBoxFlat = null
 var _base_border_color: Color = Color(0.26, 0.30, 0.38, 0.9)
@@ -113,6 +114,7 @@ func rebuild() -> void:
 	output_port_names.clear()
 	input_port_types.clear()
 	output_port_types.clear()
+	_out_labels.clear()
 
 	if node_def.is_empty():
 		title = "Unknown (%s)" % str(node_data.get("type", "?"))
@@ -159,6 +161,13 @@ func rebuild() -> void:
 	elif ntype == "fn/subgraph":
 		var sgp := str(node_data.get("props", {}).get("graph_path", "")).get_file()
 		title = "★ SubGraph: %s" % (sgp if not sgp.is_empty() else "External")
+	elif ntype == "ai/set_state":
+		var ns := str(node_data.get("inputs", {}).get("new_state", "chase"))
+		title = "AI: State -> %s" % ns
+	elif ntype == "ai/memory_set":
+		title = "AI Remember: %s" % str(node_data.get("props", {}).get("key", "last_seen_pos"))
+	elif ntype == "ai/memory_get":
+		title = "AI Recall: %s" % str(node_data.get("props", {}).get("key", "last_seen_pos"))
 	if graph_model != null and graph_model.has_method("has_breakpoint") and bool(graph_model.call("has_breakpoint", node_id)):
 		title = "🔴 " + title
 
@@ -207,11 +216,13 @@ func rebuild() -> void:
 			out_type = _resolve_pin_type(op)
 			output_port_names.append(str(op.name))
 			output_port_types.append(out_type)
+			var out_lbl := _resolve_dynamic_out_label(ntype, str(op.name), str(op.label))
 			var lbl_r := Label.new()
-			lbl_r.text = ("▶ " + str(op.label)).strip_edges() if out_type == T.EXEC else str(op.label)
+			lbl_r.text = ("▶ " + out_lbl).strip_edges() if out_type == T.EXEC else out_lbl
 			lbl_r.tooltip_text = T.friendly_type(out_type)
 			lbl_r.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 			lbl_r.add_theme_font_size_override("font_size", 12)
+			_out_labels[str(op.name)] = lbl_r
 			hbox.add_child(lbl_r)
 
 		add_child(hbox)
@@ -250,6 +261,39 @@ func rebuild() -> void:
 		hint_lbl.modulate = Color(0.68, 0.78, 0.90, 0.88)
 		add_child(hint_lbl)
 		set_slot(slot_idx, false, 0, Color.WHITE, false, 0, Color.WHITE)
+
+func _resolve_dynamic_out_label(ntype: String, pin_name: String, fallback: String) -> String:
+	var props: Dictionary = node_data.get("props", {})
+	if ntype == "ai/state_machine" and pin_name.begins_with("s") and pin_name.length() == 2:
+		var pk := "state_" + pin_name.substr(1)
+		var sv := str(props.get(pk, "")).strip_edges()
+		if not sv.is_empty():
+			return sv
+	elif ntype == "flow/switch_string" and pin_name.begins_with("s") and pin_name.length() == 2:
+		var pk := "v" + pin_name.substr(1)
+		var sv := str(props.get(pk, "")).strip_edges()
+		if not sv.is_empty():
+			return sv
+	return fallback
+
+func _refresh_dynamic_labels() -> void:
+	var ntype := str(node_data.get("type", ""))
+	if ntype == "ai/state_machine" or ntype == "flow/switch_string":
+		for op in node_def.get("outputs", []):
+			var oname := str(op.name)
+			if _out_labels.has(oname) and is_instance_valid(_out_labels[oname]):
+				var lbl_r: Label = _out_labels[oname]
+				var out_lbl := _resolve_dynamic_out_label(ntype, oname, str(op.label))
+				lbl_r.text = ("▶ " + out_lbl).strip_edges() if str(op.type) == T.EXEC else out_lbl
+	elif ntype == "ai/set_state":
+		var bp_pfx := "🔴 " if (graph_model != null and graph_model.has_method("has_breakpoint") and bool(graph_model.call("has_breakpoint", node_id))) else ""
+		title = "%sAI: State -> %s" % [bp_pfx, str(node_data.get("inputs", {}).get("new_state", "chase"))]
+	elif ntype == "ai/memory_set":
+		var bp_pfx := "🔴 " if (graph_model != null and graph_model.has_method("has_breakpoint") and bool(graph_model.call("has_breakpoint", node_id))) else ""
+		title = "%sAI Remember: %s" % [bp_pfx, str(node_data.get("props", {}).get("key", "last_seen_pos"))]
+	elif ntype == "ai/memory_get":
+		var bp_pfx := "🔴 " if (graph_model != null and graph_model.has_method("has_breakpoint") and bool(graph_model.call("has_breakpoint", node_id))) else ""
+		title = "%sAI Recall: %s" % [bp_pfx, str(node_data.get("props", {}).get("key", "last_seen_pos"))]
 
 func _resolve_pin_type(pin: Dictionary) -> String:
 	var ptype := str(pin.type)
@@ -307,6 +351,7 @@ func _create_inline_input_editor(pin_name: String, pin_type: String, default_val
 			le.custom_minimum_size = Vector2(96, 0)
 			le.text_changed.connect(func(v: String):
 				node_data["inputs"][pin_name] = v
+				_refresh_dynamic_labels()
 				data_changed.emit()
 			)
 			return le
@@ -454,6 +499,7 @@ func _create_prop_editor(ps: Dictionary) -> Control:
 			le.custom_minimum_size = Vector2(120, 0)
 			le.text_changed.connect(func(v: String):
 				node_data["props"][pname] = v
+				_refresh_dynamic_labels()
 				data_changed.emit()
 			)
 			return le

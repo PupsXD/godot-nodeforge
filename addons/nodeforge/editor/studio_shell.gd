@@ -65,7 +65,7 @@ func _ready() -> void:
 	var ver_pill := PanelContainer.new()
 	ver_pill.add_theme_stylebox_override("panel", NFTheme.flat(Color(0.11, 0.22, 0.34, 0.9), Color(0.28, 0.72, 0.98, 0.5), 10, 7, 2, 1))
 	var ver_lbl := Label.new()
-	ver_lbl.text = "v7.0"
+	ver_lbl.text = "v7.2"
 	ver_lbl.add_theme_font_size_override("font_size", 10)
 	ver_lbl.add_theme_color_override("font_color", NFTheme.ACCENT_CYAN)
 	ver_pill.add_child(ver_lbl)

@@ -1,9 +1,9 @@
-# NodeForge Studio v7.1.0 for Godot 4
+# NodeForge Studio v7.2.0 for Godot 4
 
-> **Blueprint-Grade Prod-Ready Visual Creative Suite for Godot 4 (`629` Verified Nodes + Live Visual Debugger + Reusable SubGraphs + Live .NET Mono + AI MCP Server):**  
-> **⚡ Logic Graphs** (`187 Manual + 312 ClassDB Pro Nodes · 22 Templates · Typed Functions & External SubGraphs · Live Wire Debugger + Breakpoints · class_name & .tres Resources -> GDScript / C# / C++`) + **✨ Shader Studio** (`130 Nodes · 34 Presets · ALL 5 Godot Shader Modes`) + **★ Particle VFX Studio** (`Live 3D GPUParticles3D -> .tscn`) + **🤖 Built-in MCP Server** (`11 Tools`).
+> **Blueprint-Grade Prod-Ready Visual Creative Suite for Godot 4 (`641` Verified Nodes + Pro AI & 6-State FSM Toolkit + Multi-Document IDE Tabs + Live Visual Debugger + Reusable SubGraphs + Live .NET Mono + AI MCP Server):**  
+> **⚡ Logic Graphs** (`199 Manual + 312 ClassDB Pro Nodes · 24 Templates · 6-State Visual FSM + Vision Cone + Blackboard · Typed Functions & External SubGraphs · Live Wire Debugger + Breakpoints · class_name & .tres Resources -> GDScript / C# / C++`) + **✨ Shader Studio** (`130 Nodes · 34 Presets · ALL 5 Godot Shader Modes`) + **★ Particle VFX Studio** (`Live 3D GPUParticles3D -> .tscn`) + **🤖 Built-in MCP Server** (`11 Tools`).
 
-![NodeForge Studio v7.0 — Typed Functions, Live Visual Debugger, Breakpoints & Pro UX](docs/screenshots/v7_live_debug_subgraph.png)
+![NodeForge Studio v7.2 — Pro AI 6-State FSM Toolkit (Stealth Guard with Dynamic State Pin Labels & Live Debug)](docs/screenshots/v72_ai_fsm_stealth_guard.png)
 
 ---
 
@@ -42,10 +42,17 @@
 
 ---
 
-## Что внутри (v7.0.0 — Blueprint-Grade Prod-Ready)
+## Что внутри (v7.2.0 — Blueprint-Grade Prod-Ready)
 
 ### 1. ⚡ Logic Graphs (`*.nfg.json` → `.gd` / `.cs` / `.cpp`)
-- **187 ручных нод** (`0` заглушек — 100% паритет во всех 3 компиляторах: **GDScript 2.0**, **C# `GodotSharp 4.8.0`**, **C++17 GDExtension**) + **312 живых методов Godot `ClassDB`** (`100%` строгий парсинг GDScript 4.8) + **защита от циклов проводов и рекурсивных SubGraph** во всех 4 компиляторах.
+- **199 ручных нод** (`0` заглушек — 100% паритет во всех 3 компиляторах: **GDScript 2.0**, **C# `GodotSharp 4.8.0`**, **C++17 GDExtension**) + **312 живых методов Godot `ClassDB`** (`100%` строгий парсинг GDScript 4.8) + **защита от циклов проводов и рекурсивных SubGraph** во всех 4 компиляторах.
+- **Pro AI & 6-State Visual FSM Toolkit (NEW v7.2):**
+  - **12 специализированных AI/FSM-нод** с 100% паритетом в GDScript, C# и C++:
+    - **`★ AI State Machine (6 States + Timer)`** (`ai/state_machine`) — полноценная 6-состояний FSM в одной карточке со встроенными `State Time (s)`, `Just Entered?` (`OnEnter` флаг на 1 кадр), `Current State` и **живыми подписями выходных пинов** прямо по именам состояний (`▶ patrol`, `▶ investigate`, `▶ chase`, `▶ attack`, `▶ stagger`, `▶ retreat`), которые обновляются на лету при редактировании!
+    - **`★ AI: Change State (FSM)`** (`ai/set_state`) и **`AI: State & Timer Info`** (`ai/get_state`) — чистые переходы состояний с авто-сбросом `State Time` и взводом `Just Entered?`, плюс чтение `Prev State` в любой ветке графа.
+    - **Сенсорика и Память (Blackboard):** **`★ AI: Can See Target (FOV + LoS)`** (`ai/can_see_target` — дистанция + конус обзора в градусах + 3D Raycast по стенам + авто-запись `last_seen_pos` в память), **`★ AI: Find Nearest In Group`** (`ai/find_nearest`), **`AI Remember / Recall Value`** (`ai/memory_set` / `ai/memory_get` — встроенный Blackboard без лишних переменных).
+    - **Навигация и Тактика:** **`★ AI: Move To Point (NavMesh)`** (`ai/move_to_point` с ветками `Moving` / `On Arrived` и плавным поворотом), **`★ AI: Wander Random Nav Point`** (`ai/wander`), **`★ AI: Strafe / Keep Distance`** (`ai/strafe_keep_dist` для лучников/магов со sweet-spot), **`★ AI: Smooth Turn Toward Point`** (`ai/turn_toward` с `Is Facing?`), **`★ AI: Weighted Random Choice (4)`** (`ai/weighted_random` для вероятностного выбора атак боссов).
+  - **2 новых AI-шаблона (`+ Template`):** **`★ AI Stealth Guard (6-State FSM + Vision Cone + Investigate)`** (19 нод, 4 цветокодированные дорожки-состояния) и **`★ AI Tactical Ranged Archer (Keep Distance + Strafe + Weighted Attacks)`**.
 - **Типизированные функции и переиспользуемые внешние SubGraphs (NEW v7.0):**
   - 5 нод в категории **`Functions & SubGraphs`**: `fn/define` (`Function: name() -> type`), `fn/return` (`Return Value`), `fn/call` (`Call Function (Exec)`), `fn/call_pure` (`Pure Function Call`), `fn/subgraph` (`SubGraph: Call External Graph (.nfg.json)`).
   - Внешние `.nfg.json` библиотеки компилятор **инлайнит напрямую** в приватные функции (`_nf_sub_*` / `_NfSub*`) в **GDScript, C# и C++** с **нулевым рантайм-оверхедом** и автоматическим перехватом циклов `A ↔ B`.
@@ -67,7 +74,7 @@
   - 5 типов переменных-ресурсов: **`Resource`**, **`PackedScene`**, **`Texture2D`**, **`AudioStream`**, **`Material`** с поддержкой кастомного подтипа (`@export var weapon: WeaponData`) и `preload("res://...")`.
   - Кнопка **`+ Create .tres Asset`** для графов с `extends Resource` — в 1 клик создаёт переиспользуемый `.tres` файл в `res://resources/`.
   - 7 нод ресурсов: `Resource: Load Asset`, `Resource: Save (.tres)`, `Resource: Unique Copy (Duplicate)`, `Resource: Get Field`, `Resource: Set Field`, `Scene: Spawn PackedScene Variable`, `Logic: Is Class / Type?`.
-- **22 готовых шаблона (`+ Template`):** включая **`★ Typed Function & SubGraph: Damage Calculator`**, `★ Data Resource: WeaponData (class_name + .tres!)` и `★ Gameplay: Equip Resource & Spawn PackedScene`.
+- **24 готовых шаблона (`+ Template`):** включая **`★ AI Stealth Guard (6-State FSM + Vision Cone + Investigate)`**, **`★ AI Tactical Ranged Archer (Keep Distance + Strafe + Weighted Attacks)`**, **`★ Typed Function & SubGraph: Damage Calculator`**, `★ Data Resource: WeaponData (class_name + .tres!)` и `★ Gameplay: Equip Resource & Spawn PackedScene`.
   - Камеры: `3rd-Person Orbit + Shake` (SpringArm), `3rd-Person Orbit + Sprint FOV Kick`, `Top-Down / Isometric Smooth`, `First-Person Look (FPS)`, `FPS Cursor Lock + 3D Line-of-Sight + For Each`
   - Игроки (3D и 2D): `3D Player: WASD + Sprint + Jump`, `2D Player: Platformer + Coyote-Time Jump`, `2D Player: Top-Down WASD + Sprint`
   - Машины состояний, Интерактив и Триггеры: `Visual State Machine (idle / chase / attack)`, `Interactive Sliding Door (Flip-Flop + Tween + 3D Sound)`, `Trigger Zone: Trap / Lava Damage Area`, `AoE Explosive Barrel`, `UI Button: Save High Score & HUD Label`
@@ -103,7 +110,7 @@
 
 ### 5. 🤖 Встроенный MCP-сервер для ИИ-агентов (`mcp/nodeforge-mcp.mjs`)
 Нулевой `npm install` (чистый Node.js 18+ stdio JSON-RPC 2.0) + встроенный мост `addons/nodeforge/cli/nodeforge_cli.gd` (автоматически попадает в каждый проект с плагином!). Предоставляет агентам (Antigravity, Claude Code, Cursor, Codex, OpenCode) **11 инструментов**:
-- `nodeforge_discover` / `nodeforge_catalog` — живое обнаружение всех графов, шейдеров, VFX, `.tres`, сцен и точных имён/пинов всех 187+312 Logic и 130 Shader нод.
+- `nodeforge_discover` / `nodeforge_catalog` — живое обнаружение всех графов, шейдеров, VFX, `.tres`, сцен и точных имён/пинов всех 199+312 Logic и 130 Shader нод.
 - `nodeforge_logic_inspect` / `nodeforge_logic_create` / `nodeforge_logic_edit` / `nodeforge_logic_compile` — создание, правка (включая `functions`, `debug_trace`, `breakpoints`, `rename_variable`, `rename_function`, `auto_layout`), валидация + `Auto-Fix` и компиляция графов с реальным `GDScript.reload()`.
 - `nodeforge_resource_create` — создание классов `class_name ... extends Resource` и выпуск `.tres` ассетов со значениями полей.
 - `nodeforge_shader_create` / `nodeforge_vfx_create` — генерация всех 5 типов шейдеров (`.gdshader` + `.tres`) и `GPUParticles3D` префабов (`.tscn`).
@@ -186,12 +193,12 @@ MCP-сервер `mcp/nodeforge-mcp.mjs` работает на чистом **No
 
 | Таргет / Подсистема | Статус | Что проверено |
 | :--- | :---: | :--- |
-| **GDScript 2.0** (`.gd`, `SubGraphs`, `Live Debug`) | **Prod-Ready** | **187/187** ручных + **312/312** `ClassDB` Pro нод (`GDScript.reload()`), **22** шаблона, живое исполнение `fn/define` + внешнего `fn/subgraph` + `Live Debug`/`Breakpoint`, 3D-игра *Sunlit Sky-Isles* (`STDERR: <EMPTY>`). |
-| **C# (.NET 10 / `GodotSharp 4.8.0`)** | **Prod-Ready** | **33/33** классов (`dotnet build`: `0` Warning / `0` Error) + **живой запуск в `Godot 4.8 Mono`** (`[GlobalClass] Resource`, `fn/define` + инлайненный внешний `fn/subgraph` `_NfSub*`, `CallGroup`/`Call`, `Cooldown`, `WASD` — `STDERR: <EMPTY>`). |
+| **GDScript 2.0** (`.gd`, `AI/FSM`, `SubGraphs`, `Live Debug`) | **Prod-Ready** | **199/199** ручных + **312/312** `ClassDB` Pro нод (`GDScript.reload()`), **24** шаблона, живая 3D-симуляция `StealthGuardAI` (`patrol → chase → attack → investigate → patrol`) и `RangedArcherAI`, `fn/define` + внешний `fn/subgraph` + `Live Debug`/`Breakpoint`, 3D-игра *Sunlit Sky-Isles* (`STDERR: <EMPTY>`). |
+| **C# (.NET 10 / `GodotSharp 4.8.0`)** | **Prod-Ready** | **37/37** классов (`dotnet build`: `0` Warning / `0` Error) + **живой запуск в `Godot 4.8 Mono`** (`StealthGuardAI` 6-State FSM `patrol→chase→attack→investigate→patrol`, `[GlobalClass] Resource`, `fn/define` + инлайненный внешний `fn/subgraph` `_NfSub*`, `CallGroup`/`Call`, `Cooldown`, `WASD` — `STDERR: <EMPTY>`). |
 | **Shader Studio (все 5 типов)** & **VFX** | **Prod-Ready** | **130/130** нод, **34** пресета (`spatial`, `canvas_item`, `post_fx`, `sky`, `particles`), **10** VFX префабов, **0** SPIR-V ошибок на RTX 3060 Vulkan. |
-| **Editor UI & Live Debugger** | **Prod-Ready** | Реальный `--editor --quit` старт `EditorPlugin` + `EditorDebuggerPlugin`, 1:1 Vulkan аудит UI v7.0 (`1440×860`), 0 скриптовых ошибок. |
-| **MCP Server v7.0.0 (11 инструментов)** | **Prod-Ready** | E2E JSON-RPC 2.0 тест всех инструментов (`187` Logic / `22` Templates / `130` Shader) включая живой 1:1 Vulkan GPU `nodeforge_render_preview`. |
-| **C++17 GDExtension** (`.h` + `.cpp`) | **Beta (MSVC Verified)** | **33/33** `.obj` (включая `V70Caller` с `fn/subgraph` и `SubgraphDamageCalc`) собраны MSVC 2026 `/std:c++17 /W3` (`0` Error / `0` Warning) против `godot-cpp` shim; полная линковка `.dll` требует проекта с официальным `godot-cpp` + `SCons`. |
+| **Editor UI & Live Debugger** | **Prod-Ready** | Реальный `--editor --quit` старт `EditorPlugin` + `EditorDebuggerPlugin`, 1:1 Vulkan аудит UI v7.2 (`1600×900`, динамические пины FSM, multi-doc вкладки, 4 дорожки состояний), 0 скриптовых ошибок. |
+| **MCP Server v7.2.0 (11 инструментов)** | **Prod-Ready** | E2E JSON-RPC 2.0 тест всех инструментов (`199` Logic / `24` Templates / `130` Shader) включая живой 1:1 Vulkan GPU `nodeforge_render_preview`. |
+| **C++17 GDExtension** (`.h` + `.cpp`) | **Beta (MSVC Verified)** | **37/37** `.obj` (включая `StealthGuardAI`, `RangedArcherAI`, `BossArbiterAI`, `V70Caller` с `fn/subgraph`) собраны MSVC 2026 `/std:c++17 /W3` (`0` Error / `0` Warning) против `godot-cpp` shim; полная линковка `.dll` требует проекта с официальным `godot-cpp` + `SCons`. |
 
 ---
 
@@ -221,7 +228,7 @@ MCP-сервер `mcp/nodeforge-mcp.mjs` работает на чистом **No
 godot --headless --audio-driver Dummy --path . --script res://tools/compile_all_graphs.gd
 ```
 
-Проверяет за один прогон: все **10 VFX пресетов** (`.tscn`), все **34 шейдер-пресета** (все 5 типов `.gdshader` + `Solo Preview`), все **4 графа арены + 22 логических шаблона** (`GDScript.reload()`, C#, C++, `lint=0`), 3 живые `SceneTree`-симуляции и монтирование всех 3 вкладок `StudioShell`.
+Проверяет за один прогон: все **10 VFX пресетов** (`.tscn`), все **34 шейдер-пресета** (все 5 типов `.gdshader` + `Solo Preview`), все **4 графа арены + 24 логических шаблона** (`GDScript.reload()`, C#, C++, `lint=0`), 3 живые `SceneTree`-симуляции и монтирование всех 3 вкладок `StudioShell`.
 
 ## Лицензия
 

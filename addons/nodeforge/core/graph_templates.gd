@@ -155,6 +155,20 @@ static func list_templates() -> Array:
 			"desc": "Defines a typed reusable function calc_damage(base, armor, crit) -> float with Return, callable locally or from any other graph via SubGraph!",
 		},
 		{
+			"id": "ai_stealth_guard",
+			"title": "★ AI: Stealth Guard (6-State FSM + Vision Cone + Investigate)",
+			"base_class": "CharacterBody3D",
+			"default_name": "stealth_guard_ai",
+			"desc": "AAA Stealth Guard FSM: Wanders on NavMesh -> Vision Cone + Wall Raycast -> Chases -> Investigates Last Seen Pos -> Attacks with interrupt-safe State Timer!",
+		},
+		{
+			"id": "ai_ranged_archer",
+			"title": "★ AI: Tactical Ranged / Boss FSM (Strafe + Weighted Attacks)",
+			"base_class": "CharacterBody3D",
+			"default_name": "ranged_tactician_ai",
+			"desc": "Kiting archer/mage FSM: Keeps 9m ideal distance while strafing, faces target smoothly, and picks from Weighted Random Attacks!",
+		},
+		{
 			"id": "blank",
 			"title": "Blank Graph (Start From Scratch)",
 			"base_class": "Node3D",
@@ -503,6 +517,105 @@ static func create_from_template(template_id: String, name_str: String, custom_b
 			g.add_connection(int(n_ct.id), "value", int(n_pr.id), "text", false)
 			g.add_group("Reusable Typed Function / SubGraph: calc_damage(a, b, c) -> float", Vector2(15, 35), Vector2(1460, 290), Color(0.18, 0.44, 0.66, 0.42))
 			g.add_group("Test Call On Ready (Pure Function Call)", Vector2(15, 345), Vector2(1240, 210), Color(0.24, 0.52, 0.40, 0.42))
+
+		"ai_stealth_guard":
+			g.base_class = custom_base_class if not custom_base_class.is_empty() else "CharacterBody3D"
+			var n_ph: Dictionary = g.add_node("event/physics_process", Vector2(40, 480))
+			var n_fsm: Dictionary = g.add_node("ai/state_machine", Vector2(320, 360), {
+				"initial_state": "patrol", "state_0": "patrol", "state_1": "investigate",
+				"state_2": "chase", "state_3": "attack", "state_4": "stagger", "state_5": "retreat",
+			})
+			# Lane 1: Patrol (Wander + Vision Cone -> chase)
+			var n_seq_p: Dictionary = g.add_node("flow/sequence", Vector2(700, 60))
+			var n_wnd: Dictionary = g.add_node("ai/wander", Vector2(1010, 40), {"agent_path": "NavigationAgent3D"}, {"radius": 8.0, "speed": 2.6, "wait_sec": 1.5})
+			var n_see_p: Dictionary = g.add_node("ai/can_see_target", Vector2(1370, 40), {"target_group": "player", "check_walls": true}, {"range": 15.0, "fov_deg": 110.0, "eye_height": 1.4})
+			var n_to_ch: Dictionary = g.add_node("ai/set_state", Vector2(1740, 70), {"ignore_if_same": true}, {"new_state": "chase"})
+
+			# Lane 2: Investigate (Recall last_seen_pos -> Move To Point -> arrived & state_time >= 2.5 -> patrol)
+			var n_mem: Dictionary = g.add_node("ai/memory_get", Vector2(700, 560), {"key": "last_seen_pos"})
+			var n_mv_inv: Dictionary = g.add_node("ai/move_to_point", Vector2(1020, 490), {"agent_path": "NavigationAgent3D", "face_move_dir": true}, {"speed": 3.4, "stop_dist": 1.4})
+			var n_br_inv: Dictionary = g.add_node("flow/branch", Vector2(1390, 490))
+			var n_cmp_inv: Dictionary = g.add_node("logic/compare", Vector2(1390, 650), {"op": ">="}, {"b": 2.5})
+			var n_to_pat: Dictionary = g.add_node("ai/set_state", Vector2(1740, 490), {"ignore_if_same": true}, {"new_state": "patrol"})
+
+			# Lane 3: Chase (Vision Cone -> Move To Target -> melee attack; or not_seen -> investigate)
+			var n_see_c: Dictionary = g.add_node("ai/can_see_target", Vector2(700, 940), {"target_group": "player", "check_walls": true}, {"range": 20.0, "fov_deg": 160.0, "eye_height": 1.4})
+			var n_mv_c: Dictionary = g.add_node("ai/move_to_point", Vector2(1070, 940), {"agent_path": "NavigationAgent3D", "face_move_dir": true}, {"speed": 5.8, "stop_dist": 2.4})
+			var n_to_atk: Dictionary = g.add_node("ai/set_state", Vector2(1440, 940), {"ignore_if_same": true}, {"new_state": "attack"})
+			var n_to_inv: Dictionary = g.add_node("ai/set_state", Vector2(1790, 1085), {"ignore_if_same": true}, {"new_state": "investigate"})
+
+			# Lane 4: Attack (Wait state_time >= 0.65 -> strike player -> back to chase)
+			var n_cmp_atk: Dictionary = g.add_node("logic/compare", Vector2(700, 1410), {"op": ">="}, {"b": 0.65})
+			var n_br_atk: Dictionary = g.add_node("flow/branch", Vector2(1040, 1390))
+			var n_hit: Dictionary = g.add_node("scene/call_group", Vector2(1380, 1390), {"group": "player", "method": "take_damage"}, {"arg": 20.0})
+			var n_atk_ch: Dictionary = g.add_node("ai/set_state", Vector2(1740, 1385), {"ignore_if_same": false}, {"new_state": "chase"})
+
+			g.add_connection(int(n_ph.id), "out", int(n_fsm.id), "in", true)
+			g.add_connection(int(n_ph.id), "delta", int(n_fsm.id), "delta", false)
+			g.add_connection(int(n_fsm.id), "s0", int(n_seq_p.id), "in", true)
+			g.add_connection(int(n_seq_p.id), "then_0", int(n_wnd.id), "in", true)
+			g.add_connection(int(n_ph.id), "delta", int(n_wnd.id), "delta", false)
+			g.add_connection(int(n_seq_p.id), "then_1", int(n_see_p.id), "in", true)
+			g.add_connection(int(n_see_p.id), "seen", int(n_to_ch.id), "in", true)
+
+			g.add_connection(int(n_fsm.id), "s1", int(n_mv_inv.id), "in", true)
+			g.add_connection(int(n_ph.id), "delta", int(n_mv_inv.id), "delta", false)
+			g.add_connection(int(n_mem.id), "value", int(n_mv_inv.id), "target_pos", false)
+			g.add_connection(int(n_mv_inv.id), "arrived", int(n_br_inv.id), "in", true)
+			g.add_connection(int(n_fsm.id), "state_time", int(n_cmp_inv.id), "a", false)
+			g.add_connection(int(n_cmp_inv.id), "value", int(n_br_inv.id), "cond", false)
+			g.add_connection(int(n_br_inv.id), "true", int(n_to_pat.id), "in", true)
+
+			g.add_connection(int(n_fsm.id), "s2", int(n_see_c.id), "in", true)
+			g.add_connection(int(n_see_c.id), "seen", int(n_mv_c.id), "in", true)
+			g.add_connection(int(n_ph.id), "delta", int(n_mv_c.id), "delta", false)
+			g.add_connection(int(n_see_c.id), "target_pos", int(n_mv_c.id), "target_pos", false)
+			g.add_connection(int(n_mv_c.id), "arrived", int(n_to_atk.id), "in", true)
+			g.add_connection(int(n_see_c.id), "not_seen", int(n_to_inv.id), "in", true)
+
+			g.add_connection(int(n_fsm.id), "s3", int(n_br_atk.id), "in", true)
+			g.add_connection(int(n_fsm.id), "state_time", int(n_cmp_atk.id), "a", false)
+			g.add_connection(int(n_cmp_atk.id), "value", int(n_br_atk.id), "cond", false)
+			g.add_connection(int(n_br_atk.id), "true", int(n_hit.id), "in", true)
+			g.add_connection(int(n_hit.id), "out", int(n_atk_ch.id), "in", true)
+
+			g.add_group("6-State FSM Hub", Vector2(18, 310), Vector2(620, 620), Color(0.16, 0.42, 0.36, 0.38))
+			g.add_group("STATE: PATROL (Wander + FOV Vision Cone)", Vector2(675, -5), Vector2(1420, 435), Color(0.16, 0.36, 0.54, 0.34))
+			g.add_group("STATE: INVESTIGATE (Blackboard Memory -> Search -> Patrol)", Vector2(675, 445), Vector2(1420, 435), Color(0.48, 0.36, 0.14, 0.34))
+			g.add_group("STATE: CHASE (Track Target -> Melee Range / Lose Sight)", Vector2(675, 895), Vector2(1440, 435), Color(0.54, 0.24, 0.16, 0.34))
+			g.add_group("STATE: ATTACK (0.65s Windup -> Strike Player -> Chase)", Vector2(675, 1345), Vector2(1420, 275), Color(0.52, 0.16, 0.26, 0.34))
+
+		"ai_ranged_archer":
+			g.base_class = custom_base_class if not custom_base_class.is_empty() else "CharacterBody3D"
+			var n_ph: Dictionary = g.add_node("event/physics_process", Vector2(40, 220))
+			var n_fsm: Dictionary = g.add_node("ai/state_machine", Vector2(320, 110), {
+				"initial_state": "idle", "state_0": "idle", "state_1": "strafe",
+				"state_2": "volley", "state_3": "retreat", "state_4": "stagger", "state_5": "dead",
+			})
+			var n_find: Dictionary = g.add_node("ai/find_nearest", Vector2(700, 60), {"group": "player"}, {"max_range": 22.0})
+			var n_to_st: Dictionary = g.add_node("ai/set_state", Vector2(1060, 60), {"ignore_if_same": true}, {"new_state": "strafe"})
+
+			var n_find2: Dictionary = g.add_node("ai/find_nearest", Vector2(700, 370), {"group": "player"}, {"max_range": 26.0})
+			var n_strf: Dictionary = g.add_node("ai/strafe_keep_dist", Vector2(1060, 360), {}, {"ideal_dist": 9.5, "speed": 4.2, "strafe_speed": 3.2})
+			var n_cd: Dictionary = g.add_node("flow/cooldown", Vector2(1420, 380), {}, {"seconds": 1.6})
+			var n_wr: Dictionary = g.add_node("ai/weighted_random", Vector2(1720, 360), {}, {"w0": 60.0, "w1": 30.0, "w2": 10.0, "w3": 0.0})
+			var n_shot: Dictionary = g.add_node("scene/call_group", Vector2(2080, 320), {"group": "player", "method": "take_damage"}, {"arg": 15.0})
+			var n_aoe: Dictionary = g.add_node("fx/spawn_vfx", Vector2(2080, 520), {"vfx_path": "res://vfx/energy_explosion_vfx.tscn", "use_self_pos": true})
+
+			g.add_connection(int(n_ph.id), "out", int(n_fsm.id), "in", true)
+			g.add_connection(int(n_ph.id), "delta", int(n_fsm.id), "delta", false)
+			g.add_connection(int(n_fsm.id), "s0", int(n_find.id), "in", true)
+			g.add_connection(int(n_find.id), "found", int(n_to_st.id), "in", true)
+			g.add_connection(int(n_fsm.id), "s1", int(n_find2.id), "in", true)
+			g.add_connection(int(n_find2.id), "found", int(n_strf.id), "in", true)
+			g.add_connection(int(n_ph.id), "delta", int(n_strf.id), "delta", false)
+			g.add_connection(int(n_find2.id), "target_pos", int(n_strf.id), "target_pos", false)
+			g.add_connection(int(n_strf.id), "out", int(n_cd.id), "in", true)
+			g.add_connection(int(n_cd.id), "out", int(n_wr.id), "in", true)
+			g.add_connection(int(n_wr.id), "opt_0", int(n_shot.id), "in", true)
+			g.add_connection(int(n_wr.id), "opt_1", int(n_aoe.id), "in", true)
+			g.add_group("STATE: IDLE (Acquire Nearest Target)", Vector2(675, 15), Vector2(720, 290), Color(0.18, 0.42, 0.36, 0.36))
+			g.add_group("STATE: STRAFE (Keep Ideal Distance + Weighted Random Attacks)", Vector2(675, 320), Vector2(1720, 420), Color(0.24, 0.34, 0.62, 0.36))
 
 		_:
 			g.base_class = custom_base_class if not custom_base_class.is_empty() else "Node3D"

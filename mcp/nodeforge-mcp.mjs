@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 /**
- * NodeForge Studio v7.0 — Zero-Dependency MCP Server (stdio JSON-RPC 2.0)
+ * NodeForge Studio v7.2 — Zero-Dependency MCP Server (stdio JSON-RPC 2.0)
  * Gives AI agents full programmatic access to Godot 4 NodeForge:
- *   - Logic Graphs (187 manual + 312 ClassDB Pro nodes, Typed Functions & Reusable SubGraphs, Live Visual Debugger + Breakpoints, class_name, GDScript/C#/C++)
+ *   - Logic Graphs (199 manual + 312 ClassDB Pro nodes, Pro AI & 6-State FSM Toolkit, Typed Functions & Reusable SubGraphs, Live Visual Debugger + Breakpoints, class_name, GDScript/C#/C++)
  *   - Custom Resources (extends Resource + .tres asset creation & wiring)
  *   - Shader Studio (130 nodes, ALL 5 Godot shader types: spatial, canvas_item, post_fx, sky, particles)
  *   - Particle VFX Studio (10 presets -> native GPUParticles3D .tscn)
@@ -133,7 +133,7 @@ const TOOLS = [
   },
   {
     name: "nodeforge_catalog",
-    description: "Query exact live NodeForge node definitions (187 manual Logic nodes including Functions & SubGraphs + 312 ClassDB Pro methods, 130 Shader nodes across all 5 modes, 10 VFX presets) including exact pin names, types, defaults, and properties.",
+    description: "Query exact live NodeForge node definitions (199 manual Logic nodes including Pro AI & 6-State FSM Toolkit + Functions & SubGraphs + 312 ClassDB Pro methods, 130 Shader nodes across all 5 modes, 10 VFX presets) including exact pin names, types, defaults, and properties.",
     inputSchema: {
       type: "object",
       properties: {
@@ -168,7 +168,7 @@ const TOOLS = [
       properties: {
         ...PROJ_PROP,
         graph_name: { type: "string", description: "Graph name (PascalCase or snake_case)." },
-        template_id: { type: "string", description: "Optional starter template ID (22 available; see nodeforge_discover)." },
+        template_id: { type: "string", description: "Optional starter template ID (24 available; see nodeforge_discover)." },
         class_name: { type: "string", description: "Optional global Godot class_name / C# [GlobalClass]." },
         base_class: { type: "string", description: "Godot parent class or custom class_name (e.g. 'CharacterBody3D', 'Resource', 'Node3D')." },
         target_language: { type: "string", enum: ["gdscript", "csharp", "cpp"] },
@@ -357,7 +357,7 @@ async function handleRequest(msg) {
       result: {
         protocolVersion: params?.protocolVersion || "2024-11-05",
         capabilities: { tools: {} },
-        serverInfo: { name: "godot-nodeforge-mcp", version: "7.0.0" },
+        serverInfo: { name: "godot-nodeforge-mcp", version: "7.2.0" },
       },
     });
     return;
