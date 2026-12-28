@@ -524,6 +524,24 @@ static func data_error(data: Dictionary) -> String:
 		return "Unsupported graph target"
 	if not data.get("designer", {}) is Dictionary or not data.get("debug_trace", false) is bool:
 		return "Invalid Designer or debugger document"
+	var parts: Variant = data.get("designer", {}).get("parts", [])
+	if not parts is Array:
+		return "Expected Designer parts array"
+	for part in parts:
+		if not part is Dictionary or not part.get("nodes") is Array or not part.get("key") is String or not part.get("title") is String or not _is_id(part.get("frame")):
+			return "Invalid Designer part"
+		if not part.get("variables",[]) is Array or not part.get("form",{}) is Dictionary:
+			return "Invalid Designer configuration"
+		var form: Dictionary = part.get("form",{})
+		for side in ["yes","no"]:
+			if not form.get(side,[]) is Array:
+				return "Invalid rule actions"
+			for action in form.get(side,[]):
+				if not action is Dictionary or not action.get("kind") is String:
+					return "Invalid rule action"
+		for node_id in part.nodes + part.get("variables",[]):
+			if not _is_id(node_id):
+				return "Invalid Designer block"
 	if not _is_id(data.get("next_id", 1)):
 		return "Invalid next_id"
 	var ids := {}

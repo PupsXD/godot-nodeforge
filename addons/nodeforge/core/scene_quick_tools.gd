@@ -53,8 +53,9 @@ static func setup_standard_input_map() -> Dictionary:
 		"jump":         [KEY_SPACE],
 		"sprint":       [KEY_SHIFT],
 		"interact":     [KEY_E],
+		"dash":         [KEY_Q],
 	}
-	var added := 0
+	var added: Array[String] = []
 	for act_name in actions:
 		var setting_key := "input/%s" % act_name
 		if not ProjectSettings.has_setting(setting_key):
@@ -64,14 +65,19 @@ static func setup_standard_input_map() -> Dictionary:
 				ev.physical_keycode = kc
 				evs.append(ev)
 			ProjectSettings.set_setting(setting_key, {"deadzone": 0.2, "events": evs})
-			added += 1
+			added.append(setting_key)
 	if not ProjectSettings.has_setting("input/fire"):
 		var mb := InputEventMouseButton.new()
 		mb.button_index = MOUSE_BUTTON_LEFT
 		ProjectSettings.set_setting("input/fire", {"deadzone": 0.2, "events": [mb]})
-		added += 1
-	ProjectSettings.save()
-	return {"ok": true, "message": "InputMap ready (+%d actions saved to project.godot)!" % added}
+		added.append("input/fire")
+	if not added.is_empty():
+		var error := ProjectSettings.save()
+		if error != OK:
+			for setting in added:
+				ProjectSettings.set_setting(setting, null)
+			return {"ok": false, "message": "Cannot save InputMap · " + error_string(error)}
+	return {"ok": true, "message": "InputMap ready (+%d actions saved to project.godot)!" % added.size()}
 
 static func drop_proto_navmesh_floor(plugin: EditorPlugin, override_root: Node = null) -> Dictionary:
 	var root := override_root if override_root != null else _get_edited_root(plugin)

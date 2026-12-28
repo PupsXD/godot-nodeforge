@@ -13,6 +13,9 @@ const Compat = preload("res://addons/nodeforge/core/compat.gd")
 const NFTheme = preload("res://addons/nodeforge/editor/nf_theme.gd")
 
 var plugin: EditorPlugin = null
+const Designer = preload("res://addons/nodeforge/designer/workspace.gd")
+var designer: Control
+var _btn_designer: Button
 var logic_editor: Control = null
 var shader_editor: Control = null
 var vfx_editor: Control = null
@@ -65,7 +68,7 @@ func _ready() -> void:
 	var ver_pill := PanelContainer.new()
 	ver_pill.add_theme_stylebox_override("panel", NFTheme.flat(Color(0.11, 0.22, 0.34, 0.9), Color(0.28, 0.72, 0.98, 0.5), 10, 7, 2, 1))
 	var ver_lbl := Label.new()
-	ver_lbl.text = "v7.2"
+	ver_lbl.text = "v8.0"
 	ver_lbl.add_theme_font_size_override("font_size", 10)
 	ver_lbl.add_theme_color_override("font_color", NFTheme.ACCENT_CYAN)
 	ver_pill.add_child(ver_lbl)
@@ -78,6 +81,14 @@ func _ready() -> void:
 	seg_hb.add_theme_constant_override("separation", 3)
 	seg_panel.add_child(seg_hb)
 	hb.add_child(seg_panel)
+
+	_btn_designer = Button.new()
+	_btn_designer.toggle_mode = true
+	_btn_designer.text = "Designer"
+	_btn_designer.tooltip_text = "Собрать механику на выбранном объекте"
+	_btn_designer.pressed.connect(func(): switch_tab(3))
+	NFTheme.style_segmented_tab(_btn_designer)
+	seg_hb.add_child(_btn_designer)
 
 	_btn_logic = Button.new()
 	_btn_logic.toggle_mode = true
@@ -168,8 +179,20 @@ func _ready() -> void:
 	vfx_editor.plugin = plugin
 	vfx_editor.visible = false
 	stack.add_child(vfx_editor)
+	designer = Designer.new()
+	designer.editor = logic_editor
+	designer.visible = false
+	designer.open_graph.connect(func(id: int):
+		switch_tab(0)
+		if id > 0:
+			logic_editor._fit_frames_left = 0
+			logic_editor.focus_node.call_deferred(id)
+	)
+	stack.add_child(designer)
 
 func on_shown() -> void:
+	if _active_tab == 3:
+		designer.follow_selection()
 	if _active_tab == 0 and logic_editor and logic_editor.has_method("request_fit_view"):
 		logic_editor.call("request_fit_view")
 	elif _active_tab == 1 and shader_editor and shader_editor.has_method("request_fit_view"):
@@ -177,6 +200,10 @@ func on_shown() -> void:
 
 func switch_tab(tab_idx: int) -> void:
 	_active_tab = tab_idx
+	designer.visible = tab_idx == 3
+	_btn_designer.set_pressed_no_signal(tab_idx == 3)
+	if tab_idx == 3:
+		designer.follow_selection()
 	if logic_editor:
 		logic_editor.visible = (tab_idx == 0)
 		if tab_idx == 0 and logic_editor.has_method("request_fit_view"):
@@ -227,7 +254,7 @@ func save_all_dirty_docs() -> int:
 	return cnt
 
 func save_and_compile_current() -> void:
-	if _active_tab == 0 and logic_editor and logic_editor.has_method("save_and_compile_current"):
+	if _active_tab in [0,3] and logic_editor and logic_editor.has_method("save_and_compile_current"):
 		logic_editor.call("save_and_compile_current")
 	elif _active_tab == 1 and shader_editor and shader_editor.has_method("save_and_compile_current"):
 		shader_editor.call("save_and_compile_current")

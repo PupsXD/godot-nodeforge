@@ -23,6 +23,7 @@ func _enter_tree() -> void:
 	_debugger_plugin = LiveDebugger.new()
 	_debugger_plugin.node_hit.connect(_on_debugger_node_hit)
 	add_debugger_plugin(_debugger_plugin)
+	_studio_panel.designer.bind_debugger(_debugger_plugin)
 
 	_editor_selection = Compat.get_editor_selection(self)
 	if _editor_selection and _editor_selection.has_signal("selection_changed"):
@@ -38,6 +39,7 @@ func _exit_tree() -> void:
 		remove_debugger_plugin(_debugger_plugin)
 		_debugger_plugin = null
 	if is_instance_valid(_studio_panel):
+		_studio_panel.logic_editor.flush_drafts()
 		if _studio_panel.get_parent():
 			_studio_panel.get_parent().remove_child(_studio_panel)
 		_studio_panel.free()
@@ -49,6 +51,9 @@ func _on_editor_selection_changed() -> void:
 	if not is_instance_valid(_studio_panel) or not _studio_panel.visible:
 		return
 	var sel := Compat.get_selected_nodes(self)
+	if _studio_panel.designer.visible:
+		_studio_panel.designer.follow_selection()
+		return
 	if sel.size() == 1 and sel[0] is Node and _studio_panel.has_method("on_scene_node_selected"):
 		_studio_panel.call("on_scene_node_selected", sel[0] as Node)
 

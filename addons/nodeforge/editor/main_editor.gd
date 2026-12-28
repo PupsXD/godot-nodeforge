@@ -127,7 +127,10 @@ func _ready() -> void:
 				pick_idx = i
 				break
 		_graph_list.select(pick_idx)
-		_open_graph_file(str(_graph_list.get_item_metadata(pick_idx)))
+		var path := str(_graph_list.get_item_metadata(pick_idx))
+		if not open_graph_file(path):
+			_load_graph_model(fresh_template("blank", "untitled_graph"))
+			_failure("Cannot load %s. Opened an unsaved graph. Check the file format or Recover." % path)
 	else:
 		_load_graph_model(fresh_template("camera_orbit_3rd", "smart_camera"))
 	_refresh_recovery()
@@ -307,7 +310,7 @@ func _build_ui() -> void:
 	_mode_btn.toggle_mode = true
 	_mode_btn.button_pressed = false
 	_mode_btn.text = "Simple"
-	_mode_btn.tooltip_text = "Simple hides raw Engine APIs. Pro unlocks 312 ClassDB nodes & live code preview."
+	_mode_btn.tooltip_text = "Simple hides raw Engine APIs. Pro unlocks ClassDB nodes & live code preview."
 	NFTheme.style_pill_toggle(_mode_btn, Color(0.14, 0.24, 0.42, 1.0), NFTheme.ACCENT_CYAN)
 	_mode_btn.toggled.connect(func(on: bool):
 		_pro_mode = on
@@ -997,7 +1000,7 @@ func open_graph_file(path: String) -> bool:
 			return true
 	var g = GraphModel.load_from_file(path)
 	if g == null:
-		return false
+		return _failure("Cannot load %s. Check the file format or Recover." % path)
 	_open_or_focus_graph_model(g, false)
 	return true
 
@@ -1233,7 +1236,7 @@ func on_live_debug_hit(graph_path: String, node_id: int, is_bp: bool, vars_snaps
 	var cur_nm := str(current_graph.graph_name)
 	if graph_path != cur_src and graph_path != cur_nm and graph_path.get_file() != cur_src.get_file():
 		# Auto-jump to matching open tab (or open file) when a Breakpoint fires in another script!
-		if is_bp and not graph_path.is_empty() and FileAccess.file_exists(graph_path):
+		if visible and is_bp and not graph_path.is_empty() and FileAccess.file_exists(graph_path):
 			open_graph_file(graph_path)
 		else:
 			return
@@ -2182,11 +2185,21 @@ func save_and_compile_current() -> bool:
 		_mark_active_dirty(true)
 		flush_drafts()
 		return _failure("File changed on disk. Use Recover to open your draft as a copy.")
-	var res := Compiler.save_graph(current_graph)
+	var res := Compiler.save_graph(current_graph, doc.disk)
 	if not res.get("written", false):
 		_mark_active_dirty(true)
 		flush_drafts()
 		return _failure("Save failed · " + " · ".join(res.get("errors", [])))
+	# Script resources are cached by path. Update the existing object too, so newly
+	# exported properties appear on already attached non-tool placeholders.
+	if Engine.is_editor_hint() and res.language == "gdscript" and ResourceLoader.has_cached(res.output_path):
+		var cached := ResourceLoader.load(res.output_path) as GDScript
+		if cached and cached.source_code != res.code:
+			cached.source_code = res.code
+			if cached.reload(true) != OK:
+				doc.disk = _disk_state(current_graph.source_path)
+				_mark_active_dirty(true)
+				return _failure("Script written but editor reload failed · " + str(res.output_path))
 	last_error = ""
 	doc["key"] = str(current_graph.source_path)
 	doc["disk"] = _disk_state(current_graph.source_path)
@@ -2222,7 +2235,7 @@ func _refresh_recovery() -> void:
 func _restore_draft(index: int) -> void:
 	var item: Dictionary = _recover.get_popup().get_item_metadata(index)
 	var data: Dictionary = item.graph
-	if int(data.get("format_version", 0)) != GraphModel.FORMAT_VERSION or not data.get("nodes") is Array:
+	if int(data.get("format_version", 0)) != GraphModel.FORMAT_VERSION or not GraphModel.data_error(data).is_empty() or not data.has("graph_name"):
 		_failure("Unsupported or damaged draft")
 		return
 	var copy = fresh_template("blank", str(data.graph_name) + "_recovered")
@@ -2318,10 +2331,25 @@ func attach_graph(target_node: Node) -> bool:
 	var req_cls := str(current_graph.base_class)
 	if ClassDB.class_exists(req_cls) and not target_node.is_class(req_cls):
 		return _failure("Requires %s, selected %s" % [req_cls, target_node.get_class()])
+	var overrides := {}
+	if Engine.is_editor_hint() and previous:
+		for prop in previous.get_script_property_list():
+			if prop.usage & PROPERTY_USAGE_STORAGE and prop.usage & PROPERTY_USAGE_SCRIPT_VARIABLE and prop.name in target_node:
+				var value: Variant = target_node.get(prop.name)
+				if value != previous.get_property_default_value(prop.name):
+					overrides[prop.name] = value
 	if not save_and_compile_current():
 		return false
-	var scr := ResourceLoader.load(current_graph.output_path, "", ResourceLoader.CACHE_MODE_REPLACE) as Script
-	if scr == null or not scr.can_instantiate() or not target_node.is_class(scr.get_instance_base_type()):
+	var scr: Script = previous if previous else ResourceLoader.load(current_graph.output_path) as Script
+	if previous and Engine.is_editor_hint():
+		# The node may still reference an older Script than the path cache. Refresh
+		# that exact resource, then materialise its export list before rebinding.
+		previous.source_code = FileAccess.get_file_as_string(current_graph.output_path)
+		if previous.reload(true) != OK:
+			return _failure("Godot could not refresh the attached script.")
+		previous.get_script_property_list()
+	# A non-@tool script is a placeholder in the editor. Its code was parsed by save_graph.
+	if scr == null or scr.get_instance_base_type() == &"" or not target_node.is_class(scr.get_instance_base_type()):
 		return _failure("Cannot attach compiled script to " + target_node.get_class())
 	if previous == null:
 		if plugin:
@@ -2332,6 +2360,14 @@ func attach_graph(target_node: Node) -> bool:
 			history.commit_action()
 		else:
 			target_node.set_script(scr)
+	elif Engine.is_editor_hint():
+		# Some Godot versions leave the previous placeholder's export list intact.
+		target_node.set_script(null)
+		target_node.set_script(scr)
+		for field in overrides:
+			if field in target_node:
+				target_node.set(field, overrides[field])
+		target_node.notify_property_list_changed()
 	if target_node.get_script() != scr:
 		return _failure("Godot did not assign the script.")
 	Compat.inspect_object(plugin, target_node)

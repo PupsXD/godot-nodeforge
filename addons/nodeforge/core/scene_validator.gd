@@ -6,6 +6,7 @@ const Registry = preload("res://addons/nodeforge/core/node_registry.gd")
 const T = preload("res://addons/nodeforge/core/graph_types.gd")
 
 const NODE_PATHS := {
+	"door_path": ["Node3D"], "audio_path": ["AudioStreamPlayer", "AudioStreamPlayer2D", "AudioStreamPlayer3D"],
 	"area_path": ["Area3D", "Area2D"], "agent_path": ["NavigationAgent3D"],
 	"anim_path": ["AnimationPlayer"], "button_path": ["BaseButton"],
 	"collider_path": ["CollisionObject3D"], "bar_path": ["Range"],

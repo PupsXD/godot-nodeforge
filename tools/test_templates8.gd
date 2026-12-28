@@ -1,5 +1,5 @@
 extends SceneTree
-## Run in a disposable project copy with application/config/name = NodeForgeTest8_<unique id>.
+## Run in a disposable project copy with application/config/name = NodeForge8QA<unique id>.
 ## godot --headless --audio-driver Dummy --path <copy> --script res://tools/test_templates8.gd
 
 const Templates = preload("res://addons/nodeforge/core/graph_templates.gd")
@@ -21,8 +21,8 @@ func _check(condition: bool, message: String) -> bool:
 func _run() -> void:
 	# Production code writes to the default save path. Only use an empty test application's data directory.
 	var app_name := str(ProjectSettings.get_setting("application/config/name", ""))
-	if not app_name.begins_with("NodeForgeTest8_") or OS.get_user_data_dir().get_file() != app_name:
-		push_error("Run this script in a project copy named NodeForgeTest8_<unique id>.")
+	if not app_name.begins_with("NodeForge8QA") or OS.get_user_data_dir().get_file() != app_name:
+		push_error("Run this script in a project copy named NodeForge8QA<unique id>.")
 		quit(2)
 		return
 	if FileAccess.file_exists(SAVE_PATH) or DirAccess.dir_exists_absolute(SAVE_PATH):

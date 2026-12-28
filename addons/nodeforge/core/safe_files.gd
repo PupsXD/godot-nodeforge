@@ -72,6 +72,12 @@ static func _prepare(entry: Dictionary, changed: Array) -> Dictionary:
 	var path := ProjectSettings.globalize_path(str(entry.path)).simplify_path()
 	if DirAccess.dir_exists_absolute(path):
 		return _failure(path, ERR_FILE_CANT_WRITE, "Destination is a directory")
+	# Compare the editor's baseline inside the same reservation as the write.
+	# An empty baseline means the caller created a new, unsaved graph.
+	if entry.has("expected_sha256"):
+		var exists := FileAccess.file_exists(path)
+		if (exists and (entry.expected_sha256 == "" or FileAccess.get_sha256(path) != entry.expected_sha256)) or (not exists and entry.expected_sha256 != ""):
+			return _failure(path, ERR_ALREADY_IN_USE, "File changed on disk. Recover your draft as a copy")
 	var bytes := str(entry.text).to_utf8_buffer()
 	if FileAccess.file_exists(path):
 		var original := FileAccess.open(path, FileAccess.READ)

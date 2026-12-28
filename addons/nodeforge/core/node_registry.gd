@@ -508,6 +508,31 @@ static func get_static_defs() -> Dictionary:
 		"Reads a value from this AI's Blackboard (e.g. 'last_seen_pos' auto-saved by AI: Can See Target!).",
 		"ai memory blackboard recall get last seen pos")
 
+	# --- Designer components and rule actions (GDScript) ---
+	_reg(d, "designer/dash", "Рывок", "Designer", "exec",
+		[_pin("in", "", T.EXEC), _pin("distance", "Дистанция", T.FLOAT, 4), _pin("cooldown", "Пауза", T.FLOAT, 0.65), _pin("cost", "Расход", T.FLOAT, 20)],
+		[_pin("out", "", T.EXEC)], [], C_MOV, "Рывок с учётом столкновений.", "dash")
+	_reg(d, "designer/stamina", "Выносливость", "Designer", "exec",
+		[_pin("in", "", T.EXEC), _pin("delta", "Delta", T.FLOAT, 0.016), _pin("maximum", "Запас", T.FLOAT, 100), _pin("regen", "Восстановление", T.FLOAT, 12), _pin("drain", "Расход", T.FLOAT, 18)],
+		[_pin("out", "", T.EXEC)], [], C_MOV, "Ограничивает спринт и рывки.", "stamina")
+	_reg(d, "designer/inventory", "Инвентарь", "Designer", "exec",
+		[_pin("in", "", T.EXEC)], [_pin("out", "", T.EXEC)],
+		[_prop("item", "На старте", "string", ""), _prop("count", "Кол-во", "int", 1)], C_GAME, "Хранит количество предметов у этого объекта.", "inventory")
+	_reg(d, "designer/has_item", "Есть предмет?", "Designer", "pure",
+		[_pin("target", "У кого", T.NODE)], [_pin("value", "Есть", T.BOOL)],
+		[_prop("item", "Предмет", "string", "red_key")], C_GAME, "Проверить инвентарь.", "key inventory")
+	_reg(d, "designer/item", "Изменить инвентарь", "Designer", "exec",
+		[_pin("in", "", T.EXEC), _pin("target", "У кого", T.NODE)], [_pin("out", "", T.EXEC)],
+		[_prop("item", "Предмет", "string", "red_key"), _prop("count", "Изменение", "int", 1)], C_GAME, "Положительное число добавляет предмет, отрицательное забирает.", "give remove item")
+	_reg(d, "designer/open", "Открыть дверь", "Designer", "exec",
+		[_pin("in", "", T.EXEC), _pin("height", "Высота", T.FLOAT, 3.2)], [_pin("out", "", T.EXEC)],
+		[_prop("door_path", "Дверь", "string", "")], C_GAME, "Поднять дверь от исходной позиции.", "open door")
+	_reg(d, "designer/play", "Проиграть звук", "Designer", "exec",
+		[_pin("in", "", T.EXEC)], [_pin("out", "", T.EXEC)], [_prop("audio_path", "Источник", "string", "")],
+		C_GAME, "Запустить выбранный AudioStreamPlayer.", "play sound")
+	_reg(d, "designer/self", "Этот объект", "Designer", "pure",
+		[], [_pin("value", "Объект", T.NODE)], [], C_GAME, "Владелец этого графа.", "actor self")
+
 	# --- GAMEPLAY ---
 	_reg(d, "game/register_sliding_door", "Register Sliding Door", "Gameplay", "exec",
 		[_pin("in", "", T.EXEC), _pin("radius", "Interaction Radius", T.FLOAT, 3.0)],
@@ -551,7 +576,7 @@ static func get_static_defs() -> Dictionary:
 			_pin("miss", "On Miss", T.EXEC),
 			_pin("hit_pos", "Hit Point", T.VEC3),
 			_pin("hit_node", "Hit Object", T.NODE),
-		], [], C_GAME,
+		], [_prop("exclude_self", "Ignore shooter (GD)", "bool", false)], C_GAME,
 		"Shoots a 3D ray straight from the center of the active camera — instant hitscan gun or 'Look & Interact'!",
 		"raycast shoot gun laser hitscan interact look target physics", true, "SMART BLOCK")
 

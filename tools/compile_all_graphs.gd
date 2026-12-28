@@ -1,9 +1,9 @@
 extends SceneTree
-## Comprehensive Headless Verification & Behavioral Test Suite for NodeForge v3.0
+## Comprehensive Headless Verification & Behavioral Test Suite for NodeForge 8.0
 ## Verifies BOTH Logic Graphs AND Shader Studio end-to-end on Steam Godot 4.8:
 ##  1. 4 Logic Graphs -> GDScript (real parser), C#, C++
-##  2. 9 Logic Starter Templates -> GDScript (real parser), C#, C++
-##  3. 3 Live Arena Shaders + all 7 Shader Templates -> .gdshader + Solo Node Preview
+##  2. 24 Logic Starter Templates -> GDScript (real parser), C#, C++
+##  3. 3 Live Arena Shaders + all Shader Templates -> .gdshader + Solo Node Preview
 ##  4. Live Runtime Simulations: SmartCamera (follow+raycast+shake), HealthSystem, SimplePlayer
 ##  5. UX Tests: Validator+AutoFix, Logic & Shader Undo/Redo, Duplicate, Auto-Delta, StudioShell mount
 
@@ -34,7 +34,7 @@ func _run_all() -> void:
 	var report: Array[String] = []
 	var all_ok := true
 	var vinfo := Engine.get_version_info()
-	report.append("=== NodeForge v6.0 100% Engine Parity Verification (Logic + All 5 Shader Types + Particle VFX) ===")
+	report.append("=== NodeForge 8.0 regression checks (Logic + All 5 Shader Types + Particle VFX) ===")
 	report.append("Godot Version: %s" % str(vinfo.get("string", "unknown")))
 	report.append("Logic Nodes: Simple=%d | Pro=%d  ||  Shader Nodes: %d  ||  VFX Presets: %d" % [
 		Registry.get_all_defs("Camera3D", false).size(),

@@ -45,15 +45,15 @@ static func compile_and_write(graph: RefCounted) -> Dictionary:
 	return _save(graph, false)
 
 ## Explicit Save: stage and replace the graph, script, and optional C++ header together.
-static func save_graph(graph: RefCounted) -> Dictionary:
-	return _save(graph, true)
+static func save_graph(graph: RefCounted, expected_source: Variant = null) -> Dictionary:
+	return _save(graph, true, expected_source)
 
 static func _error(result: Dictionary, message: String) -> Dictionary:
 	result.ok = false
 	result.errors.append(message)
 	return result
 
-static func _save(graph: RefCounted, include_source: bool) -> Dictionary:
+static func _save(graph: RefCounted, include_source: bool, expected_source: Variant = null) -> Dictionary:
 	var result := compile_graph(graph)
 	result["written"] = false
 	if not result.ok:
@@ -85,7 +85,10 @@ static func _save(graph: RefCounted, include_source: bool) -> Dictionary:
 		entries.append({"path": header_path, "text": result.header, "guard": guard})
 		result["header_path"] = header_path
 	if include_source:
-		entries.append(graph.file_entry(source))
+		var entry: Dictionary = graph.file_entry(source)
+		if expected_source != null:
+			entry["expected_sha256"] = expected_source
+		entries.append(entry)
 	var transaction := SafeFiles.write_many(entries)
 	if transaction.error != OK:
 		return _error(result, transaction.message)

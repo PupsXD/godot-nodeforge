@@ -16,9 +16,14 @@ func run():
 	if not str(ProjectSettings.get_setting("application/config/name")).begins_with("NodeForge8QA"):
 		quit(2)
 		return
+	var unreadable := "res://000_qa/smart_camera_future.nfg.json"
+	var payload := '{"format_version":9000}'
+	check(Drafts.SafeFiles.write_text(unreadable, payload) == OK, "future graph fixture")
 	var shell = Shell.new()
 	root.add_child(shell)
 	var ed = shell.logic_editor
+	check(ed.current_graph != null and ed.current_graph.source_path != unreadable and ed.last_error.contains(unreadable) and FileAccess.get_file_as_string(unreadable) == payload, "unsupported first graph opens independent editable fallback")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(unreadable))
 	var graph = ed.fresh_template("blank", "qa_collision", "Node3D")
 	ed._open_or_focus_graph_model(graph, true)
 	check(ed.save_and_compile_current(), "initial save")
@@ -39,6 +44,15 @@ func run():
 	ed.close_doc_immediate(ed._active_doc_idx)
 	ed._open_or_focus_graph_model(graph)
 	check(ed.undo() and ed.save_and_compile_current(), "undo survived, corrected graph saves")
+	var stale: Dictionary = ed.Compiler.save_graph(graph, "")
+	check(not stale.written and FileAccess.get_file_as_string(graph.source_path) == original, "conflict checked under write lock")
+	var broken: Dictionary = graph.to_dict()
+	broken.nodes.append(broken.nodes.front().duplicate(true))
+	var popup := ed._recover.get_popup() as PopupMenu
+	popup.add_item("Broken draft")
+	popup.set_item_metadata(popup.item_count-1, {"graph":broken})
+	ed._restore_draft(popup.item_count-1)
+	check(ed.current_graph == graph and ed.get_open_doc_count()==count,"invalid draft rejected before creating a document")
 	var hero := CharacterBody3D.new()
 	root.add_child(hero)
 	check(ed.attach_graph(hero), "attach free slot")

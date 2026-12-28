@@ -1,0 +1,49 @@
+
+# Appended only to the disposable project's plugin by verify_nodeforge8.ps1.
+func _nf_qa_probe() -> void:
+	var tree := get_tree()
+	if not str(ProjectSettings.get_setting("application/config/name")).begins_with("NodeForge8QA"):
+		return
+	await tree.create_timer(1.5).timeout
+	for i in 200:
+		if not EditorInterface.get_resource_filesystem().is_scanning():
+			break
+		await tree.create_timer(0.1).timeout
+	EditorInterface.open_scene_from_path("res://nf_qa_scene.tscn")
+	await tree.create_timer(0.5).timeout
+	EditorInterface.set_main_screen_editor("NodeForge")
+	var actor := EditorInterface.get_edited_scene_root().get_node("Hero")
+	var selection := EditorInterface.get_selection()
+	selection.clear()
+	selection.add_node(actor)
+	var panel = _studio_panel.designer
+	_studio_panel.switch_tab(3)
+	await tree.create_timer(0.3).timeout
+	if panel.host != actor:
+		push_error("Designer did not follow the editor selection")
+		tree.quit(1)
+		return
+	panel.add_mechanic("movement")
+	panel.assign_player(actor)
+	panel.save()
+	await tree.create_timer(0.6).timeout
+	panel._set_instance({"speed":9.5})
+	panel.add_mechanic("health")
+	panel.save()
+	await tree.create_timer(0.6).timeout
+	if actor.get("speed") != 9.5 or actor.get("max_hp") != 100.0:
+		push_error("Refresh lost the override or did not expose max_hp")
+		tree.quit(1)
+		return
+	panel._set_instance({"max_hp":135.0})
+	var packed := PackedScene.new()
+	if packed.pack(EditorInterface.get_edited_scene_root()) != OK or ResourceSaver.save(packed,"res://nf_saved.tscn") != OK:
+		tree.quit(1)
+		return
+	var restored := (ResourceLoader.load("res://nf_saved.tscn", "", ResourceLoader.CACHE_MODE_IGNORE) as PackedScene).instantiate()
+	var hero := restored.get_node("Hero")
+	var valid: bool = hero.is_in_group("player") and hero.get("speed")==9.5 and hero.get("max_hp")==135.0
+	restored.free()
+	if valid:
+		print("EDITOR_ATTACH_OK")
+	tree.quit(0 if valid else 1)

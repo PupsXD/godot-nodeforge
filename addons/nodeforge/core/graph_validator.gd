@@ -206,7 +206,7 @@ static func apply_fix(graph: RefCounted, issue: Dictionary) -> bool:
 
 static func _required_base_class(ntype: String) -> String:
 	match ntype:
-		"move/wasd_character", "ai/nav_chase", "ai/nav_patrol", "body3d/get_velocity", "body3d/set_velocity", "body3d/is_on_floor", "body3d/move_and_slide":
+		"designer/dash", "designer/stamina", "move/wasd_character", "ai/nav_chase", "ai/nav_patrol", "body3d/get_velocity", "body3d/set_velocity", "body3d/is_on_floor", "body3d/move_and_slide":
 			return "CharacterBody3D"
 		"move/topdown_2d_wasd", "move/platformer_2d", "body2d/get_velocity", "body2d/set_velocity", "body2d/is_on_floor", "body2d/move_and_slide":
 			return "CharacterBody2D"

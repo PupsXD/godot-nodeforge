@@ -1,16 +1,22 @@
-# NodeForge Studio v7.2.0 for Godot 4
+# NodeForge Studio 8.0.0 для Godot 4
 
-> **Blueprint-Grade Prod-Ready Visual Creative Suite for Godot 4 (`641` Verified Nodes + Pro AI & 6-State FSM Toolkit + Multi-Document IDE Tabs + Live Visual Debugger + Reusable SubGraphs + Live .NET Mono + AI MCP Server):**  
-> **⚡ Logic Graphs** (`199 Manual + 312 ClassDB Pro Nodes · 24 Templates · 6-State Visual FSM + Vision Cone + Blackboard · Typed Functions & External SubGraphs · Live Wire Debugger + Breakpoints · class_name & .tres Resources -> GDScript / C# / C++`) + **✨ Shader Studio** (`130 Nodes · 34 Presets · ALL 5 Godot Shader Modes`) + **★ Particle VFX Studio** (`Live 3D GPUParticles3D -> .tscn`) + **🤖 Built-in MCP Server** (`11 Tools`).
+**Designer** позволяет собирать механику на выбранном объекте сцены. Например, добавь персонажу движение и здоровье, задай урон ловушки и посмотри в Play, сколько HP осталось после входа. Для этого достаточно выбрать карточки и заполнить поля.
 
-![NodeForge Studio v7.2 — Pro AI 6-State FSM Toolkit (Stealth Guard with Dynamic State Pin Labels & Live Debug)](docs/screenshots/v72_ai_fsm_stealth_guard.png)
+[Установка](#установка) · [Первый персонаж, ловушка и дверь с ключом](docs/designer.md) · [Проверки и ограничения](#проверки-и-ограничения)
 
----
+![Механики на персонаже в NodeForge Designer](docs/screenshots/v8_designer.png)
+
+- **Механики**. 11 рецептов для 2D и 3D. Список зависит от выбранного узла. Кнопка «К графу» открывает те же блоки в Logic Graphs.
+- **Правила**. Выбери событие, условие и действия в ветках «То» и «Иначе». Цели можно выбрать из текущей сцены.
+- **Баланс**. Сравни пресеты, испытай значение в Play и реши, где его сохранить. У графа и экземпляра отдельные настройки.
+- **Почему не работает?** Проверка сцены, события Play и переход из журнала к блоку.
+
+Designer в 8.0 генерирует GDScript. В Logic Graphs доступны 24 шаблона и генераторы GDScript, C# и C++. У Shader Studio и Particle VFX свои редакторы.
 
 ## Зачем нужен NodeForge?
 
-- **Нулевой рантайм-оверхед:** в собранной игре нет никакого интерпретатора — NodeForge компилирует чистый строго типизированный **GDScript 2.0 / C# / C++**, нативный **`.gdshader`** и нативные **`.tscn` префабы `GPUParticles3D`**.
-- **Три студии в одной вкладке + мосты между ними:**
+- **Игра работает без редактора NodeForge**. В проекте остаются скрипты, шейдеры, сцены и необходимые им ресурсы. Отладочные сообщения Designer активируются в отладочной сборке с подключённым отладчиком.
+- **Логика и эффекты работают вместе**
   - Сделай огненное растворение в **Shader Studio** → анимируй его из **Logic Graphs** блоком **`★ Shader: Set Material Parameter`**.
   - Собери взрыв частиц в **Particle VFX Studio** → спавни его из **Logic Graphs** блоком **`★ VFX: Spawn Particle Burst`** (с авто-удалением после проигрывания).
 - **Порог входа «для людей» (`Mode: Simple` / `Mode: Pro`):** понятные названия на простом английском, готовые **`★ SMART BLOCK` / `★ SMART FX`** (3rd-Person Orbit камера со SpringArm, 2-нодовый WASD, NavMesh AI, Scale Punch, FOV Kick, Molten Lava с 3D-рельефом, Hex Shield, Portal Vortex), авто-конвертация типов в шейдерах и 1-клик `Auto-Fix` линтер.
@@ -42,12 +48,12 @@
 
 ---
 
-## Что внутри (v7.2.0 — Blueprint-Grade Prod-Ready)
+## Что внутри
 
 ### 1. ⚡ Logic Graphs (`*.nfg.json` → `.gd` / `.cs` / `.cpp`)
-- **199 ручных нод** (`0` заглушек — 100% паритет во всех 3 компиляторах: **GDScript 2.0**, **C# `GodotSharp 4.8.0`**, **C++17 GDExtension**) + **312 живых методов Godot `ClassDB`** (`100%` строгий парсинг GDScript 4.8) + **защита от циклов проводов и рекурсивных SubGraph** во всех 4 компиляторах.
+- **Библиотека блоков** включает методы Godot из ClassDB. Для блоков Designer нужен GDScript. Неподдерживаемая цель вызывает ошибку при проверке или компиляции.
 - **Pro AI & 6-State Visual FSM Toolkit (NEW v7.2):**
-  - **12 специализированных AI/FSM-нод** с 100% паритетом в GDScript, C# и C++:
+  - **12 специализированных AI/FSM-нод** для GDScript, C# и C++
     - **`★ AI State Machine (6 States + Timer)`** (`ai/state_machine`) — полноценная 6-состояний FSM в одной карточке со встроенными `State Time (s)`, `Just Entered?` (`OnEnter` флаг на 1 кадр), `Current State` и **живыми подписями выходных пинов** прямо по именам состояний (`▶ patrol`, `▶ investigate`, `▶ chase`, `▶ attack`, `▶ stagger`, `▶ retreat`), которые обновляются на лету при редактировании!
     - **`★ AI: Change State (FSM)`** (`ai/set_state`) и **`AI: State & Timer Info`** (`ai/get_state`) — чистые переходы состояний с авто-сбросом `State Time` и взводом `Just Entered?`, плюс чтение `Prev State` в любой ветке графа.
     - **Сенсорика и Память (Blackboard):** **`★ AI: Can See Target (FOV + LoS)`** (`ai/can_see_target` — дистанция + конус обзора в градусах + 3D Raycast по стенам + авто-запись `last_seen_pos` в память), **`★ AI: Find Nearest In Group`** (`ai/find_nearest`), **`AI Remember / Recall Value`** (`ai/memory_set` / `ai/memory_get` — встроенный Blackboard без лишних переменных).
@@ -60,7 +66,7 @@
 - **Живой визуальный отладчик и Breakpoints (NEW v7.0):**
   - Встроенный **`EditorDebuggerPlugin`** (`live_debugger_plugin.gd`) + переключатель **`🐞 Live Debug`** в тулбаре и **`Toggle Breakpoint 🔴`** в ПКМ-меню любой ноды.
   - Во время Play в Godot активные провода и ноды **подсвечиваются в реальном времени** (`GraphEdit.set_connection_activity` + неоновые рамки), переменные показывают живые значения прямо в левой панели (**Live Watch**), а на Breakpoint срабатывает нативный `breakpoint` Godot с авто-фокусом камеры графа.
-  - Полностью обёрнуто в `if OS.is_debug_build():` — **0 строк и 0% оверхеда в релизных сборках** (и вообще не эмитится при выключенном `Live Debug`).
+  - Визуальная трассировка Logic включается переключателем `Live Debug`. Для сообщений Designer он не требуется.
 - **Pro UX и Мульти-документная IDE (v7.0–v7.1):**
   - **Вкладки открытых документов (`TabBar`) в Logic и Shader Studio:** держи открытыми сколько угодно графов одновременно (`Ctrl+Tab` переключение, `Ctrl+W` / средняя кнопка закрыть, перетаскивание вкладок мышкой). У каждой вкладки сохраняется свой черновик (маркер `●`), собственный `Undo/Redo`, зум, скролл и защита `Save & Close / Discard / Cancel` при закрытии.
   - **Авто-подхват из Scene Tree Godot:** пока открыта вкладка NodeForge, клик по любому узлу в сцене с прикрученным скриптом (`@nodeforge_source:`) или шейдером (`@nodeforge_shader:`) автоматически открывает/фокусит нужный граф (обычные рукописные `.gd` не перехватываются); плюс **ПКМ на `fn/subgraph` → `Open SubGraph in New Tab ↗`**.
@@ -110,7 +116,7 @@
 
 ### 5. 🤖 Встроенный MCP-сервер для ИИ-агентов (`mcp/nodeforge-mcp.mjs`)
 Нулевой `npm install` (чистый Node.js 18+ stdio JSON-RPC 2.0) + встроенный мост `addons/nodeforge/cli/nodeforge_cli.gd` (автоматически попадает в каждый проект с плагином!). Предоставляет агентам (Antigravity, Claude Code, Cursor, Codex, OpenCode) **11 инструментов**:
-- `nodeforge_discover` / `nodeforge_catalog` — живое обнаружение всех графов, шейдеров, VFX, `.tres`, сцен и точных имён/пинов всех 199+312 Logic и 130 Shader нод.
+- `nodeforge_discover` / `nodeforge_catalog` — живое обнаружение всех графов, шейдеров, VFX, `.tres`, сцен и точных имён/пинов блоков Logic и Shader.
 - `nodeforge_logic_inspect` / `nodeforge_logic_create` / `nodeforge_logic_edit` / `nodeforge_logic_compile` — создание, правка (включая `functions`, `debug_trace`, `breakpoints`, `rename_variable`, `rename_function`, `auto_layout`), валидация + `Auto-Fix` и компиляция графов с реальным `GDScript.reload()`.
 - `nodeforge_resource_create` — создание классов `class_name ... extends Resource` и выпуск `.tres` ассетов со значениями полей.
 - `nodeforge_shader_create` / `nodeforge_vfx_create` — генерация всех 5 типов шейдеров (`.gdshader` + `.tres`) и `GPUParticles3D` префабов (`.tscn`).
@@ -130,9 +136,9 @@
    git clone https://github.com/PupsXD/godot-nodeforge.git
    ```
 2. Скопируй `addons/nodeforge` в папку `addons/nodeforge` своего проекта Godot.
-3. Открой проект в **Godot 4.3+ (проверено на Steam Godot 4.8)**.
+3. Открой проект в **Godot 4.8**.
 4. Включи плагин: **Project → Project Settings → Plugins → NodeForge**.
-5. Вверху по центру появится вкладка **NodeForge** с тремя студиями (`Logic Graphs`, `Shader Studio`, `Particle VFX`).
+5. Вверху по центру появится вкладка **NodeForge** с разделами `Designer`, `Logic Graphs`, `Shaders`, `Particle VFX`.
 
 ### Способ 2 — Прямо из интерфейса Godot (1 клик)
 
@@ -189,18 +195,18 @@ MCP-сервер `mcp/nodeforge-mcp.mjs` работает на чистом **No
 
 ---
 
-## Статус таргетов и матрица проверок (Godot 4.8)
+## Проверки и ограничения
 
-| Таргет / Подсистема | Статус | Что проверено |
-| :--- | :---: | :--- |
-| **GDScript 2.0** (`.gd`, `AI/FSM`, `SubGraphs`, `Live Debug`) | **Prod-Ready** | **199/199** ручных + **312/312** `ClassDB` Pro нод (`GDScript.reload()`), **24** шаблона, живая 3D-симуляция `StealthGuardAI` (`patrol → chase → attack → investigate → patrol`) и `RangedArcherAI`, `fn/define` + внешний `fn/subgraph` + `Live Debug`/`Breakpoint`, 3D-игра *Sunlit Sky-Isles* (`STDERR: <EMPTY>`). |
-| **C# (.NET 10 / `GodotSharp 4.8.0`)** | **Prod-Ready** | **37/37** классов (`dotnet build`: `0` Warning / `0` Error) + **живой запуск в `Godot 4.8 Mono`** (`StealthGuardAI` 6-State FSM `patrol→chase→attack→investigate→patrol`, `[GlobalClass] Resource`, `fn/define` + инлайненный внешний `fn/subgraph` `_NfSub*`, `CallGroup`/`Call`, `Cooldown`, `WASD` — `STDERR: <EMPTY>`). |
-| **Shader Studio (все 5 типов)** & **VFX** | **Prod-Ready** | **130/130** нод, **34** пресета (`spatial`, `canvas_item`, `post_fx`, `sky`, `particles`), **10** VFX префабов, **0** SPIR-V ошибок на RTX 3060 Vulkan. |
-| **Editor UI & Live Debugger** | **Prod-Ready** | Реальный `--editor --quit` старт `EditorPlugin` + `EditorDebuggerPlugin`, 1:1 Vulkan аудит UI v7.2 (`1600×900`, динамические пины FSM, multi-doc вкладки, 4 дорожки состояний), 0 скриптовых ошибок. |
-| **MCP Server v7.2.0 (11 инструментов)** | **Prod-Ready** | E2E JSON-RPC 2.0 тест всех инструментов (`199` Logic / `24` Templates / `130` Shader) включая живой 1:1 Vulkan GPU `nodeforge_render_preview`. |
-| **C++17 GDExtension** (`.h` + `.cpp`) | **Beta (MSVC Verified)** | **37/37** `.obj` (включая `StealthGuardAI`, `RangedArcherAI`, `BossArbiterAI`, `V70Caller` с `fn/subgraph`) собраны MSVC 2026 `/std:c++17 /W3` (`0` Error / `0` Warning) против `godot-cpp` shim; полная линковка `.dll` требует проекта с официальным `godot-cpp` + `SCons`. |
+| Область | Проверено для 8.0 на Windows с Godot 4.8 |
+|---|---|
+| Designer и GDScript | Составные механики, правила, пресеты, Undo, повторная привязка в редакторе и сохранение значений в сцене |
+| Play | Обмен с отладчиком, событие потери здоровья и временная смена скорости одного объекта |
+| Windows x86_64 | Экспорт и запуск тестовой игры с персонажем и ловушкой без каталога плагина |
+| Logic Graphs | Генерация для 4 графов и 24 шаблонов. Для GDScript проверяется разбор кода. 24 шаблона C# дополнительно собраны через Godot.NET.Sdk 4.8.0 |
+| C++ | Проверена генерация исходников. Нативная сборка и запуск GDExtension в эту проверку не входят |
+| MCP | Синтаксис Node.js и ответ `initialize` с версией 8.0.0 |
 
----
+Для выпуска конкретной игры отдельно протестируй сцены, сохранения, производительность и экспорт на целевые устройства. Здесь проверен один сценарий Windows. Запуск C# в игре и остальные платформы не проверялись.
 
 ## Горячие клавиши
 
@@ -222,13 +228,15 @@ MCP-сервер `mcp/nodeforge-mcp.mjs` работает на чистом **No
 
 ---
 
-## Проверка автотестами (Headless)
+## Проверка автотестами
+
+Из корня репозитория на Windows с установленными Godot 4.8 и шаблонами экспорта Windows выполни
 
 ```powershell
-godot --headless --audio-driver Dummy --path . --script res://tools/compile_all_graphs.gd
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/verify_nodeforge8.ps1
 ```
 
-Проверяет за один прогон: все **10 VFX пресетов** (`.tscn`), все **34 шейдер-пресета** (все 5 типов `.gdshader` + `Solo Preview`), все **4 графа арены + 24 логических шаблона** (`GDScript.reload()`, C#, C++, `lint=0`), 3 живые `SceneTree`-симуляции и монтирование всех 3 вкладок `StudioShell`.
+По умолчанию используется редактор Steam. Параметр `-Godot "C:\Godot\Godot.exe"` задаёт другой путь. Скрипт создаёт копию в `%TEMP%`, запускает тесты с отключённым звуком, проверяет привязку в редакторе, экспортирует и запускает тестовую игру. В конце он выводит пути к игре и журналам. Дополнительные проверки C#, MCP и сессии отладчика выполнялись отдельно.
 
 ## Лицензия
 
