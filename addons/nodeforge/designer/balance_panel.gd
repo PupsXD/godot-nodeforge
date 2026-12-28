@@ -27,6 +27,8 @@ var _category := OptionButton.new()
 var _presets := Tree.new()
 var _grid := GridContainer.new()
 var _comparison := Tree.new()
+var _fold := Button.new()
+var _manual_fold := false
 var _filter := OptionButton.new()
 var _status := Label.new()
 var _title := Label.new()
@@ -114,7 +116,16 @@ func _ready() -> void:
 	right.add_child(_grid)
 	var heading_table := HBoxContainer.new()
 	add_child(heading_table)
-	_label(heading_table, "Сравнение параметров").size_flags_horizontal = SIZE_EXPAND_FILL
+	_fold.toggle_mode = true
+	_fold.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_fold.size_flags_horizontal = SIZE_EXPAND_FILL
+	_fold.tooltip_text = "Развернуть или свернуть таблицу сравнения"
+	NFTheme.style_ghost_button(_fold)
+	heading_table.add_child(_fold)
+	_fold.toggled.connect(func(expanded: bool):
+		_manual_fold = true
+		_show_table(expanded)
+	)
 	_filter.add_item("Все категории")
 	for key in Store.CATEGORIES:
 		_filter.add_item(Store.CATEGORIES[key])
@@ -129,10 +140,23 @@ func _ready() -> void:
 	_comparison.add_theme_stylebox_override("panel", NFTheme.flat(NFTheme.BG_INPUT, NFTheme.BORDER_SUBTLE))
 	_comparison.item_activated.connect(_use_comparison)
 	add_child(_comparison)
+	resized.connect(_fit_table)
+	_fit_table()
 	_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	add_child(_status)
 	_reload()
 	_rebuild_fields(false)
+
+func _fit_table() -> void:
+	if not _manual_fold:
+		_show_table(size.y >= 445)
+
+func _show_table(expanded: bool) -> void:
+	_fold.set_pressed_no_signal(expanded)
+	_fold.text = "Сравнение параметров" if expanded else "Сравнить пресеты"
+	_fold.icon = preload("res://addons/nodeforge/designer/icons.gd").get_icon("down" if expanded else "up")
+	_filter.visible = expanded
+	_comparison.visible = expanded
 
 func _button(parent: Control, caption: String, hint: String, callback: Callable) -> Button:
 	var button := Button.new()
@@ -193,6 +217,7 @@ func _compare() -> void:
 		for i in keys.size():
 			var found: bool = row.values.has(keys[i])
 			record.set_text(i+1,str(row.values[keys[i]]) if found else "—")
+			record.set_text_alignment(i+1, HORIZONTAL_ALIGNMENT_CENTER)
 			record.set_custom_color(i+1, NFTheme.ACCENT_CYAN if found else NFTheme.TEXT_SUBTLE)
 			record.set_tooltip_text(i+1, keys[i])
 
@@ -250,11 +275,13 @@ func _rebuild_fields(keep_edits: bool) -> void:
 	_update_actions()
 
 func _update_actions() -> void:
-	var has_values := false
+	var count := 0
 	for field in _fields.values():
-		if field.check.button_pressed:
-			has_values = true
-			break
+		if field.check.button_pressed: count += 1
+	var has_values := count > 0
+	if _graph:
+		_title.text = "Выбрано полей · %d" % count if has_values else "Выберите параметры"
+		_title.tooltip_text = str(_graph.graph_name)
 	_graph_button.disabled = not has_values
 	_preview_button.disabled = not has_values
 	_instance_button.disabled = not has_values or not is_instance_valid(_host)

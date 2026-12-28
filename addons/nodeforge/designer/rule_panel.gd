@@ -2,6 +2,7 @@
 extends VBoxContainer
 signal rule_requested(spec: Dictionary)
 
+const Icons = preload("res://addons/nodeforge/designer/icons.gd")
 const Rules = preload("res://addons/nodeforge/designer/rules.gd")
 const NFTheme = preload("res://addons/nodeforge/editor/nf_theme.gd")
 const VALUE_HINT := {"damage": "Урон", "give": "Предмет", "take": "Предмет", "text": "Текст на экране", "wait": "Секунды"}
@@ -17,6 +18,7 @@ var _otherwise := VBoxContainer.new()
 var _branches := {}
 var _status := Label.new()
 var _submit: Button
+var _door: Button
 var _editing := 0
 var _cancel: Button
 var _scene_hint := Label.new()
@@ -41,7 +43,7 @@ func _ready() -> void:
 	var title := _label(bar, "Правило")
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	title.add_theme_font_size_override("font_size", 15)
-	_button(bar, "Дверь с ключом", "Заполнить пример для зоны входа", _door_example)
+	_door = _button(bar, "Дверь с ключом", "Заполнить пример для зоны входа", _door_example)
 	_cancel = _button(bar, "Новое правило", "Очистить форму", func(): _defaults(); _sync())
 	_submit = _button(bar, "Добавить в граф", "Создать блоки правила в графе", _send)
 	NFTheme.style_primary_button(_submit)
@@ -59,6 +61,8 @@ func _ready() -> void:
 	_fill(_when, Rules.EVENTS)
 	event_row.add_child(_when)
 	_when.item_selected.connect(func(_i): _sync())
+	_input_action.fit_to_longest_item = false
+	_input_action.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_input_action.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	event_row.add_child(_input_action)
 	var action_names := PackedStringArray()
@@ -171,6 +175,15 @@ func _sync() -> void:
 	_condition_value.visible = condition != "always"
 	_condition_value.placeholder_text = "Название группы, например player" if condition == "group" else "Идентификатор предмета"
 	_otherwise.visible = condition != "always"
+	_door.visible = _graph != null and _graph.base_class in ["Area2D","Area3D"]
+	for i in _when.item_count:
+		var event := str(_when.get_item_metadata(i))
+		var available := true
+		if event in ["enter","exit"]:
+			available = _door.visible
+		elif event == "click":
+			available = _graph != null and ClassDB.is_parent_class(_graph.base_class, "BaseButton")
+		_when.set_item_disabled(i, not available)
 	_submit.disabled = _graph == null
 	_submit.text = "Обновить правило" if _editing else "Добавить в граф"
 	_cancel.visible = _editing != 0
@@ -199,15 +212,39 @@ func _add_row(side: String, kind := "damage", value := "", preferred_path := "",
 	spacer.name = "Space"
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(spacer)
-	var remove := _button(row, "×", "Удалить действие", func():
-		row.get_parent().remove_child(row)
+	for direction in [-1, 1]:
+		var up: bool = direction < 0
+		var move := _button(row, "", "Переместить выше" if up else "Переместить ниже", _move.bind(row,direction))
+		move.name = "Up" if up else "Down"
+		move.icon = Icons.get_icon("up" if up else "down")
+		NFTheme.style_ghost_button(move,5,4)
+	var remove := _button(row, "", "Удалить действие", func():
+		var parent := row.get_parent()
+		parent.remove_child(row)
+		_sync_order(parent)
 		row.queue_free())
-	NFTheme.style_ghost_button(remove)
+	remove.icon = Icons.get_icon("close")
+	NFTheme.style_ghost_button(remove,5,4)
+	_sync_order(row.get_parent())
 	row.set_meta("optional", optional)
 	_configure(row, kind, value, preferred_path)
 	action.item_selected.connect(func(_index):
 		row.set_meta("optional", false)
 		_configure(row, _key(action), "", ""))
+
+func _move(row: Control, direction: int) -> void:
+	var list := row.get_parent()
+	var next := row.get_index() + direction
+	if next >= 0 and next < list.get_child_count():
+		list.move_child(row, next)
+		_sync_order(list)
+
+func _sync_order(list: Node) -> void:
+	for row in list.get_children():
+		for key in ["Up","Down"]:
+			var move := row.get_node(key) as Button
+			move.visible = list.get_child_count() > 1
+			move.disabled = row.get_index() == (0 if key == "Up" else list.get_child_count() - 1)
 
 func _configure(row: HBoxContainer, kind: String, value: String, path: String) -> void:
 	var input := row.get_node("Value") as LineEdit

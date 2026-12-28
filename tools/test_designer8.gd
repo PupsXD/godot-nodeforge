@@ -41,7 +41,26 @@ func run():
 	shell.switch_tab(3)
 	var d = shell.designer
 	var ed = shell.logic_editor
+	check(d._save.disabled and not d._catalog.visible,"unselected scene does not offer edits on an unrelated graph")
+	d._edit_without_host()
+	check(not d._save.disabled and d._catalog.visible,"explicit graph-only mode")
+	hero.name = "Лесной Герой"
 	d.bind_host(hero)
+	check(ed.current_graph.source_path.ends_with("/lesnoy_geroy_behavior.nfg.json"), "Russian object names produce readable paths")
+	hero.name = "Hero"
+	shell.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	shell.size = Vector2(640, 480)
+	for frame in 4: await process_frame
+	check(d.size.x <= 640 and d._save.get_global_rect().end.x <= 640, "compact toolbar keeps attach visible")
+	shell.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	d._filter_catalog("WASD")
+	check(d._available.get_children().filter(func(row): return row.visible).size() == 1, "search includes movement controls")
+	d._filter_catalog("no matches")
+	check(d._no_results.visible, "empty search gives feedback")
+	d._start_player()
+	check(ed.current_graph.designer.parts.size()==2 and not d._no_results.visible, "starter adds movement and health")
+	d._undo_pressed(false)
+	check(ed.current_graph.nodes.is_empty(), "starter rolls back in a single undo")
 	d.add_mechanic("movement")
 	d.add_mechanic("health")
 	d._undo_pressed(false)

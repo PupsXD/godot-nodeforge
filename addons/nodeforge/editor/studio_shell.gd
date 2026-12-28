@@ -1,8 +1,6 @@
 @tool
 extends Control
-## Unified NodeForge v3.0 Studio Shell — seamlessly hosts BOTH:
-##  1. Logic Graphs (*.nfg.json -> Zero-Overhead GDScript / C# / C++)
-##  2. Shader Studio (*.nfs.json -> Live 3D Material Preview -> Native .gdshader)
+## Editor shell for Designer, Logic, Shader and VFX.
 
 const MainEditor = preload("res://addons/nodeforge/editor/main_editor.gd")
 const ShaderEditor = preload("res://addons/nodeforge/shader/shader_editor.gd")
@@ -24,7 +22,7 @@ var _btn_shader: Button
 var _btn_vfx: Button
 var _install_lbl: Label
 var _install_dlg: FileDialog
-var _active_tab: int = 0 # 0 = Logic, 1 = Shader, 2 = Particle VFX
+var _active_tab: int = 0 # 0 = Logic, 1 = Shader, 2 = Particle VFX, 3 = Designer
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -117,12 +115,11 @@ func _ready() -> void:
 	NFTheme.style_segmented_tab(_btn_vfx)
 	seg_hb.add_child(_btn_vfx)
 
-	var sp := Control.new()
-	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	hb.add_child(sp)
-
 	_install_lbl = Label.new()
-	_install_lbl.text = ""
+	_install_lbl.size_flags_horizontal = SIZE_EXPAND_FILL
+	_install_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_install_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_install_lbl.mouse_filter = MOUSE_FILTER_STOP
 	_install_lbl.add_theme_font_size_override("font_size", 11)
 	_install_lbl.add_theme_color_override("font_color", NFTheme.ACCENT_GREEN)
 	hb.add_child(_install_lbl)
@@ -148,6 +145,21 @@ func _ready() -> void:
 	NFTheme.style_ghost_button(btn_inst, 9, 4)
 	btn_inst.pressed.connect(func(): _install_dlg.popup_centered(Vector2i(680, 440)))
 	hb.add_child(btn_inst)
+	var adapt_bar := func():
+		brand.visible = size.x >= 870
+		ver_pill.visible = brand.visible
+		_btn_logic.text = "Logic" if size.x < 710 else "Logic Graphs"
+		_btn_shader.text = "Shaders"
+		_btn_vfx.text = "VFX" if size.x < 710 else "Particle VFX"
+		quick_btn.text = "Setup" if size.x < 710 else "Quick-Setup"
+		hb.add_theme_constant_override("separation", 4 if size.x < 710 else 10)
+		_install_lbl.visible = size.x >= 870
+		if not _install_lbl.visible:
+			seg_panel.size_flags_horizontal = SIZE_EXPAND_FILL
+		else:
+			seg_panel.size_flags_horizontal = SIZE_FILL
+	resized.connect(adapt_bar)
+	adapt_bar.call()
 
 	_install_dlg = FileDialog.new()
 	_install_dlg.title = "Pick Any Godot Project Folder to Auto-Install NodeForge"
@@ -156,7 +168,7 @@ func _ready() -> void:
 	_install_dlg.dir_selected.connect(func(dir_p: String):
 		var res := GlobalInstaller.install_into_project(dir_p)
 		_install_lbl.text = str(res.get("message", ""))
-		_install_lbl.add_theme_color_override("font_color", Color(0.45, 0.96, 0.65) if bool(res.get("ok", false)) else Color(1.0, 0.48, 0.42))
+		_show_tool_result(res)
 	)
 	add_child(_install_dlg)
 
@@ -271,4 +283,19 @@ func _on_quick_tool(id: int) -> void:
 		5: res = QuickTools.drop_shader_showcase_gallery(plugin)
 	if _install_lbl:
 		_install_lbl.text = str(res.get("message", ""))
-		_install_lbl.add_theme_color_override("font_color", Color(0.45, 0.96, 0.65) if bool(res.get("ok", false)) else Color(1.0, 0.78, 0.36))
+		_show_tool_result(res)
+
+func _show_tool_result(res: Dictionary) -> void:
+	var ok := bool(res.get("ok", false))
+	_install_lbl.tooltip_text = _install_lbl.text
+	_install_lbl.add_theme_color_override("font_color", NFTheme.ACCENT_GREEN if ok else Color(1.0, 0.67, 0.49))
+	if designer.visible:
+		designer.notice(_install_lbl.text, not ok)
+	elif not _install_lbl.visible or not ok:
+		var feedback := AcceptDialog.new()
+		feedback.title = "NodeForge"
+		feedback.dialog_text = _install_lbl.text
+		add_child(feedback)
+		feedback.confirmed.connect(feedback.queue_free)
+		feedback.canceled.connect(feedback.queue_free)
+		feedback.popup_centered()

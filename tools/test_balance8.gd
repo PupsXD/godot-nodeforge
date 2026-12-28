@@ -40,6 +40,10 @@ func _run() -> void:
 	panel._filter.select(3)
 	panel._compare()
 	check(panel._comparison.get_root().get_child_count() == 1 and panel._comparison.get_root().get_child(0).get_text(1) == "25.0", "Category filter")
+	panel._fold.button_pressed = false
+	check(not panel._comparison.visible and not panel._filter.visible, "collapse comparison with category filter")
+	panel._fold.button_pressed = true
+	check(panel._comparison.visible and panel._filter.visible, "resume comparison without clearing values")
 	panel._filter.select(0)
 	panel._compare()
 	panel.apply_requested.connect(func(v): requests.graph = v)
