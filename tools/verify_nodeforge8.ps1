@@ -53,6 +53,9 @@ function Invoke-QaProcess {
         # The suite deliberately reloads a script extending a missing class to verify rollback.
         $diagnostics = @($diagnostics | Where-Object { $_ -notmatch 'Parse Error: Could not find base class "MissingNodeForgeRegressionTestClass"' })
     }
+    if ($Name -in @('editor_attach', 'editor_cycles')) {
+        $diagnostics += @($output -split '\r?\n' | Where-Object { $_ -match '^WARNING: .*CanvasItem.*leaked' })
+    }
     if ($diagnostics.Count -gt 0) {
         throw "$Name produced engine diagnostics:`n$($diagnostics -join [Environment]::NewLine)`nLogs: $logs"
     }
@@ -107,6 +110,23 @@ try {
 } finally {
     [IO.File]::WriteAllText($probeFile, $plugin, $utf8)
 }
+
+# A companion plugin can disable and re-enable NodeForge without unloading itself.
+$cycleFolder = Join-Path $project 'addons/nodeforge_qa_cycle'
+[void][IO.Directory]::CreateDirectory($cycleFolder)
+$cycleConfig = @'
+[plugin]
+name="NodeForgeQA"
+description="Check NodeForge dock cleanup"
+author="NodeForge"
+version="1.0"
+script="plugin.gd"
+'@
+[IO.File]::WriteAllText((Join-Path $cycleFolder 'plugin.cfg'), $cycleConfig, $utf8)
+Copy-Item -LiteralPath (Join-Path $testFolder 'export8/cycle_probe.gd.in') -Destination (Join-Path $cycleFolder 'plugin.gd')
+$cycleProject = $config.Replace('"res://addons/nodeforge/plugin.cfg"', '"res://addons/nodeforge/plugin.cfg","res://addons/nodeforge_qa_cycle/plugin.cfg"')
+[IO.File]::WriteAllText($projectFile, $cycleProject, $utf8)
+Invoke-QaProcess 'editor_cycles' $Godot ($common + @('--editor')) 'EDITOR_CYCLES_OK' 60
 
 # Build a second minimal project. Only fixture scripts, scene, assets and input map ship.
 $fixture = Join-Path $testFolder 'export8'

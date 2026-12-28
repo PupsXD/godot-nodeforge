@@ -40,10 +40,17 @@ func _exit_tree() -> void:
 		_debugger_plugin = null
 	if is_instance_valid(_studio_panel):
 		_studio_panel.logic_editor.flush_drafts()
-		if _studio_panel.get_parent():
-			_studio_panel.get_parent().remove_child(_studio_panel)
+		var container := _studio_panel.get_parent()
+		if container:
+			container.remove_child(_studio_panel)
 		_studio_panel.free()
 		_studio_panel = null
+		# Godot 4.8 wraps legacy main screens in a per-plugin EditorDock.
+		# Only release our empty wrapper after the editor has detached it.
+		if is_instance_valid(container) and container.is_class("EditorDock") \
+				and not container.is_inside_tree() and container.get_parent() == null \
+				and container.get_child_count() == 0 and container.get("title") == _get_plugin_name():
+			container.queue_free()
 
 func _on_editor_selection_changed() -> void:
 	# Only auto-follow Scene Tree clicks while the NodeForge main screen is actively open
