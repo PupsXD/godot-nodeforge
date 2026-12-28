@@ -1020,6 +1020,46 @@ func _emit_exec_chain(node_id: int, indent: String, out: Array[String], depth: i
 			out.append("%s_nf_ai_mem[%s] = %s" % [indent, mk, _eval_input(node, "value", T.VARIANT)])
 
 		# --- GAMEPLAY SMART BLOCKS ---
+		"game/register_sliding_door":
+			var players := str(props.get("target_group", "player"))
+			var registration := """set_meta("_nf_door_closed", position)
+set_meta("_nf_door_radius", maxf(0.0, %s))
+set_meta("_nf_door_players", %s)
+add_to_group(%s)""" % [_eval_input(node, "radius", T.FLOAT), JSON.stringify(players), JSON.stringify("_nf_doors_" + players)]
+			out.append(registration.indent(indent))
+		"game/toggle_nearest_door":
+			_add_field("door_open", "var _nf_door_open := false")
+			_add_field("door_slide", "var _nf_door_slide: Tween")
+			var interaction := """if has_meta("_nf_door_players"):
+	var players: String = get_meta("_nf_door_players")
+	var nearest: Node3D = null
+	var best := INF
+	var actors := get_tree().get_nodes_in_group(players)
+	for item in get_tree().get_nodes_in_group("_nf_doors_" + players):
+		var door := item as Node3D
+		if not door or door.is_queued_for_deletion() or not door.can_process() or door.get_viewport() != get_viewport():
+			continue
+		var anchor: Vector3 = door.get_meta("_nf_door_closed")
+		var parent := door.get_parent_node_3d()
+		if parent and not door.top_level:
+			anchor = parent.to_global(anchor)
+		var radius: float = door.get_meta("_nf_door_radius")
+		for actor in actors:
+			if actor is Node3D and not actor.is_queued_for_deletion() and actor.get_viewport() == get_viewport():
+				var distance := anchor.distance_squared_to((actor as Node3D).global_position)
+				if distance <= radius * radius and distance < best:
+					best = distance
+					nearest = door
+	if nearest == self:
+		_nf_door_open = not _nf_door_open
+		if _nf_door_slide:
+			_nf_door_slide.kill()
+		var target: Vector3 = get_meta("_nf_door_closed")
+		if _nf_door_open:
+			target += %s
+		_nf_door_slide = create_tween().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+		_nf_door_slide.tween_property(self, "position", target, maxf(0.02, %s))""" % [_eval_input(node, "offset", T.VEC3), _eval_input(node, "duration", T.FLOAT)]
+			out.append(interaction.indent(indent))
 		"game/pickup_when_near":
 			var grp := str(props.get("target_group", "player"))
 			var rad := _eval_input(node, "radius", T.FLOAT)
@@ -1762,7 +1802,13 @@ func _emit_exec_chain(node_id: int, indent: String, out: Array[String], depth: i
 			var key_s := str(props.get("key", "high_score"))
 			var val_e := _eval_input(node, "value", T.VARIANT)
 			var t_cf := _next_tmp("cfg")
-			out.append("%svar %s := ConfigFile.new(); %s.load(\"user://savegame.cfg\"); %s.set_value(%s, %s, %s); %s.save(\"user://savegame.cfg\")" % [indent, t_cf, t_cf, t_cf, JSON.stringify(sec), JSON.stringify(key_s), val_e, t_cf])
+			var save_status := _next_tmp("save_status")
+			out.append("%svar %s := ConfigFile.new()" % [indent, t_cf])
+			out.append("%svar %s := %s.load(\"user://savegame.cfg\")" % [indent, save_status, t_cf])
+			out.append("%sif %s == OK or %s == ERR_FILE_NOT_FOUND:" % [indent, save_status, save_status])
+			out.append("%s\t%s.set_value(%s, %s, %s)" % [indent, t_cf, JSON.stringify(sec), JSON.stringify(key_s), val_e])
+			out.append("%s\t%s = %s.save(\"user://savegame.cfg\")" % [indent, save_status, t_cf])
+			_exec_outputs["%d.ok" % node_id] = "(%s == OK)" % save_status
 		"fn/return":
 			if bool(props.get("has_value", true)) and _current_fn_return_type != "void":
 				out.append("%sreturn %s" % [indent, _eval_input(node, "value", _current_fn_return_type)])

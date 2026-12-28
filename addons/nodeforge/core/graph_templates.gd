@@ -114,10 +114,10 @@ static func list_templates() -> Array:
 		},
 		{
 			"id": "door_flipflop_tween",
-			"title": "Interactive Door: Flip-Flop Open/Close Tween",
+			"title": "Interactive Door: Toggle the Nearest Sliding Door",
 			"base_class": "Node3D",
 			"default_name": "sliding_door",
-			"desc": "Press E (Interact) -> Flip-Flop smoothly slides the door open on 1st press and closed on 2nd press!",
+			"desc": "Press Interact (E) near a player-group node to open or close the closest doorway. Set the radius and opening offset per door.",
 		},
 		{
 			"id": "ai_state_machine",
@@ -396,17 +396,26 @@ static func create_from_template(template_id: String, name_str: String, custom_b
 
 		"pause_save_hud":
 			g.base_class = custom_base_class if not custom_base_class.is_empty() else "Button"
+			g.add_variable("rolled_score", T.INT, 0, false)
 			var n_bt: Dictionary = g.add_node("event/on_button_pressed", Vector2(40, 120), {"button_path": ""})
 			var n_rn: Dictionary = g.add_node("math/random_int", Vector2(40, 290), {}, {"min": 100, "max": 999})
-			var n_sv: Dictionary = g.add_node("scene/save_value", Vector2(360, 120), {"section": "player", "key": "high_score"})
-			var n_ct: Dictionary = g.add_node("str/concat", Vector2(360, 320), {}, {"a": "Saved Score: "})
-			var n_lb: Dictionary = g.add_node("ui/set_label_text", Vector2(700, 120), {"label_path": "../ScoreLabel"})
-			g.add_connection(int(n_bt.id), "out", int(n_sv.id), "in", true)
-			g.add_connection(int(n_rn.id), "value", int(n_sv.id), "value", false)
-			g.add_connection(int(n_rn.id), "value", int(n_ct.id), "b", false)
-			g.add_connection(int(n_sv.id), "out", int(n_lb.id), "in", true)
+			var n_roll: Dictionary = g.add_node("var/set", Vector2(340, 120), {"var_name": "rolled_score"})
+			var n_sv: Dictionary = g.add_node("scene/save_value", Vector2(640, 120), {"section": "player", "key": "high_score"})
+			var n_if: Dictionary = g.add_node("flow/branch", Vector2(940, 120))
+			var n_ct: Dictionary = g.add_node("str/concat", Vector2(940, 360), {}, {"a": "Saved Score: "})
+			var n_lb: Dictionary = g.add_node("ui/set_label_text", Vector2(1240, 100), {"label_path": "../ScoreLabel"})
+			var n_fail: Dictionary = g.add_node("ui/set_label_text", Vector2(1240, 330), {"label_path": "../ScoreLabel"}, {"text": "Score could not be saved."})
+			g.add_connection(int(n_bt.id), "out", int(n_roll.id), "in", true)
+			g.add_connection(int(n_rn.id), "value", int(n_roll.id), "value", false)
+			g.add_connection(int(n_roll.id), "out", int(n_sv.id), "in", true)
+			g.add_connection(int(n_roll.id), "value", int(n_sv.id), "value", false)
+			g.add_connection(int(n_roll.id), "value", int(n_ct.id), "b", false)
+			g.add_connection(int(n_sv.id), "out", int(n_if.id), "in", true)
+			g.add_connection(int(n_sv.id), "ok", int(n_if.id), "cond", false)
+			g.add_connection(int(n_if.id), "true", int(n_lb.id), "in", true)
+			g.add_connection(int(n_if.id), "false", int(n_fail.id), "in", true)
 			g.add_connection(int(n_ct.id), "value", int(n_lb.id), "text", false)
-			g.add_group("UI Button Click -> Random Score -> Save to Disk -> Update Label", Vector2(15, 70), Vector2(980, 415), Color(0.22, 0.50, 0.44, 0.42))
+			g.add_group("Roll Once, Save and Display the Result", Vector2(15, 65), Vector2(1520, 500), Color(0.22, 0.50, 0.44, 0.42))
 
 		"platformer_2d_coyote":
 			g.base_class = custom_base_class if not custom_base_class.is_empty() else "CharacterBody2D"
@@ -418,14 +427,20 @@ static func create_from_template(template_id: String, name_str: String, custom_b
 
 		"door_flipflop_tween":
 			g.base_class = custom_base_class if not custom_base_class.is_empty() else "Node3D"
-			var n_key: Dictionary = g.add_node("event/on_key_pressed", Vector2(50, 140), {"action": "interact"})
-			var n_ff: Dictionary = g.add_node("flow/flip_flop", Vector2(350, 140))
-			var n_open: Dictionary = g.add_node("scene/tween_move", Vector2(670, 75), {}, {"target_pos": [0.0, 3.2, 0.0], "duration": 0.65})
-			var n_close: Dictionary = g.add_node("scene/tween_move", Vector2(670, 265), {}, {"target_pos": [0.0, 0.0, 0.0], "duration": 0.65})
-			g.add_connection(int(n_key.id), "out", int(n_ff.id), "in", true)
-			g.add_connection(int(n_ff.id), "a", int(n_open.id), "in", true)
-			g.add_connection(int(n_ff.id), "b", int(n_close.id), "in", true)
-			g.add_group("Interactive Sliding Door (Press E -> Flip-Flop Tween)", Vector2(20, 30), Vector2(960, 420), Color(0.32, 0.44, 0.64, 0.42))
+			g.add_variable("interaction_radius", T.FLOAT, 3.0, true)
+			g.add_variable("opening_offset", T.VEC3, [0.0, 3.2, 0.0], true)
+			var n_ready: Dictionary = g.add_node("event/ready", Vector2(50, 90))
+			var n_radius: Dictionary = g.add_node("var/get", Vector2(50, 240), {"var_name": "interaction_radius"})
+			var n_register: Dictionary = g.add_node("game/register_sliding_door", Vector2(380, 90))
+			var n_key: Dictionary = g.add_node("event/on_key_pressed", Vector2(50, 430), {"action": "interact"})
+			var n_offset: Dictionary = g.add_node("var/get", Vector2(50, 590), {"var_name": "opening_offset"})
+			var n_slide: Dictionary = g.add_node("game/toggle_nearest_door", Vector2(380, 430))
+			g.add_connection(int(n_ready.id), "out", int(n_register.id), "in", true)
+			g.add_connection(int(n_radius.id), "value", int(n_register.id), "radius", false)
+			g.add_connection(int(n_key.id), "out", int(n_slide.id), "in", true)
+			g.add_connection(int(n_offset.id), "value", int(n_slide.id), "offset", false)
+			g.add_group("Remember the Closed Doorway", Vector2(20, 35), Vector2(675, 345), Color(0.32, 0.44, 0.64, 0.42))
+			g.add_group("Interact with the Closest Doorway", Vector2(20, 380), Vector2(675, 370), Color(0.32, 0.44, 0.64, 0.42))
 
 		"ai_state_machine":
 			g.base_class = custom_base_class if not custom_base_class.is_empty() else "CharacterBody3D"

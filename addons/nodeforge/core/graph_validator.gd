@@ -1,11 +1,37 @@
 @tool
 extends RefCounted
-## Live Graph Validator & Auto-Fixer for NodeForge v2.1.
+## Live graph validation and optional repairs.
 ## Catches beginner mistakes BEFORE pressing Play (wrong base class, unconnected blocks,
 ## missing variable names, unwired Delta Time) and provides 1-click Auto-Fix suggestions!
 
 const T = preload("res://addons/nodeforge/core/graph_types.gd")
 const Registry = preload("res://addons/nodeforge/core/node_registry.gd")
+
+const SceneChecks = preload("res://addons/nodeforge/core/scene_validator.gd")
+
+const LIFECYCLE := {
+	"event/ready": "_ready", "event/process": "_process",
+	"event/physics_process": "_physics_process", "event/on_tree_exiting": "_exit_tree",
+}
+
+static func _issue(severity: String, id: int, message: String, fix: String = "", data: Dictionary = {}) -> Dictionary:
+	return {"severity": severity, "node_id": id, "message": message, "fix_kind": fix, "fix_data": data}
+
+static func validate_scene(graph: RefCounted, host: Node, scene_root: Node) -> Array:
+	return SceneChecks.validate(graph, host, scene_root)
+
+static func _entry_name(node: Dictionary) -> String:
+	var kind := str(node.get("type", ""))
+	if kind in ["fn/define", "event/function"]:
+		var fallback := "calc_damage" if kind == "fn/define" else "custom_fn"
+		return T.sanitize_ident(str(node.get("props", {}).get("func_name", fallback)), fallback)
+	return str(LIFECYCLE.get(kind, ""))
+
+static func _pin_type(pins: Array, port: String) -> String:
+	for pin in pins:
+		if pin.name == port:
+			return str(pin.type)
+	return ""
 
 ## Returns Array of Dictionaries:
 ## { "severity": "error"|"warning"|"tip", "node_id": int, "message": String, "fix_kind": String, "fix_data": Dictionary }
@@ -16,24 +42,59 @@ static func validate(graph: RefCounted) -> Array:
 
 	var base_cls: String = str(graph.base_class)
 	var has_event := false
-	var incoming_exec: Dictionary = {} # node_id -> true
+	var incoming_exec := {}
+	var incoming_data := {}
+	var outgoing_exec := {}
+	var entries := {}
+	var defs := {}
+	for node in graph.nodes:
+		if not node is Dictionary or not node.has("id"):
+			return [_issue("error", -1, "Повреждена запись блока. Восстановите граф из сохранённой копии.")]
+		var id := int(node.id)
+		if defs.has(id):
+			return [_issue("error", id, "Два блока имеют один номер #%d. Восстановите граф из сохранённой копии." % id)]
+		defs[id] = Registry.get_def(str(node.get("type", "")), base_cls)
+		var entry := _entry_name(node)
+		if not entry.is_empty():
+			if entries.has(entry):
+				issues.append(_issue("error", id, "Блоки #%d и #%d объявляют %s дважды. Перенесите действия в одну цепочку (Sequence) и удалите лишнее событие или переименуйте пользовательскую функцию." % [entries[entry], id, entry]))
+			else:
+				entries[entry] = id
+
 	for c in graph.connections:
-		var fn: Dictionary = graph.find_node(int(c.from_node))
-		if fn.is_empty():
+		if not c is Dictionary or not c.has_all(["from_node", "from_port", "to_node", "to_port"]):
+			issues.append(_issue("error", -1, "У связи отсутствует конец. Удалите повреждённую связь и соедините блоки заново.", "remove_broken_link", {"link": c}))
 			continue
-		var fdef := Registry.get_def(str(fn.get("type", "")), base_cls)
-		for op in fdef.get("outputs", []):
-			if str(op.name) == str(c.from_port) and str(op.type) == T.EXEC:
-				incoming_exec[int(c.to_node)] = true
-				break
+		var src := int(c.from_node)
+		var dst := int(c.to_node)
+		var op := str(c.from_port)
+		var ip := str(c.to_port)
+		var source_type := _pin_type(defs.get(src, {}).get("outputs", []), op)
+		var target_type := _pin_type(defs.get(dst, {}).get("inputs", []), ip)
+		if src == dst or source_type.is_empty() or target_type.is_empty() or not T.are_types_compatible(source_type, target_type):
+			issues.append(_issue("error", dst if defs.has(dst) else src, "Связь #%d.%s → #%d.%s повреждена. Проверьте блоки и соедините совместимые порты." % [src, op, dst, ip], "remove_broken_link", {"link": c.duplicate()}))
+			continue
+		if source_type == T.EXEC:
+			var origin := "%d:%s" % [src, op]
+			if outgoing_exec.has(origin):
+				issues.append(_issue("error", src, "Из одного выхода идут две команды. Соедините их через Sequence."))
+			outgoing_exec[origin] = true
+			incoming_exec[dst] = true
+		else:
+			var target := "%d:%s" % [dst, ip]
+			if incoming_data.has(target):
+				issues.append(_issue("error", dst, "Порт %s получает два значения. Оставьте одну входящую связь." % ip))
+			incoming_data[target] = true
 
 	for n in graph.nodes:
 		var nid := int(n.get("id", 0))
 		var ntype := str(n.get("type", ""))
-		var def := Registry.get_def(ntype, base_cls)
+		var def: Dictionary = defs[nid]
 		var title := str(def.get("title", ntype))
 
-		if ntype.begins_with("event/") or ntype == "fn/define":
+		if def.is_empty():
+			issues.append(_issue("error", nid, "Тип блока «%s» неизвестен. Выберите доступный блок из палитры." % ntype))
+		if str(def.get("kind", "")) == "event":
 			has_event = true
 
 		# 1. Check required base class compatibility
@@ -77,37 +138,21 @@ static func validate(graph: RefCounted) -> Array:
 
 		# 3b. Check SubGraph external path & local function calls
 		if ntype == "fn/subgraph":
-			var sgp := str(n.get("props", {}).get("graph_path", "")).strip_edges()
-			if sgp.is_empty() or not FileAccess.file_exists(sgp):
-				issues.append({
-					"severity": "warning",
-					"node_id": nid,
-					"message": "'SubGraph' points to missing file '%s'." % sgp,
-					"fix_kind": "",
-					"fix_data": {},
-				})
-		elif ntype == "fn/call" or ntype == "fn/call_pure":
-			var fnm := str(n.get("props", {}).get("func_name", "")).strip_edges()
-			var found_fn := false
-			for on in graph.nodes:
-				var ot := str(on.get("type", ""))
-				if (ot == "fn/define" or ot == "event/function") and str(on.get("props", {}).get("func_name", "")).strip_edges() == fnm:
-					found_fn = true
-					break
-			if not fnm.is_empty() and not found_fn:
-				issues.append({
-					"severity": "warning",
-					"node_id": nid,
-					"message": "'%s' references undefined function '%s' — add a 'Define Function' block." % [title, fnm],
-					"fix_kind": "",
-					"fix_data": {},
-				})
+			var problem := SceneChecks.subgraph_problem(n.get("props", {}), str(graph.source_path))
+			if not problem.is_empty():
+				issues.append(_issue("error", nid, problem))
+		elif ntype in ["fn/call", "fn/call_pure"]:
+			var fnm := T.sanitize_ident(str(n.get("props", {}).get("func_name", "calc_damage")), "calc_damage")
+			if not entries.has(fnm) and not (ClassDB.class_exists(base_cls) and ClassDB.class_has_method(base_cls, fnm)):
+				issues.append(_issue("warning", nid, "В графе нет функции «%s». Выберите существующую функцию или добавьте Define Function с этим именем." % fnm))
+		elif ntype in ["scene/call_node_method", "scene/is_in_group"] and not incoming_data.has("%d:target" % nid):
+			issues.append(_issue("warning", nid, "Блоку «%s» нужен объект. Соедините вход Target с объектом из события или блока Get Child / Node." % title))
 
 		# 4. Check Delta Time left unwired on connected frame/physics Smart Blocks
 		if incoming_exec.has(nid):
 			for ip in def.get("inputs", []):
 				if str(ip.name) == "delta":
-					if graph.get_input_connection(nid, "delta").is_empty():
+					if not incoming_data.has("%d:delta" % nid):
 						var evt_id := _find_upstream_delta_event(graph, nid, 0)
 						issues.append({
 							"severity": "tip",
@@ -117,6 +162,8 @@ static func validate(graph: RefCounted) -> Array:
 							"fix_data": {"from_event_id": evt_id, "to_node_id": nid},
 						})
 					break
+
+	issues.append_array(SceneChecks.resource_defaults(graph))
 
 	var is_res_graph := (base_cls == "Resource" or (ClassDB.class_exists(base_cls) and ClassDB.is_parent_class(base_cls, "Resource")))
 	if not has_event and not graph.nodes.is_empty() and not is_res_graph:
@@ -136,6 +183,11 @@ static func apply_fix(graph: RefCounted, issue: Dictionary) -> bool:
 	var kind := str(issue.get("fix_kind", ""))
 	var data: Dictionary = issue.get("fix_data", {})
 	match kind:
+		"remove_broken_link":
+			var index: int = graph.connections.find(data.get("link"))
+			if index >= 0:
+				graph.connections.remove_at(index)
+				return true
 		"set_base_class":
 			var target_cls := str(data.get("base_class", ""))
 			if not target_cls.is_empty():
@@ -168,7 +220,7 @@ static func _required_base_class(ntype: String) -> String:
 			return "Light3D"
 		"node2d/get_position", "node2d/set_position", "node2d/rotate", "node2d/look_at_mouse", "phys2d/raycast":
 			return "Node2D"
-		"cam/look_at_target", "move/float_bob", "game/pickup_when_near", "node3d/get_position", "node3d/set_position", "node3d/get_global_position", "node3d/get_rotation_y", "node3d/set_rotation_y", "node3d/rotate_y", "node3d/rotate_x", "node3d/translate":
+		"game/register_sliding_door", "game/toggle_nearest_door", "cam/look_at_target", "move/float_bob", "game/pickup_when_near", "node3d/get_position", "node3d/set_position", "node3d/get_global_position", "node3d/get_rotation_y", "node3d/set_rotation_y", "node3d/rotate_y", "node3d/rotate_x", "node3d/translate":
 			return "Node3D"
 	return ""
 
@@ -181,18 +233,37 @@ static func _is_class_compatible(actual_cls: String, required_cls: String) -> bo
 		return ClassDB.is_parent_class(actual_cls, required_cls)
 	return false
 
-static func _find_upstream_delta_event(graph: RefCounted, node_id: int, depth: int) -> int:
-	if depth > 24:
-		return -1
+static func _find_upstream_delta_event(graph: RefCounted, node_id: int, _depth: int = 0) -> int:
+	# A Delta wire is safe only when every incoming execution path originates at the same event.
+	var upstream := {}
 	for c in graph.connections:
-		if int(c.to_node) == node_id:
-			var fn: Dictionary = graph.find_node(int(c.from_node))
-			if fn.is_empty():
-				continue
-			var ft := str(fn.get("type", ""))
-			if ft == "event/process" or ft == "event/physics_process":
-				return int(fn.id)
-			var up := _find_upstream_delta_event(graph, int(fn.id), depth + 1)
-			if up > 0:
-				return up
-	return -1
+		if not c is Dictionary or not c.has_all(["from_node", "to_node", "from_port"]):
+			continue
+		var source: Dictionary = graph.find_node(int(c.from_node))
+		if source.is_empty():
+			continue
+		var def := Registry.get_def(str(source.get("type", "")), str(graph.base_class))
+		if _pin_type(def.get("outputs", []), str(c.from_port)) != T.EXEC:
+			continue
+		var to := int(c.to_node)
+		if not upstream.has(to):
+			upstream[to] = []
+		upstream[to].append(int(c.from_node))
+	var pending: Array[int] = [node_id]
+	var seen := {}
+	var event_id := -1
+	while not pending.is_empty():
+		var id: int = pending.pop_back()
+		if seen.has(id):
+			continue
+		seen[id] = true
+		var entry: Dictionary = graph.find_node(id)
+		if entry.get("type") in ["event/process", "event/physics_process"]:
+			if event_id != -1 and event_id != id:
+				return -1
+			event_id = id
+		elif not upstream.has(id):
+			return -1
+		else:
+			pending.append_array(upstream[id])
+	return event_id

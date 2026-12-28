@@ -280,6 +280,8 @@ func _act_logic_create(params: Dictionary) -> Dictionary:
 	if params.has("output_path") and not str(params.output_path).is_empty():
 		g.output_path = str(params.output_path)
 
+	if FileAccess.file_exists(g.source_path) or FileAccess.file_exists(g.output_path):
+		return {"ok": false, "error": "Graph or output exists. Use logic_edit or choose a new name."}
 	_apply_logic_mutations(g, params)
 	return _save_and_verify_logic(g, bool(params.get("auto_fix", true)))
 
@@ -384,8 +386,7 @@ func _save_and_verify_logic(g: RefCounted, auto_fix: bool) -> Dictionary:
 						fixed_any = true
 			if not fixed_any:
 				break
-	g.save_to_file()
-	var comp := Compiler.compile_and_write(g)
+	var comp := Compiler.save_graph(g)
 	var gd_parse_ok := true
 	var gd_parse_err := ""
 	if str(g.target_language) == "gdscript" and bool(comp.get("ok", false)):
@@ -670,6 +671,9 @@ func _act_scene_wire(params: Dictionary) -> Dictionary:
 			if not (scr is Script):
 				sroot.free()
 				return {"ok": false, "error": "Cannot load script: " + sp}
+			if target.get_script() != null and target.get_script() != scr:
+				sroot.free()
+				return {"ok": false, "error": "Existing script protected. Edit its graph or select another node."}
 			target.set_script(scr)
 			var props_map: Dictionary = params.get("properties", {})
 			for pk in props_map:

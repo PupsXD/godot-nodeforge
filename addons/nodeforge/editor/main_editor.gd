@@ -19,6 +19,10 @@ const NodeWidget = preload("res://addons/nodeforge/editor/graph_node_widget.gd")
 const SearchPopup = preload("res://addons/nodeforge/editor/node_search_popup.gd")
 const NFTheme = preload("res://addons/nodeforge/editor/nf_theme.gd")
 
+const Drafts = preload("res://addons/nodeforge/core/drafts.gd")
+var _draft_timer := Timer.new()
+var _recover := MenuButton.new()
+var last_error := ""
 const MAX_UNDO := 60
 
 var plugin: EditorPlugin = null
@@ -109,6 +113,10 @@ func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_draft_timer.one_shot = true
+	_draft_timer.wait_time = 1.5
+	_draft_timer.timeout.connect(flush_drafts)
+	add_child(_draft_timer)
 	_build_ui()
 	_apply_mode_visibility()
 	_refresh_project_graphs()
@@ -121,10 +129,11 @@ func _ready() -> void:
 		_graph_list.select(pick_idx)
 		_open_graph_file(str(_graph_list.get_item_metadata(pick_idx)))
 	else:
-		_load_graph_model(Templates.create_from_template("camera_orbit_3rd", "smart_camera"))
+		_load_graph_model(fresh_template("camera_orbit_3rd", "smart_camera"))
+	_refresh_recovery()
 
 func _shortcut_input(event: InputEvent) -> void:
-	if not visible or not (event is InputEventKey) or not event.pressed or event.echo:
+	if not is_visible_in_tree() or not (event is InputEventKey) or not event.pressed or event.echo:
 		return
 	var ke := event as InputEventKey
 	if ke.ctrl_pressed:
@@ -210,6 +219,10 @@ func _build_ui() -> void:
 	btn_tpl.tooltip_text = "Create a ready-to-use system (3rd-Person Camera, FPS, WASD Player, NavMesh AI, SubGraphs, Resources...)"
 	btn_tpl.pressed.connect(_open_template_dialog)
 	tb.add_child(btn_tpl)
+	_recover.text = "Recover ▾"
+	_recover.tooltip_text = "Open a draft as a copy. Existing files are never replaced."
+	_recover.get_popup().index_pressed.connect(_restore_draft)
+	tb.add_child(_recover)
 
 	var canvas_menu := MenuButton.new()
 	canvas_menu.text = "Canvas ▾"
@@ -1031,6 +1044,8 @@ func _refresh_doc_tabs_ui() -> void:
 func _mark_active_dirty(dirty: bool) -> void:
 	if _active_doc_idx < 0 or _active_doc_idx >= _open_docs.size():
 		return
+	if dirty and _draft_timer.is_stopped():
+		_draft_timer.start()
 	if bool(_open_docs[_active_doc_idx].get("dirty", false)) == dirty:
 		return
 	_open_docs[_active_doc_idx]["dirty"] = dirty
@@ -1058,17 +1073,12 @@ func _open_or_focus_graph_model(graph: RefCounted, mark_dirty: bool = false) -> 
 	# Reuse existing tab if same file key is already open
 	for i in _open_docs.size():
 		if str(_open_docs[i].get("key", "")) == key:
-			_open_docs[i]["graph"] = graph
-			_open_docs[i]["dirty"] = mark_dirty
-			_open_docs[i]["undo"] = []
-			_open_docs[i]["redo"] = []
-			_open_docs[i]["has_view"] = false
-			_active_doc_idx = -1
 			_switch_to_doc(i)
 			return
 	_snapshot_active_doc_state()
 	_open_docs.append({
 		"key": key,
+		"disk": _disk_state(key),
 		"graph": graph,
 		"dirty": mark_dirty,
 		"undo": [],
@@ -1079,6 +1089,8 @@ func _open_or_focus_graph_model(graph: RefCounted, mark_dirty: bool = false) -> 
 	})
 	_active_doc_idx = -1
 	_switch_to_doc(_open_docs.size() - 1)
+	if mark_dirty:
+		_draft_timer.start()
 
 func _switch_to_doc(idx: int) -> void:
 	if idx < 0 or idx >= _open_docs.size():
@@ -1143,23 +1155,26 @@ func _on_close_dlg_save() -> void:
 	var target := _pending_close_idx
 	_pending_close_idx = -1
 	_switch_to_doc(target)
-	save_and_compile_current()
-	close_doc_immediate(target)
+	if save_and_compile_current():
+		close_doc_immediate(target)
 
 func _on_close_dlg_action(act: StringName) -> void:
 	if str(act) == "discard" and _pending_close_idx >= 0:
 		var target := _pending_close_idx
 		_pending_close_idx = -1
 		_close_confirm_dlg.hide()
+		Drafts.clear(_open_docs[target].graph.source_path)
+		_refresh_recovery()
 		close_doc_immediate(target)
 
 func close_doc_immediate(idx: int) -> void:
 	if idx < 0 or idx >= _open_docs.size():
 		return
+	_snapshot_active_doc_state()
 	_open_docs.remove_at(idx)
 	if _open_docs.is_empty():
 		_active_doc_idx = -1
-		_open_or_focus_graph_model(Templates.create_from_template("blank", "untitled_graph"), false)
+		_open_or_focus_graph_model(fresh_template("blank", "untitled_graph"), false)
 		return
 	var next_idx := clampi(idx if idx < _open_docs.size() else _open_docs.size() - 1, 0, _open_docs.size() - 1)
 	_active_doc_idx = -1
@@ -1177,8 +1192,8 @@ func save_all_dirty_docs() -> int:
 	for i in _open_docs.size():
 		if bool(_open_docs[i].get("dirty", false)):
 			_switch_to_doc(i)
-			save_and_compile_current()
-			saved += 1
+			if save_and_compile_current():
+				saved += 1
 	if orig >= 0 and orig < _open_docs.size() and orig != _active_doc_idx:
 		_switch_to_doc(orig)
 	return saved
@@ -1755,7 +1770,9 @@ func _rebuild_canvas(sync_frames: bool = true) -> void:
 	for gid in _group_frames:
 		var gf = _group_frames[gid]
 		if is_instance_valid(gf):
-			_graph_edit.remove_child(gf)
+			# GraphEdit schedules frame ordering for the next idle turn.
+			gf.name = "retired_%d" % gf.get_instance_id()
+			gf.hide()
 			gf.queue_free()
 	_group_frames.clear()
 	if not current_graph:
@@ -1794,6 +1811,7 @@ func _rebuild_canvas(sync_frames: bool = true) -> void:
 			if gf.has_signal("resize_end"):
 				gf.resize_end.connect(func(new_sz: Vector2):
 					grp["size"] = [snappedf(new_sz.x, 1.0), snappedf(new_sz.y, 1.0)]
+					_mark_active_dirty(true)
 				)
 			_graph_edit.add_child(gf)
 			_group_frames[gid] = gf
@@ -2145,21 +2163,95 @@ func _update_code_preview() -> void:
 		_status_label.add_theme_color_override("font_color", Color(1.0, 0.42, 0.42))
 	_refresh_validator_banner()
 
-func save_and_compile_current() -> void:
-	if not current_graph:
-		return
+func _disk_state(path: String) -> String:
+	return FileAccess.get_sha256(path) if FileAccess.file_exists(path) else ""
+
+func _failure(message: String) -> bool:
+	last_error = message
+	_status_label.text = message
+	_status_label.tooltip_text = message
+	_status_label.add_theme_color_override("font_color", Color(1.0, 0.48, 0.45))
+	return false
+
+func save_and_compile_current() -> bool:
+	if not current_graph or _active_doc_idx < 0:
+		return false
 	_sync_frame_rects()
-	current_graph.save_to_file()
-	var res := Compiler.compile_and_write(current_graph)
-	if _active_doc_idx >= 0 and _active_doc_idx < _open_docs.size():
-		_open_docs[_active_doc_idx]["key"] = str(current_graph.source_path)
-		_open_docs[_active_doc_idx]["dirty"] = false
-		_refresh_doc_tabs_ui()
+	var doc := _open_docs[_active_doc_idx]
+	if _disk_state(current_graph.source_path) != str(doc.get("disk", "")):
+		_mark_active_dirty(true)
+		flush_drafts()
+		return _failure("File changed on disk. Use Recover to open your draft as a copy.")
+	var res := Compiler.save_graph(current_graph)
+	if not res.get("written", false):
+		_mark_active_dirty(true)
+		flush_drafts()
+		return _failure("Save failed · " + " · ".join(res.get("errors", [])))
+	last_error = ""
+	doc["key"] = str(current_graph.source_path)
+	doc["disk"] = _disk_state(current_graph.source_path)
+	doc["dirty"] = false
+	Drafts.clear(current_graph.source_path)
+	_refresh_recovery()
+	_refresh_doc_tabs_ui()
 	_update_code_preview()
-	if res.get("written", false):
-		_status_label.text = "Saved -> %s (%.2f ms)" % [str(res.output_path).get_file(), float(res.elapsed_ms)]
-		Compat.scan_filesystem(plugin)
-		_refresh_project_graphs()
+	_status_label.text = "Saved → %s (%.2f ms)" % [str(res.output_path).get_file(), float(res.elapsed_ms)]
+	_status_label.tooltip_text = res.output_path
+	Compat.scan_filesystem(plugin)
+	_refresh_project_graphs()
+	return true
+
+func flush_drafts() -> void:
+	for doc in _open_docs:
+		if doc.dirty:
+			var err := Drafts.save(doc.graph)
+			if err != OK:
+				_failure("Recovery write failed · " + error_string(err))
+	_refresh_recovery()
+
+func _refresh_recovery() -> void:
+	var menu := _recover.get_popup()
+	if menu.visible:
+		return
+	menu.clear()
+	for item in Drafts.entries():
+		menu.add_item("%s   %s" % [item.get("time", ""), item.source])
+		menu.set_item_metadata(menu.item_count - 1, item)
+	_recover.visible = menu.item_count > 0
+
+func _restore_draft(index: int) -> void:
+	var item: Dictionary = _recover.get_popup().get_item_metadata(index)
+	var data: Dictionary = item.graph
+	if int(data.get("format_version", 0)) != GraphModel.FORMAT_VERSION or not data.get("nodes") is Array:
+		_failure("Unsupported or damaged draft")
+		return
+	var copy = fresh_template("blank", str(data.graph_name) + "_recovered")
+	var path := str(copy.output_path)
+	var nm := str(copy.graph_name)
+	copy.apply_dict(data)
+	copy.output_path = path
+	copy.sync_output_extension()
+	copy.graph_name = nm
+	if not copy.class_name_str.is_empty():
+		copy.class_name_str = nm
+	_open_or_focus_graph_model(copy, true)
+
+func _name_taken(graph: RefCounted) -> bool:
+	for path in [graph.source_path, graph.output_path, graph.output_path.get_basename() + ".cs", graph.output_path.get_basename() + ".cpp"]:
+		if FileAccess.file_exists(path):
+			return true
+	for doc in _open_docs:
+		if doc.key == graph.source_path or doc.graph.output_path == graph.output_path:
+			return true
+	return false
+
+func fresh_template(id: String, nm: String, base: String = "") -> RefCounted:
+	var graph = Templates.create_from_template(id, nm, base)
+	var suffix := 2
+	while _name_taken(graph):
+		graph = Templates.create_from_template(id, "%s_%d" % [nm, suffix], base)
+		suffix += 1
+	return graph
 
 func _sync_resource_buttons() -> void:
 	if _btn_create_tres and current_graph:
@@ -2173,7 +2265,8 @@ func create_resource_tres_asset() -> Dictionary:
 		_status_label.text = ".tres creation requires GDScript target (switch in ⚙ Settings)"
 		_status_label.add_theme_color_override("font_color", Color(1.0, 0.78, 0.35))
 		return {"ok": false}
-	save_and_compile_current()
+	if not save_and_compile_current():
+		return {"ok": false, "error": last_error}
 	var scr := ResourceLoader.load(str(current_graph.output_path), "", ResourceLoader.CACHE_MODE_REPLACE)
 	if scr == null or not (scr is Script):
 		_status_label.text = "Compile Resource script first!"
@@ -2209,30 +2302,41 @@ func attach_to_selected_scene_node() -> void:
 		_status_label.text = "Attach works with GDScript target (switch in ⚙ Settings)"
 		_status_label.add_theme_color_override("font_color", Color(1.0, 0.78, 0.35))
 		return
-	save_and_compile_current()
 	var selected := Compat.get_selected_nodes(plugin)
-	if selected.is_empty():
-		_status_label.text = "Select a node in the Scene Tree first, then click Attach!"
+	if selected.size() != 1:
+		_status_label.text = "Select one node in the Scene Tree, then click Attach!"
 		_status_label.add_theme_color_override("font_color", Color(1.0, 0.78, 0.35))
 		return
-	var target_node: Node = selected[0] as Node
-	if target_node == null:
-		return
+	attach_graph(selected[0])
+
+func attach_graph(target_node: Node) -> bool:
+	if not is_instance_valid(target_node) or not current_graph or current_graph.target_language != "gdscript":
+		return _failure("Attach requires a scene node and GDScript.")
+	var previous := target_node.get_script() as Script
+	if previous and (previous.resource_path != current_graph.output_path or Compat.extract_nodeforge_source(previous.resource_path) != current_graph.source_path):
+		return _failure("Script already attached. Open the existing graph in Designer to add a mechanic.")
 	var req_cls := str(current_graph.base_class)
-	if req_cls == "Resource" or (ClassDB.class_exists(req_cls) and ClassDB.is_parent_class(req_cls, "Resource")):
-		_status_label.text = "Resource scripts cannot be attached to Scene Nodes — use '+ Create .tres' instead!"
-		_status_label.add_theme_color_override("font_color", Color(1.0, 0.78, 0.35))
-		return
-	if ClassDB.class_exists(req_cls) and not ClassDB.is_parent_class(target_node.get_class(), req_cls) and target_node.get_class() != req_cls:
-		_status_label.text = "Cannot attach '%s' graph to '%s' (%s)" % [req_cls, target_node.name, target_node.get_class()]
-		_status_label.add_theme_color_override("font_color", Color(1.0, 0.42, 0.42))
-		return
-	var scr := ResourceLoader.load(str(current_graph.output_path), "", ResourceLoader.CACHE_MODE_REPLACE)
-	if scr:
-		target_node.set_script(scr)
-		Compat.inspect_object(plugin, target_node)
-		_status_label.text = "Attached %s -> %s!" % [str(current_graph.output_path).get_file(), target_node.name]
-		_status_label.add_theme_color_override("font_color", Color(0.40, 0.96, 1.0))
+	if ClassDB.class_exists(req_cls) and not target_node.is_class(req_cls):
+		return _failure("Requires %s, selected %s" % [req_cls, target_node.get_class()])
+	if not save_and_compile_current():
+		return false
+	var scr := ResourceLoader.load(current_graph.output_path, "", ResourceLoader.CACHE_MODE_REPLACE) as Script
+	if scr == null or not scr.can_instantiate() or not target_node.is_class(scr.get_instance_base_type()):
+		return _failure("Cannot attach compiled script to " + target_node.get_class())
+	if previous == null:
+		if plugin:
+			var history := plugin.get_undo_redo()
+			history.create_action("Attach NodeForge graph", UndoRedo.MERGE_DISABLE, target_node)
+			history.add_do_method(target_node, "set_script", scr)
+			history.add_undo_method(target_node, "set_script", null)
+			history.commit_action()
+		else:
+			target_node.set_script(scr)
+	if target_node.get_script() != scr:
+		return _failure("Godot did not assign the script.")
+	Compat.inspect_object(plugin, target_node)
+	_status_label.text = "Attached %s → %s" % [str(current_graph.output_path).get_file(), target_node.name]
+	return true
 
 func _open_generated_script() -> void:
 	if not current_graph:
@@ -2264,11 +2368,15 @@ func _on_confirm_template() -> void:
 	var nm := T.sanitize_ident(_tpl_name_edit.text.strip_edges(), str(meta.get("default_name", "my_behavior")))
 	var bc := T.BASE_CLASSES[_tpl_base_opt.selected]
 	var g = Templates.create_from_template(tpl_id, nm, bc)
-	g.save_to_file()
-	Compiler.compile_and_write(g)
-	_refresh_project_graphs()
-	_load_graph_model(g)
-	Compat.scan_filesystem(plugin)
+	if _name_taken(g):
+		var candidate = fresh_template(tpl_id, nm, bc)
+		_tpl_name_edit.text = str(candidate.source_path).get_file().trim_suffix(".nfg.json")
+		_tpl_desc_lbl.text = "Name already in use. Create a separate copy with this name, or cancel."
+		_failure("Name already in use. Existing files and edits were kept.")
+		_tpl_dialog.popup_centered.call_deferred(Vector2i(520, 440))
+		return
+	_open_or_focus_graph_model(g, true)
+	save_and_compile_current()
 
 func _open_group_dialog() -> void:
 	if not current_graph:

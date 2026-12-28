@@ -3,7 +3,8 @@ extends RefCounted
 ## Versioned data model & JSON serializer for NodeForge visual graphs (*.nfg.json).
 ## Independent of Godot internal binary formats -> never breaks across Godot upgrades.
 
-const FORMAT_VERSION := 2
+const FORMAT_VERSION := 3
+const SafeFiles = preload("res://addons/nodeforge/core/safe_files.gd")
 const Types = preload("res://addons/nodeforge/core/graph_types.gd")
 
 var format_version: int = FORMAT_VERSION
@@ -13,6 +14,7 @@ var base_class: String = "Node3D"
 var target_language: String = "gdscript" # gdscript | csharp | cpp
 var output_path: String = "res://scripts/new_graph.gd"
 var source_path: String = ""
+var designer: Dictionary = {}
 var next_id: int = 1
 var debug_trace: bool = false # Live Visual Debugger trace emission (guarded by OS.is_debug_build())
 
@@ -459,82 +461,142 @@ func to_dict() -> Dictionary:
 		"output_path": output_path,
 		"next_id": next_id,
 		"debug_trace": debug_trace,
+		"designer": designer,
 		"variables": variables,
 		"functions": functions,
 		"breakpoints": breakpoints,
 		"nodes": nodes,
 		"connections": connections,
 		"groups": groups,
-	}
+	}.duplicate(true)
 
 func apply_dict(data: Dictionary) -> void:
-	var copy: Dictionary = data.duplicate(true)
-	format_version = int(copy.get("format_version", FORMAT_VERSION))
+	if not data_error(data).is_empty():
+		return
+	var copy := data.duplicate(true)
+	format_version = FORMAT_VERSION
 	graph_name = str(copy.get("graph_name", graph_name))
 	class_name_str = str(copy.get("class_name", ""))
 	base_class = str(copy.get("base_class", base_class))
 	target_language = str(copy.get("target_language", target_language))
 	output_path = str(copy.get("output_path", output_path))
-	next_id = int(copy.get("next_id", next_id))
+	next_id = int(copy.get("next_id", 1))
 	debug_trace = bool(copy.get("debug_trace", false))
+	designer = copy.get("designer", {})
 	variables = copy.get("variables", [])
 	functions = copy.get("functions", [])
-	breakpoints = copy.get("breakpoints", [])
+	breakpoints = []
+	for bp in copy.get("breakpoints", []):
+		breakpoints.append(int(bp))
 	nodes = copy.get("nodes", [])
 	connections = copy.get("connections", [])
 	groups = copy.get("groups", [])
+	for collection in [variables, functions, nodes, groups]:
+		for item in collection:
+			item.id = int(item.id)
+			next_id = maxi(next_id, item.id + 1)
+	for edge in connections:
+		edge.from_node = int(edge.from_node)
+		edge.to_node = int(edge.to_node)
+
+static func _is_id(value: Variant) -> bool:
+	return (value is int or value is float) and value >= 1 and value < 9007199254740991 and int(value) == value
+
+static func _is_vector(value: Variant, count: int) -> bool:
+	if not value is Array or value.size() != count:
+		return false
+	for component in value:
+		if not (component is int or component is float) or not is_finite(component):
+			return false
+	return true
+
+## v1 had no functions/breakpoints; v2 had no Designer document. Both migrate in memory.
+static func data_error(data: Dictionary) -> String:
+	var version: Variant = data.get("format_version", 1)
+	if not _is_id(version) or version > FORMAT_VERSION:
+		return "Unsupported logic graph version %s" % str(version)
+	if not data.get("nodes") is Array:
+		return "Expected a logic graph with a nodes array"
+	for key in ["graph_name", "class_name", "base_class", "target_language", "output_path"]:
+		if data.has(key) and not data[key] is String:
+			return "Invalid graph field: " + key
+	if data.has("target_language") and data.target_language not in ["gdscript", "csharp", "cpp"]:
+		return "Unsupported graph target"
+	if not data.get("designer", {}) is Dictionary or not data.get("debug_trace", false) is bool:
+		return "Invalid Designer or debugger document"
+	if not _is_id(data.get("next_id", 1)):
+		return "Invalid next_id"
+	var ids := {}
+	var node_ids := {}
+	for key in ["nodes", "variables", "functions", "groups"]:
+		if not data.get(key, []) is Array:
+			return "Expected an array: " + key
+		for item in data.get(key, []):
+			if not item is Dictionary or not _is_id(item.get("id")):
+				return "Invalid record in " + key
+			var id := int(item.id)
+			if ids.has(id):
+				return "Duplicate record id %d" % id
+			ids[id] = true
+			if key == "nodes":
+				if not item.get("type") is String or item.type.is_empty():
+					return "Missing node type for #%d" % id
+				if not item.get("props", {}) is Dictionary or not item.get("inputs", {}) is Dictionary:
+					return "Invalid properties or inputs for node #%d" % id
+				node_ids[id] = true
+			if key in ["nodes", "groups"] and not _is_vector(item.get("pos"), 2):
+				return "Invalid position for #%d" % id
+			if key == "groups":
+				if not _is_vector(item.get("size", [560, 280]), 2) or not _is_vector(item.get("color", [0.18, 0.34, 0.56, 0.45]), 4):
+					return "Invalid size or color for group #%d" % id
+			if key in ["variables", "functions"] and not item.get("name") is String:
+				return "Missing name for #%d" % id
+	if not data.get("connections", []) is Array or not data.get("breakpoints", []) is Array:
+		return "Invalid connections or breakpoints array"
+	for edge in data.get("connections", []):
+		if not edge is Dictionary:
+			return "Invalid connection"
+		for key in ["from_node", "to_node"]:
+			if not _is_id(edge.get(key)) or not node_ids.has(int(edge[key])):
+				return "Invalid connection endpoint: " + key
+		if not edge.get("from_port") is String or not edge.get("to_port") is String:
+			return "Invalid connection ports"
+	for bp in data.get("breakpoints", []):
+		if not _is_id(bp):
+			return "Invalid breakpoint"
+	return ""
+
+static func _existing_graph_error(text: String) -> String:
+	var json := JSON.new()
+	if json.parse(text) != OK or not json.data is Dictionary:
+		return "Existing file is not a readable logic graph"
+	return data_error(json.data)
+
+func file_entry(path: String) -> Dictionary:
+	return {"path": path, "text": JSON.stringify(to_dict(), "\t"), "guard": _existing_graph_error}
 
 func save_to_file(path: String = "") -> Error:
 	var target := path if not path.is_empty() else source_path
-	if target.is_empty():
-		return ERR_INVALID_PARAMETER
-	source_path = target
-	var dir_path := target.get_base_dir()
-	if not dir_path.is_empty():
-		DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(dir_path))
-	var f := FileAccess.open(target, FileAccess.WRITE)
-	if not f:
-		return FileAccess.get_open_error()
-	f.store_string(JSON.stringify(to_dict(), "\t"))
-	f.close()
-	return OK
+	if not data_error(to_dict()).is_empty():
+		return ERR_INVALID_DATA
+	var err: Error = SafeFiles.write_many([file_entry(target)]).error
+	if err == OK:
+		source_path = target
+	return err
 
 static func load_from_file(path: String) -> RefCounted:
-	var f := FileAccess.open(path, FileAccess.READ)
-	if not f:
+	var file := FileAccess.open(path, FileAccess.READ)
+	if file == null:
 		return null
-	var text := f.get_as_text()
-	f.close()
-	var parsed = JSON.parse_string(text)
-	if not (parsed is Dictionary):
+	var json := JSON.new()
+	var parse_error := json.parse(file.get_as_text())
+	file.close()
+	if parse_error != OK or not json.data is Dictionary or not data_error(json.data).is_empty():
 		return null
 	var script_ref = load("res://addons/nodeforge/core/graph_model.gd")
 	var g = script_ref.new()
 	g.source_path = path
-	g.format_version = int(parsed.get("format_version", FORMAT_VERSION))
-	g.graph_name = str(parsed.get("graph_name", Types.to_pascal_case(path.get_file().get_basename().get_basename())))
-	g.class_name_str = str(parsed.get("class_name", ""))
-	g.base_class = str(parsed.get("base_class", "Node3D"))
-	g.target_language = str(parsed.get("target_language", "gdscript"))
-	g.output_path = str(parsed.get("output_path", "res://scripts/graph_script.gd"))
-	g.next_id = int(parsed.get("next_id", 1))
-	g.debug_trace = bool(parsed.get("debug_trace", false))
-	g.variables = parsed.get("variables", [])
-	g.functions = parsed.get("functions", [])
-	g.breakpoints = []
-	for bp in parsed.get("breakpoints", []):
-		g.breakpoints.append(int(bp))
-	g.nodes = parsed.get("nodes", [])
-	g.connections = parsed.get("connections", [])
-	g.groups = parsed.get("groups", [])
-	var max_id := 0
-	for v in g.variables:
-		max_id = maxi(max_id, int(v.get("id", 0)))
-	for fn in g.functions:
-		max_id = maxi(max_id, int(fn.get("id", 0)))
-	for n in g.nodes:
-		max_id = maxi(max_id, int(n.get("id", 0)))
-	for grp in g.groups:
-		max_id = maxi(max_id, int(grp.get("id", 0)))
-	g.next_id = maxi(g.next_id, max_id + 1)
+	g.graph_name = Types.to_pascal_case(path.get_file().get_basename().get_basename())
+	g.output_path = "res://scripts/graph_script.gd"
+	g.apply_dict(json.data)
 	return g

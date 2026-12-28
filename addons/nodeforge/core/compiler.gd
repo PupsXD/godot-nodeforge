@@ -1,59 +1,108 @@
 @tool
 extends RefCounted
-## Unified compilation facade for NodeForge graphs (GDScript / C# / C++ GDExtension).
+## Unified compilation and transaction facade for NodeForge logic graphs.
 
 const GDCompiler = preload("res://addons/nodeforge/core/compiler_gdscript.gd")
 const CSCompiler = preload("res://addons/nodeforge/core/compiler_csharp.gd")
 const CPPCompiler = preload("res://addons/nodeforge/core/compiler_cpp.gd")
+const Model = preload("res://addons/nodeforge/core/graph_model.gd")
+const Validator = preload("res://addons/nodeforge/core/graph_validator.gd")
+const SafeFiles = preload("res://addons/nodeforge/core/safe_files.gd")
 
 static func compile_graph(graph: RefCounted, override_language: String = "") -> Dictionary:
-	var t0 := Time.get_ticks_usec()
-	var lang := override_language if not override_language.is_empty() else str(graph.target_language)
-	var result: Dictionary
-	match lang:
-		"csharp":
-			result = CSCompiler.new().compile(graph)
-		"cpp":
-			result = CPPCompiler.new().compile(graph)
-		_:
-			result = GDCompiler.new().compile(graph)
+	var start := Time.get_ticks_usec()
+	var lang := override_language
+	var errors: Array[String] = []
+	if graph == null:
+		errors.append("No logic graph to compile")
+	else:
+		if lang.is_empty():
+			lang = str(graph.target_language)
+		var schema_error := Model.data_error(graph.to_dict())
+		if not schema_error.is_empty():
+			errors.append(schema_error)
+		else:
+			for issue in Validator.validate(graph):
+				if issue.severity == "error":
+					errors.append("Node #%s: %s" % [issue.node_id, issue.message])
+			if lang not in ["gdscript", "csharp", "cpp"]:
+				errors.append("Unsupported target language: %s" % lang)
+			elif lang != "gdscript":
+				for node in graph.nodes:
+					if str(node.type).begins_with("designer/"):
+						errors.append("Node #%s (%s) requires the GDScript target" % [node.id, node.type])
+	var result := {"ok": false, "errors": errors, "code": "", "header": ""}
+	if errors.is_empty():
+		match lang:
+			"csharp": result = CSCompiler.new().compile(graph)
+			"cpp": result = CPPCompiler.new().compile(graph)
+			"gdscript": result = GDCompiler.new().compile(graph)
 	result["language"] = lang
-	result["elapsed_ms"] = (Time.get_ticks_usec() - t0) / 1000.0
+	result["elapsed_ms"] = (Time.get_ticks_usec() - start) / 1000.0
 	return result
 
 static func compile_and_write(graph: RefCounted) -> Dictionary:
-	var res := compile_graph(graph)
-	if not res.get("ok", false):
-		res["written"] = false
-		return res
+	return _save(graph, false)
 
-	var out_path := str(graph.output_path)
-	if out_path.is_empty():
-		res["ok"] = false
-		res["errors"].append("Output path is empty")
-		res["written"] = false
-		return res
+## Explicit Save: stage and replace the graph, script, and optional C++ header together.
+static func save_graph(graph: RefCounted) -> Dictionary:
+	return _save(graph, true)
 
-	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(out_path.get_base_dir()))
-	var f := FileAccess.open(out_path, FileAccess.WRITE)
-	if not f:
-		res["ok"] = false
-		res["errors"].append("Cannot write %s" % out_path)
-		res["written"] = false
-		return res
-	f.store_string(str(res["code"]))
-	f.close()
+static func _error(result: Dictionary, message: String) -> Dictionary:
+	result.ok = false
+	result.errors.append(message)
+	return result
 
-	# Also write companion .h file for C++ GDExtension target
-	var hdr := str(res.get("header", ""))
-	if str(res["language"]) == "cpp" and not hdr.is_empty():
-		var h_path := out_path.get_basename() + ".h"
-		var hf := FileAccess.open(h_path, FileAccess.WRITE)
-		if hf:
-			hf.store_string(hdr)
-			hf.close()
-		res["header_path"] = h_path
+static func _save(graph: RefCounted, include_source: bool) -> Dictionary:
+	var result := compile_graph(graph)
+	result["written"] = false
+	if not result.ok:
+		return result
+	var path := str(graph.output_path)
+	var source := str(graph.source_path)
+	if path.strip_edges().is_empty():
+		return _error(result, "Output path is empty")
+	if include_source and source.strip_edges().is_empty():
+		return _error(result, "Graph source path is empty")
+	var ext := str({"cpp": "cpp", "csharp": "cs", "gdscript": "gd"}[result.language])
+	if path.get_extension().to_lower() != ext:
+		return _error(result, "Expected a .%s output path: %s" % [ext, path])
+	if result.language == "gdscript":
+		var candidate := GDScript.new()
+		# Use the actual path for relative dependencies and registered class_name resolution
+		# without replacing or taking over an already loaded editor resource.
+		candidate.set_path_cache(ProjectSettings.localize_path(path))
+		candidate.source_code = result.code
+		var parse_error := candidate.reload()
+		if parse_error != OK:
+			return _error(result, "%s: GDScript reload failed (%s)" % [path, error_string(parse_error)])
+	var guard := _generated_error.bind(source)
+	var entries: Array = [{"path": path, "text": result.code, "guard": guard}]
+	if result.language == "cpp":
+		var header_path := path.get_basename() + ".h"
+		if str(result.header).is_empty():
+			return _error(result, "%s: Compiler produced no C++ header" % header_path)
+		entries.append({"path": header_path, "text": result.header, "guard": guard})
+		result["header_path"] = header_path
+	if include_source:
+		entries.append(graph.file_entry(source))
+	var transaction := SafeFiles.write_many(entries)
+	if transaction.error != OK:
+		return _error(result, transaction.message)
+	result.written = true
+	result["output_path"] = path
+	return result
 
-	res["written"] = true
-	res["output_path"] = out_path
-	return res
+static func _generated_error(text: String, source: String) -> String:
+	# All three legacy emitters wrote this signature on the first line. Old C++
+	# implementations carried source metadata only in the accompanying header.
+	var first := text.get_slice("\n", 0).trim_prefix("\uFEFF").strip_edges()
+	if not (first.begins_with("# Generated by NodeForge ") or first.begins_with("// Generated by NodeForge ")):
+		return "Existing file has no NodeForge generator signature"
+	var meta := text.get_slice("\n", 1).strip_edges()
+	for prefix in ["# @nodeforge_source: ", "// @nodeforge_source: "]:
+		if meta.begins_with(prefix):
+			var owner := meta.trim_prefix(prefix).strip_edges()
+			if not SafeFiles.same_path(owner, source) and FileAccess.file_exists(owner):
+				return "Output belongs to another graph: %s" % owner
+	return ""

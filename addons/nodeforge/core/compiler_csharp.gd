@@ -226,7 +226,12 @@ func _compile_key_event(evt_node: Dictionary) -> void:
 	var next_link: Dictionary = _graph.get_exec_target(nid, "out")
 	if not next_link.is_empty():
 		_emit_exec_chain(int(next_link.to_node), "\t\t\t", stmts, 0)
-	_input_blocks.append("\t\tif (@event.IsActionPressed(%s))\n\t\t{\n%s\n\t\t}" % [JSON.stringify(action), "\n".join(stmts)])
+	var action_name := JSON.stringify(action)
+	var condition := "@event.IsActionPressed(%s)" % action_name
+	if action.to_lower() in ["interact", "use"]:
+		var key := _next_tmp("interactKey")
+		condition = "InputMap.HasAction(%s) ? %s : @event is InputEventKey %s && %s.Pressed && !%s.Echo && %s.Keycode == Key.E" % [action_name, condition, key, key, key, key]
+	_input_blocks.append("\t\tif (%s)\n\t\t{\n%s\n\t\t}" % [condition, "\n".join(stmts)])
 
 func _cs_param_default(ptype: String) -> String:
 	match ptype:
@@ -809,6 +814,47 @@ func _emit_exec_chain(node_id: int, indent: String, out: Array[String], depth: i
 			_add_field("ai_mem", "private Godot.Collections.Dictionary _nfAiMem = new();")
 			out.append("%s_nfAiMem[%s] = %s;" % [indent, mk, _eval_input(node, "value", T.VARIANT)])
 
+		"game/register_sliding_door":
+			var players := str(props.get("target_group", "player"))
+			var registration := """SetMeta("_nf_door_closed", Position);
+SetMeta("_nf_door_radius", Mathf.Max(0f, %s));
+SetMeta("_nf_door_players", %s);
+AddToGroup(%s);""" % [_eval_input(node, "radius", T.FLOAT), JSON.stringify(players), JSON.stringify("_nf_doors_" + players)]
+			out.append(registration.indent(indent))
+		"game/toggle_nearest_door":
+			_add_field("door_open", "private bool _nfDoorOpen;")
+			_add_field("door_slide", "private Tween _nfDoorSlide;")
+			var interaction := """if (HasMeta("_nf_door_players"))
+{
+	string players = (string)GetMeta("_nf_door_players");
+	Node3D nearest = null;
+	float best = float.PositiveInfinity;
+	var actors = GetTree().GetNodesInGroup(players);
+	foreach (var item in GetTree().GetNodesInGroup("_nf_doors_" + players))
+	{
+		if (item is not Node3D door || door.IsQueuedForDeletion() || !door.CanProcess() || door.GetViewport() != GetViewport()) continue;
+		var anchor = door.GetMeta("_nf_door_closed").AsVector3();
+		var parent = door.GetParentNode3D();
+		if (parent != null && !door.TopLevel) anchor = parent.ToGlobal(anchor);
+		float radius = door.GetMeta("_nf_door_radius").AsSingle();
+		foreach (var member in actors)
+		{
+			if (member is not Node3D actor || actor.IsQueuedForDeletion() || actor.GetViewport() != GetViewport()) continue;
+			float distance = anchor.DistanceSquaredTo(actor.GlobalPosition);
+			if (distance <= radius * radius && distance < best) { best = distance; nearest = door; }
+		}
+	}
+	if (nearest == this)
+	{
+		_nfDoorOpen = !_nfDoorOpen;
+		_nfDoorSlide?.Kill();
+		var target = GetMeta("_nf_door_closed").AsVector3();
+		if (_nfDoorOpen) target += %s;
+		_nfDoorSlide = CreateTween().SetTrans(Tween.TransitionType.Sine).SetEase(Tween.EaseType.InOut);
+		_nfDoorSlide.TweenProperty(this, "position", target, Mathf.Max(0.02f, %s));
+	}
+}""" % [_eval_input(node, "offset", T.VEC3), _eval_input(node, "duration", T.FLOAT)]
+			out.append(interaction.indent(indent))
 		"game/pickup_when_near":
 			var grp := str(props.get("target_group", "player"))
 			var rad := _eval_input(node, "radius", T.FLOAT)
@@ -1309,7 +1355,14 @@ func _emit_exec_chain(node_id: int, indent: String, out: Array[String], depth: i
 			var sec := str(props.get("section", "player"))
 			var key_s := str(props.get("key", "high_score"))
 			var t_cf := _next_tmp("cfg")
-			out.append("%s{ var %s = new ConfigFile(); %s.Load(\"user://savegame.cfg\"); %s.SetValue(%s, %s, %s); %s.Save(\"user://savegame.cfg\"); }" % [indent, t_cf, t_cf, t_cf, JSON.stringify(sec), JSON.stringify(key_s), _eval_input(node, "value", T.VARIANT), t_cf])
+			var save_status := _next_tmp("save_status")
+			out.append("%susing var %s = new ConfigFile();" % [indent, t_cf])
+			out.append("%svar %s = %s.Load(\"user://savegame.cfg\");" % [indent, save_status, t_cf])
+			out.append("%sif (%s == Error.Ok || %s == Error.FileNotFound) {" % [indent, save_status, save_status])
+			out.append("%s\t%s.SetValue(%s, %s, %s);" % [indent, t_cf, JSON.stringify(sec), JSON.stringify(key_s), _eval_input(node, "value", T.VARIANT)])
+			out.append("%s\t%s = %s.Save(\"user://savegame.cfg\");" % [indent, save_status, t_cf])
+			out.append("%s}" % indent)
+			_exec_outputs["%d.ok" % node_id] = "(%s == Error.Ok)" % save_status
 		"fn/return":
 			if bool(props.get("has_value", true)) and _current_fn_return_type != "void":
 				out.append("%sreturn %s;" % [indent, _eval_input(node, "value", _current_fn_return_type)])

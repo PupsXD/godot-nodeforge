@@ -509,6 +509,14 @@ static func get_static_defs() -> Dictionary:
 		"ai memory blackboard recall get last seen pos")
 
 	# --- GAMEPLAY ---
+	_reg(d, "game/register_sliding_door", "Register Sliding Door", "Gameplay", "exec",
+		[_pin("in", "", T.EXEC), _pin("radius", "Interaction Radius", T.FLOAT, 3.0)],
+		[_pin("out", "", T.EXEC)], [_prop("target_group", "Player Group", "string", "player")], C_GAME,
+		"Run on Ready to remember this door's closed position and interaction radius.", "door proximity interaction register")
+	_reg(d, "game/toggle_nearest_door", "Toggle Nearest Sliding Door", "Gameplay", "exec",
+		[_pin("in", "", T.EXEC), _pin("offset", "Opening Offset", T.VEC3, [0.0, 3.2, 0.0]), _pin("duration", "Duration", T.FLOAT, 0.65)],
+		[_pin("out", "", T.EXEC)], [], C_GAME,
+		"Toggles this door if its doorway is closest to a player in range. A second press reverses the slide.", "door toggle interact tween nearest")
 	_reg(d, "game/pickup_when_near", "Pickup: When Player Near", "Gameplay", "exec",
 		[
 			_pin("in", "", T.EXEC),
@@ -1252,7 +1260,7 @@ static func get_static_defs() -> Dictionary:
 		"slowmo slow motion time scale pause hitstop bullet time", true, "SMART BLOCK")
 	_reg(d, "scene/save_value", "Save Game Data (Disk)", "Scene", "exec",
 		[_pin("in", "", T.EXEC), _pin("value", "Value", T.VARIANT, 0)],
-		[_pin("out", "", T.EXEC)],
+		[_pin("out", "", T.EXEC), _pin("ok", "Saved?", T.BOOL)],
 		[_prop("section", "Category", "string", "player"), _prop("key", "Key Name", "string", "high_score")], C_UTIL,
 		"Saves any number, text, or bool permanently to user://savegame.cfg!",
 		"save disk configfile persist high score checkpoint data", true, "SMART BLOCK")

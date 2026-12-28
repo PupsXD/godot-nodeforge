@@ -235,7 +235,15 @@ func _compile_key_event(evt_node: Dictionary) -> void:
 	var next_link: Dictionary = _graph.get_exec_target(nid, "out")
 	if not next_link.is_empty():
 		_emit_exec_chain(int(next_link.to_node), "\t\t", stmts, 0)
-	_input_blocks.append("\tif (event->is_action_pressed(%s)) {\n%s\n\t}" % [JSON.stringify(action), "\n".join(stmts)])
+	var action_name := JSON.stringify(action)
+	var condition := "event->is_action_pressed(%s)" % action_name
+	if action.to_lower() in ["interact", "use"]:
+		_add_include("godot_cpp/classes/input_map.hpp")
+		_add_include("godot_cpp/classes/input_event_key.hpp")
+		var key := _next_tmp("interact_key")
+		_input_blocks.append("\tRef<InputEventKey> %s = event;" % key)
+		condition = "InputMap::get_singleton()->has_action(%s) ? %s : %s.is_valid() && %s->is_pressed() && !%s->is_echo() && %s->get_keycode() == KEY_E" % [action_name, condition, key, key, key, key]
+	_input_blocks.append("\tif (%s) {\n%s\n\t}" % [condition, "\n".join(stmts)])
 
 func _cpp_param_decl(ptype: String, pname: String) -> String:
 	var ct := T.cpp_type(ptype)
@@ -808,6 +816,49 @@ func _emit_exec_chain(node_id: int, indent: String, out: Array[String], depth: i
 			_add_field("ai_mem", "godot::Dictionary _nf_ai_mem;")
 			out.append("%s_nf_ai_mem[%s] = %s;" % [indent, mk, _eval_input(node, "value", T.VARIANT)])
 
+		"game/register_sliding_door":
+			var players := str(props.get("target_group", "player"))
+			var registration := """set_meta("_nf_door_closed", get_position());
+set_meta("_nf_door_radius", Math::max(0.0, (double)(%s)));
+set_meta("_nf_door_players", %s);
+add_to_group(%s);""" % [_eval_input(node, "radius", T.FLOAT), JSON.stringify(players), JSON.stringify("_nf_doors_" + players)]
+			out.append(registration.indent(indent))
+		"game/toggle_nearest_door":
+			_add_include("godot_cpp/classes/tween.hpp")
+			_add_include("godot_cpp/classes/property_tweener.hpp")
+			_add_field("door_open", "bool _nf_door_open = false;")
+			_add_field("door_slide", "godot::Ref<godot::Tween> _nf_door_slide;")
+			var interaction := """if (has_meta("_nf_door_players")) {
+	String players = get_meta("_nf_door_players");
+	Node3D *nearest = nullptr;
+	double best = INFINITY;
+	TypedArray<Node> actors = get_tree()->get_nodes_in_group(players);
+	TypedArray<Node> doors = get_tree()->get_nodes_in_group(String("_nf_doors_") + players);
+	for (int i = 0; i < doors.size(); ++i) {
+		Node3D *door = Object::cast_to<Node3D>(doors[i]);
+		if (!door || door->is_queued_for_deletion() || !door->can_process() || door->get_viewport() != get_viewport()) continue;
+		Vector3 anchor = door->get_meta("_nf_door_closed");
+		Node3D *parent = door->get_parent_node_3d();
+		if (parent && !door->is_set_as_top_level()) anchor = parent->to_global(anchor);
+		double radius = door->get_meta("_nf_door_radius");
+		for (int j = 0; j < actors.size(); ++j) {
+			Node3D *actor = Object::cast_to<Node3D>(actors[j]);
+			if (!actor || actor->is_queued_for_deletion() || actor->get_viewport() != get_viewport()) continue;
+			double distance = anchor.distance_squared_to(actor->get_global_position());
+			if (distance <= radius * radius && distance < best) { best = distance; nearest = door; }
+		}
+	}
+	if (nearest == this) {
+		_nf_door_open = !_nf_door_open;
+		if (_nf_door_slide.is_valid()) _nf_door_slide->kill();
+		Vector3 target = get_meta("_nf_door_closed");
+		if (_nf_door_open) target += %s;
+		_nf_door_slide = create_tween();
+		_nf_door_slide->set_trans(Tween::TRANS_SINE)->set_ease(Tween::EASE_IN_OUT);
+		_nf_door_slide->tween_property(this, "position", target, Math::max(0.02, (double)(%s)));
+	}
+}""" % [_eval_input(node, "offset", T.VEC3), _eval_input(node, "duration", T.FLOAT)]
+			out.append(interaction.indent(indent))
 		"game/pickup_when_near":
 			var grp := str(props.get("target_group", "player"))
 			var rad := _eval_input(node, "radius", T.FLOAT)
@@ -1315,7 +1366,14 @@ func _emit_exec_chain(node_id: int, indent: String, out: Array[String], depth: i
 		"scene/save_value":
 			_add_include("godot_cpp/classes/config_file.hpp")
 			var t_cf := _next_tmp("cfg")
-			out.append("%s{ Ref<ConfigFile> %s; %s.instantiate(); %s->load(\"user://savegame.cfg\"); %s->set_value(%s, %s, %s); %s->save(\"user://savegame.cfg\"); }" % [indent, t_cf, t_cf, t_cf, t_cf, JSON.stringify(str(props.get("section", "player"))), JSON.stringify(str(props.get("key", "high_score"))), _eval_input(node, "value", T.VARIANT), t_cf])
+			var save_status := _next_tmp("save_status")
+			out.append("%sRef<ConfigFile> %s; %s.instantiate();" % [indent, t_cf, t_cf])
+			out.append("%sError %s = %s->load(\"user://savegame.cfg\");" % [indent, save_status, t_cf])
+			out.append("%sif (%s == OK || %s == ERR_FILE_NOT_FOUND) {" % [indent, save_status, save_status])
+			out.append("%s\t%s->set_value(%s, %s, %s);" % [indent, t_cf, JSON.stringify(str(props.get("section", "player"))), JSON.stringify(str(props.get("key", "high_score"))), _eval_input(node, "value", T.VARIANT)])
+			out.append("%s\t%s = %s->save(\"user://savegame.cfg\");" % [indent, save_status, t_cf])
+			out.append("%s}" % indent)
+			_exec_outputs["%d.ok" % node_id] = "(%s == OK)" % save_status
 		"fn/return":
 			if bool(props.get("has_value", true)) and _current_fn_return_type != "void":
 				out.append("%sreturn %s;" % [indent, _eval_input(node, "value", _current_fn_return_type)])
