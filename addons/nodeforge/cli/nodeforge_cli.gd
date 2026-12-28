@@ -47,6 +47,8 @@ func _process(_delta: float) -> bool:
 				_render_meta["ok"] = false
 				_render_meta["error"] = "Viewport capture returned null image (ensure Godot ran without --headless)."
 			_write_json(_render_resp_path, _render_meta)
+			for c in root.get_children():
+				c.free()
 			quit(0 if bool(_render_meta.get("ok", false)) else 1)
 	return false
 
@@ -531,14 +533,7 @@ func _act_shader_create(params: Dictionary) -> Dictionary:
 		var sm := ShaderMaterial.new()
 		var loaded_sh := ResourceLoader.load(str(m.output_path), "", ResourceLoader.CACHE_MODE_REPLACE) as Shader
 		sm.shader = loaded_sh if loaded_sh else sh
-		for u in m.uniforms:
-			var un := ST.sanitize_ident(str(u.get("name", "")))
-			var ut := str(u.get("type", ST.FLOAT))
-			var dv = u.get("default")
-			if ut == ST.COLOR and dv is Array and dv.size() >= 3:
-				sm.set_shader_parameter(un, Color(float(dv[0]), float(dv[1]), float(dv[2]), float(dv[3]) if dv.size() >= 4 else 1.0))
-			elif ut == ST.FLOAT:
-				sm.set_shader_parameter(un, float(dv) if dv != null else 0.5)
+		_apply_shader_uniforms(sm, m.uniforms)
 		tres_path = str(m.output_path).get_basename() + ".tres"
 		ResourceSaver.save(sm, tres_path)
 
@@ -553,6 +548,27 @@ func _act_shader_create(params: Dictionary) -> Dictionary:
 		"errors": res.get("errors", []),
 		"code": str(res.get("code", "")),
 	}
+
+func _apply_shader_uniforms(sm: ShaderMaterial, uniforms: Array) -> void:
+	for u in uniforms:
+		var un := ST.sanitize_ident(str(u.get("name", "")))
+		var ut := str(u.get("type", ST.FLOAT))
+		var dv = u.get("default")
+		match ut:
+			ST.COLOR:
+				if dv is Array and dv.size() >= 3:
+					sm.set_shader_parameter(un, Color(float(dv[0]), float(dv[1]), float(dv[2]), float(dv[3]) if dv.size() >= 4 else 1.0))
+			ST.FLOAT:
+				sm.set_shader_parameter(un, float(dv) if dv != null else 0.5)
+			ST.VEC2:
+				if dv is Array and dv.size() >= 2:
+					sm.set_shader_parameter(un, Vector2(float(dv[0]), float(dv[1])))
+			ST.VEC3:
+				if dv is Array and dv.size() >= 3:
+					sm.set_shader_parameter(un, Vector3(float(dv[0]), float(dv[1]), float(dv[2])))
+			ST.TEX2D:
+				if dv is String and (dv as String).begins_with("res://") and ResourceLoader.exists(dv):
+					sm.set_shader_parameter(un, ResourceLoader.load(dv))
 
 # --- 9. VFX CREATE ---
 func _act_vfx_create(params: Dictionary) -> Dictionary:
@@ -595,7 +611,9 @@ func _act_scene_wire(params: Dictionary) -> Dictionary:
 			"navmesh_floor": qres = QuickTools.drop_proto_navmesh_floor(null, sroot)
 			"player_camera_rig": qres = QuickTools.drop_player_and_camera_rig(null, sroot)
 			"shader_gallery": qres = QuickTools.drop_shader_showcase_gallery(null, sroot)
-			_: return {"ok": false, "error": "Unknown quick_setup tool_id: " + tool_id}
+			_:
+				sroot.free()
+				return {"ok": false, "error": "Unknown quick_setup tool_id: " + tool_id}
 		var packed := PackedScene.new()
 		packed.pack(sroot)
 		ResourceSaver.save(packed, scene_path)
@@ -720,14 +738,7 @@ func _start_render_preview(params: Dictionary, resp_path: String) -> void:
 
 	var sh := Shader.new(); sh.code = sh_code
 	var mat := ShaderMaterial.new(); mat.shader = sh
-	for u in uniforms:
-		var un := ST.sanitize_ident(str(u.get("name", "")))
-		var ut := str(u.get("type", ST.FLOAT))
-		var dv = u.get("default")
-		if ut == ST.COLOR and dv is Array and dv.size() >= 3:
-			mat.set_shader_parameter(un, Color(float(dv[0]), float(dv[1]), float(dv[2]), float(dv[3]) if dv.size() >= 4 else 1.0))
-		elif ut == ST.FLOAT:
-			mat.set_shader_parameter(un, float(dv) if dv != null else 0.5)
+	_apply_shader_uniforms(mat, uniforms)
 
 	_build_shader_preview_scene(mat, smode)
 	_render_meta = {"asset_path": target_path, "mode": smode}

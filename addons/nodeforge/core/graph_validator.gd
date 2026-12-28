@@ -90,7 +90,8 @@ static func validate(graph: RefCounted) -> Array:
 						})
 					break
 
-	if not has_event and not graph.nodes.is_empty() and base_cls != "Resource":
+	var is_res_graph := (base_cls == "Resource" or (ClassDB.class_exists(base_cls) and ClassDB.is_parent_class(base_cls, "Resource")))
+	if not has_event and not graph.nodes.is_empty() and not is_res_graph:
 		issues.append({
 			"severity": "warning",
 			"node_id": -1,
@@ -127,12 +128,18 @@ static func _required_base_class(ntype: String) -> String:
 	match ntype:
 		"move/wasd_character", "ai/nav_chase", "ai/nav_patrol", "body3d/get_velocity", "body3d/set_velocity", "body3d/is_on_floor", "body3d/move_and_slide":
 			return "CharacterBody3D"
-		"move/topdown_2d_wasd":
+		"move/topdown_2d_wasd", "move/platformer_2d", "body2d/get_velocity", "body2d/set_velocity", "body2d/is_on_floor", "body2d/move_and_slide":
 			return "CharacterBody2D"
 		"cam/camera2d_follow":
 			return "Camera2D"
 		"cam/third_person_orbit", "cam/smooth_follow", "cam/first_person_look", "cam/make_current", "cam/fov_kick":
 			return "Camera3D"
+		"rigid3d/apply_impulse", "rigid3d/apply_force":
+			return "RigidBody3D"
+		"light3d/set_color", "light3d/set_energy":
+			return "Light3D"
+		"node2d/get_position", "node2d/set_position", "node2d/rotate", "node2d/look_at_mouse", "phys2d/raycast":
+			return "Node2D"
 		"cam/look_at_target", "move/float_bob", "game/pickup_when_near", "node3d/get_position", "node3d/set_position", "node3d/get_global_position", "node3d/get_rotation_y", "node3d/set_rotation_y", "node3d/rotate_y", "node3d/rotate_x", "node3d/translate":
 			return "Node3D"
 	return ""

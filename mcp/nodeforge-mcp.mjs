@@ -67,34 +67,44 @@ function runGodotCli(projectPath, action, params, gpuRender = false) {
 
     let stdout = "";
     let stderr = "";
+    let outLog = "";
+    let errLog = "";
     let child;
     if (gpuRender && process.platform === "win32") {
-      const outLog = path.join(tmpDir, `out_${id}.log`);
-      const errLog = path.join(tmpDir, `err_${id}.log`);
+      outLog = path.join(tmpDir, `out_${id}.log`);
+      errLog = path.join(tmpDir, `err_${id}.log`);
       const esc = (s) => `'${String(s).replace(/'/g, "''")}'`;
       const argList = args.map(esc).join(",");
       const psCmd = `$p = Start-Process -FilePath ${esc(godotBin)} -ArgumentList @(${argList}) -WindowStyle Minimized -Wait -PassThru -RedirectStandardOutput ${esc(outLog)} -RedirectStandardError ${esc(errLog)}; exit $p.ExitCode`;
       child = spawn("powershell.exe", ["-NoProfile", "-Command", psCmd], { windowsHide: true });
-      child.on("close", () => {
-        if (fs.existsSync(outLog)) { stdout = fs.readFileSync(outLog, "utf8"); try { fs.unlinkSync(outLog); } catch {} }
-        if (fs.existsSync(errLog)) { stderr = fs.readFileSync(errLog, "utf8"); try { fs.unlinkSync(errLog); } catch {} }
-      });
     } else {
       child = spawn(godotBin, args, { windowsHide: true });
       child.stdout.on("data", (d) => { stdout += d.toString(); });
       child.stderr.on("data", (d) => { stderr += d.toString(); });
     }
+    const cleanupLogs = () => {
+      if (outLog && fs.existsSync(outLog)) { stdout = fs.readFileSync(outLog, "utf8"); try { fs.unlinkSync(outLog); } catch {} }
+      if (errLog && fs.existsSync(errLog)) { stderr = fs.readFileSync(errLog, "utf8"); try { fs.unlinkSync(errLog); } catch {} }
+    };
     const timer = setTimeout(() => {
-      try { child.kill(); } catch {}
+      try {
+        if (process.platform === "win32" && child.pid) {
+          spawn("taskkill", ["/T", "/F", "/PID", String(child.pid)], { windowsHide: true });
+        } else {
+          child.kill();
+        }
+      } catch {}
     }, gpuRender ? 60000 : 30000);
 
     child.on("error", (err) => {
       clearTimeout(timer);
+      cleanupLogs();
       try { fs.unlinkSync(reqPath); } catch {}
       resolve({ ok: false, error: `Failed to launch Godot (${godotBin}): ${err.message}` });
     });
     child.on("close", (code) => {
       clearTimeout(timer);
+      cleanupLogs();
       let payload = null;
       if (fs.existsSync(respPath)) {
         try { payload = JSON.parse(fs.readFileSync(respPath, "utf8")); } catch {}
@@ -380,26 +390,34 @@ process.stdin.on("data", (chunk) => {
   buf = Buffer.concat([buf, chunk]);
   while (buf.length > 0) {
     const str = buf.toString("utf8");
-    if (str.startsWith("Content-Length:")) {
+    if (/^\s*content-length\s*:/i.test(str)) {
       useContentLength = true;
       const hdrEnd = buf.indexOf("\r\n\r\n");
       if (hdrEnd === -1) break;
       const header = buf.slice(0, hdrEnd).toString("utf8");
-      const m = /Content-Length:\s*(\d+)/i.exec(header);
+      const m = /content-length\s*:\s*(\d+)/i.exec(header);
       if (!m) { buf = Buffer.alloc(0); break; }
       const len = parseInt(m[1], 10);
       const bodyStart = hdrEnd + 4;
       if (buf.length < bodyStart + len) break;
       const body = buf.slice(bodyStart, bodyStart + len).toString("utf8");
       buf = buf.slice(bodyStart + len);
-      try { handleRequest(JSON.parse(body)); } catch {}
+      try {
+        handleRequest(JSON.parse(body));
+      } catch (e) {
+        sendMessage({ jsonrpc: "2.0", id: null, error: { code: -32700, message: `Parse error: ${e.message}` } });
+      }
     } else {
       const nl = buf.indexOf("\n");
       if (nl === -1) break;
       const line = buf.slice(0, nl).toString("utf8").trim();
       buf = buf.slice(nl + 1);
       if (!line) continue;
-      try { handleRequest(JSON.parse(line)); } catch {}
+      try {
+        handleRequest(JSON.parse(line));
+      } catch (e) {
+        sendMessage({ jsonrpc: "2.0", id: null, error: { code: -32700, message: `Parse error: ${e.message}` } });
+      }
     }
   }
 });

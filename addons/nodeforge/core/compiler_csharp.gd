@@ -941,13 +941,40 @@ func _emit_exec_chain(node_id: int, indent: String, out: Array[String], depth: i
 	if not next_link.is_empty():
 		_emit_exec_chain(int(next_link.to_node), indent, out, depth + 1)
 
+func _get_output_port_type(node_id: int, port_name: String) -> String:
+	var n: Dictionary = _graph.find_node(node_id)
+	if n.is_empty(): return T.VARIANT
+	var ntype := str(n.get("type", ""))
+	if ntype == "var/get" or ntype == "var/set":
+		var vdef: Dictionary = _graph.find_variable(str(n.get("props", {}).get("var_name", "")))
+		return str(vdef.get("type", T.VARIANT))
+	if ntype == "util/reroute":
+		var rc: Dictionary = _graph.get_input_connection(node_id, "in")
+		return _get_output_port_type(int(rc.from_node), str(rc.from_port)) if not rc.is_empty() else T.VARIANT
+	var def := Registry.get_def(ntype, str(_graph.base_class))
+	for op in def.get("outputs", []):
+		if str(op.name) == port_name:
+			return str(op.get("type", T.VARIANT))
+	return T.VARIANT
+
 func _eval_input(node: Dictionary, pin_name: String, expected_type: String) -> String:
 	var nid := int(node.get("id", 0))
 	var conn: Dictionary = _graph.get_input_connection(nid, pin_name)
 	if not conn.is_empty():
 		var expr := _eval_output(int(conn.from_node), str(conn.from_port), 0)
-		if expected_type == T.STRING and not expr.begins_with("\""):
+		var src_type := _get_output_port_type(int(conn.from_node), str(conn.from_port))
+		if expected_type == T.STRING and src_type != T.STRING and not expr.begins_with("\""):
 			return "(%s).ToString()" % expr
+		if src_type == T.VARIANT:
+			match expected_type:
+				T.FLOAT: return "(float)(%s)" % expr
+				T.INT: return "(int)(%s)" % expr
+				T.BOOL: return "(bool)(%s)" % expr
+				T.VEC2: return "(Vector2)(%s)" % expr
+				T.VEC3: return "(Vector3)(%s)" % expr
+				T.COLOR: return "(Color)(%s)" % expr
+		elif expected_type == T.INT and src_type == T.FLOAT:
+			return "(int)(%s)" % expr
 		return expr
 	var inputs: Dictionary = node.get("inputs", {})
 	if inputs.has(pin_name):
@@ -1117,6 +1144,7 @@ func _format_literal(val: Variant, type_name: String) -> String:
 			return "Colors.White"
 		T.ARRAY: return "new Godot.Collections.Array()"
 		T.DICT: return "new Godot.Collections.Dictionary()"
+		T.NODE: return "null"
 		T.RESOURCE, T.PACKED_SCENE, T.TEXTURE2D, T.AUDIO_STREAM, T.MATERIAL: return "null"
 		_:
 			if val is bool: return "true" if val else "false"

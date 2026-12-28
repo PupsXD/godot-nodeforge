@@ -1381,6 +1381,10 @@ func _sync_resource_buttons() -> void:
 func create_resource_tres_asset() -> Dictionary:
 	if not current_graph:
 		return {"ok": false}
+	if str(current_graph.target_language) != "gdscript":
+		_status_label.text = ".tres creation requires GDScript target (switch in ⚙ Settings)"
+		_status_label.add_theme_color_override("font_color", Color(1.0, 0.78, 0.35))
+		return {"ok": false}
 	save_and_compile_current()
 	var scr := ResourceLoader.load(str(current_graph.output_path), "", ResourceLoader.CACHE_MODE_REPLACE)
 	if scr == null or not (scr is Script):
@@ -1427,7 +1431,11 @@ func attach_to_selected_scene_node() -> void:
 	if target_node == null:
 		return
 	var req_cls := str(current_graph.base_class)
-	if not ClassDB.is_parent_class(target_node.get_class(), req_cls) and target_node.get_class() != req_cls:
+	if req_cls == "Resource" or (ClassDB.class_exists(req_cls) and ClassDB.is_parent_class(req_cls, "Resource")):
+		_status_label.text = "Resource scripts cannot be attached to Scene Nodes — use '+ Create .tres' instead!"
+		_status_label.add_theme_color_override("font_color", Color(1.0, 0.78, 0.35))
+		return
+	if ClassDB.class_exists(req_cls) and not ClassDB.is_parent_class(target_node.get_class(), req_cls) and target_node.get_class() != req_cls:
 		_status_label.text = "Cannot attach '%s' graph to '%s' (%s)" % [req_cls, target_node.name, target_node.get_class()]
 		_status_label.add_theme_color_override("font_color", Color(1.0, 0.42, 0.42))
 		return

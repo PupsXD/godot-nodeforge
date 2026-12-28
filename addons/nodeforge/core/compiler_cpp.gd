@@ -494,6 +494,7 @@ func _emit_exec_chain(node_id: int, indent: String, out: Array[String], depth: i
 		"scene/spawn_scene":
 			_add_include("godot_cpp/classes/packed_scene.hpp")
 			_add_include("godot_cpp/classes/resource_loader.hpp")
+			_add_include("godot_cpp/classes/window.hpp")
 			var spath := str(props.get("scene_path", ""))
 			var t_inst := _next_tmp("inst")
 			var t_pk := _next_tmp("pk")
@@ -528,6 +529,7 @@ func _emit_exec_chain(node_id: int, indent: String, out: Array[String], depth: i
 		"fx/spawn_vfx":
 			_add_include("godot_cpp/classes/packed_scene.hpp")
 			_add_include("godot_cpp/classes/resource_loader.hpp")
+			_add_include("godot_cpp/classes/window.hpp")
 			_add_include("godot_cpp/classes/gpu_particles3d.hpp")
 			var vpath := str(props.get("vfx_path", "res://vfx/loot_pop_vfx.tscn")).strip_edges()
 			if not vpath.is_empty():
@@ -650,6 +652,7 @@ func _emit_exec_chain(node_id: int, indent: String, out: Array[String], depth: i
 			_add_include("godot_cpp/classes/audio_stream_player3d.hpp")
 			_add_include("godot_cpp/classes/audio_stream.hpp")
 			_add_include("godot_cpp/classes/resource_loader.hpp")
+			_add_include("godot_cpp/classes/window.hpp")
 			var spath := str(props.get("sound_path", "")).strip_edges()
 			var use_self := bool(props.get("use_self_pos", true))
 			if not spath.is_empty():
@@ -884,6 +887,7 @@ func _emit_exec_chain(node_id: int, indent: String, out: Array[String], depth: i
 			out.append("%s{ Ref<Resource> %s = %s; if (%s.is_valid()) %s->set(%s, %s); }" % [indent, tr, _eval_input(node, "resource", T.RESOURCE), tr, tr, JSON.stringify(str(props.get("prop_name", "damage"))), _eval_input(node, "value", T.VARIANT)])
 		"scene/spawn_packed":
 			_add_include("godot_cpp/classes/packed_scene.hpp")
+			_add_include("godot_cpp/classes/window.hpp")
 			var tps := _next_tmp("ps"); var tsp := _next_tmp("sp"); var tsp3 := _next_tmp("sp3")
 			out.append("%sNode* %s = nullptr; Ref<PackedScene> %s = %s;" % [indent, tsp, tps, _eval_input(node, "scene", T.PACKED_SCENE)])
 			out.append("%sif (%s.is_valid()) { %s = %s->instantiate(); if (%s) { (get_tree()->get_current_scene() ? get_tree()->get_current_scene() : (Node*)get_tree()->get_root())->add_child(%s); if (auto* %s = Object::cast_to<Node3D>(%s)) %s->set_global_position(%s); } }" % [indent, tps, tsp, tps, tsp, tsp, tsp3, tsp, tsp3, _eval_input(node, "pos", T.VEC3)])
@@ -964,11 +968,37 @@ func _emit_exec_chain(node_id: int, indent: String, out: Array[String], depth: i
 	if not next_link.is_empty():
 		_emit_exec_chain(int(next_link.to_node), indent, out, depth + 1)
 
+func _get_output_port_type(node_id: int, port_name: String) -> String:
+	var n: Dictionary = _graph.find_node(node_id)
+	if n.is_empty(): return T.VARIANT
+	var ntype := str(n.get("type", ""))
+	if ntype == "var/get" or ntype == "var/set":
+		var vdef: Dictionary = _graph.find_variable(str(n.get("props", {}).get("var_name", "")))
+		return str(vdef.get("type", T.VARIANT))
+	if ntype == "util/reroute":
+		var rc: Dictionary = _graph.get_input_connection(node_id, "in")
+		return _get_output_port_type(int(rc.from_node), str(rc.from_port)) if not rc.is_empty() else T.VARIANT
+	var def := Registry.get_def(ntype, str(_graph.base_class))
+	for op in def.get("outputs", []):
+		if str(op.name) == port_name:
+			return str(op.get("type", T.VARIANT))
+	return T.VARIANT
+
 func _eval_input(node: Dictionary, pin_name: String, expected_type: String) -> String:
 	var nid := int(node.get("id", 0))
 	var conn: Dictionary = _graph.get_input_connection(nid, pin_name)
 	if not conn.is_empty():
-		return _eval_output(int(conn.from_node), str(conn.from_port), 0)
+		var expr := _eval_output(int(conn.from_node), str(conn.from_port), 0)
+		var src_type := _get_output_port_type(int(conn.from_node), str(conn.from_port))
+		if src_type == T.VARIANT:
+			match expected_type:
+				T.FLOAT: return "(double)(%s)" % expr
+				T.INT: return "(int64_t)(%s)" % expr
+				T.BOOL: return "(bool)(%s)" % expr
+				T.STRING: return "godot::String(%s)" % expr
+		elif expected_type == T.INT and src_type == T.FLOAT:
+			return "(int64_t)(%s)" % expr
+		return expr
 	var inputs: Dictionary = node.get("inputs", {})
 	if inputs.has(pin_name):
 		return _format_literal(inputs[pin_name], expected_type)
@@ -1145,6 +1175,7 @@ func _format_literal(val: Variant, type_name: String) -> String:
 			return "godot::Color(1.0f, 1.0f, 1.0f, 1.0f)"
 		T.ARRAY: return "godot::Array()"
 		T.DICT: return "godot::Dictionary()"
+		T.NODE: return "nullptr"
 		T.RESOURCE: return "godot::Ref<godot::Resource>()"
 		T.PACKED_SCENE: return "godot::Ref<godot::PackedScene>()"
 		T.TEXTURE2D: return "godot::Ref<godot::Texture2D>()"

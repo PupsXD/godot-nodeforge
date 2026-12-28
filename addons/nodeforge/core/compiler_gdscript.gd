@@ -1275,8 +1275,10 @@ func _emit_exec_chain(node_id: int, indent: String, out: Array[String], depth: i
 			var mth := str(props.get("method", "take_damage"))
 			var tgt_e := _eval_input(node, "target", T.NODE)
 			var arg_e := _eval_input(node, "arg", T.VARIANT)
+			var t_cnv := _next_tmp("cnv")
 			var t_cn := _next_tmp("cn")
-			out.append("%svar %s := (%s) as Node" % [indent, t_cn, tgt_e])
+			out.append("%svar %s: Variant = %s" % [indent, t_cnv, tgt_e])
+			out.append("%svar %s: Node = (%s as Node) if %s is Node else null" % [indent, t_cn, t_cnv, t_cnv])
 			out.append("%sif %s != null and %s.has_method(%s): %s.call(%s, %s)" % [indent, t_cn, t_cn, JSON.stringify(mth), t_cn, JSON.stringify(mth), arg_e])
 		"scene/emit_signal":
 			var sname := T.sanitize_ident(str(props.get("signal_name", "on_triggered")), "on_triggered")
@@ -1418,7 +1420,8 @@ func _eval_output(node_id: int, port_name: String, depth: int) -> String:
 		"str/concat": return "(str(%s) + str(%s))" % [_eval_input(node, "a", T.STRING), _eval_input(node, "b", T.STRING)]
 		"scene/is_in_group":
 			var t_e := _eval_input(node, "target", T.NODE)
-			return "(%s != null and (%s as Node).is_in_group(%s))" % [t_e, t_e, JSON.stringify(str(props.get("group", "player")))]
+			if t_e == "null": return "false"
+			return "((%s is Node) and (%s as Node).is_in_group(%s))" % [t_e, t_e, JSON.stringify(str(props.get("group", "player")))]
 		"scene/load_value":
 			_need_load_helper = true
 			return "_nf_load_cfg(%s, %s, %s)" % [JSON.stringify(str(props.get("section", "player"))), JSON.stringify(str(props.get("key", "high_score"))), _eval_input(node, "fallback", T.VARIANT)]
@@ -1475,6 +1478,7 @@ func _eval_output(node_id: int, port_name: String, depth: int) -> String:
 			return "(ResourceLoader.load(str(%s)) if ResourceLoader.exists(str(%s)) else null)" % [p, p]
 		"res/duplicate":
 			var r := _eval_input(node, "resource", T.RESOURCE)
+			if r == "null": return "null"
 			var dp := "true" if bool(props.get("deep", true)) else "false"
 			return "((%s as Resource).duplicate(%s) if %s is Resource else null)" % [r, dp, r]
 		"res/get_prop":
@@ -1572,6 +1576,7 @@ func _format_literal(val: Variant, type_name: String) -> String:
 			return "Color.WHITE"
 		T.ARRAY: return "[]"
 		T.DICT: return "{}"
+		T.NODE: return "null"
 		T.RESOURCE, T.PACKED_SCENE, T.TEXTURE2D, T.AUDIO_STREAM, T.MATERIAL:
 			var sp := str(val).strip_edges() if val is String else ""
 			if sp.begins_with("res://"):
