@@ -49,36 +49,39 @@ func _apply_header_style() -> void:
 	_base_accent = accent
 
 	_title_style = StyleBoxFlat.new()
-	_title_style.bg_color = Color(0.68, 0.14, 0.18) if has_bp else accent
-	_title_style.corner_radius_top_left = 7
-	_title_style.corner_radius_top_right = 7
-	_title_style.content_margin_left = 10
-	_title_style.content_margin_right = 10
-	_title_style.content_margin_top = 6
-	_title_style.content_margin_bottom = 6
+	_title_style.bg_color = Color(0.68, 0.14, 0.20) if has_bp else accent.darkened(0.08)
+	_title_style.corner_radius_top_left = 8
+	_title_style.corner_radius_top_right = 8
+	_title_style.content_margin_left = 12
+	_title_style.content_margin_right = 12
+	_title_style.content_margin_top = 7
+	_title_style.content_margin_bottom = 7
 	add_theme_stylebox_override("titlebar", _title_style)
 
 	var sb_sel := _title_style.duplicate()
-	sb_sel.bg_color = _title_style.bg_color.lightened(0.22)
+	sb_sel.bg_color = _title_style.bg_color.lightened(0.18)
 	add_theme_stylebox_override("titlebar_selected", sb_sel)
 
-	_base_border_color = Color(1.0, 0.28, 0.28, 1.0) if has_bp else (accent.lightened(0.15) if is_smart else Color(0.26, 0.30, 0.38, 0.9))
-	_base_border_width = 3 if has_bp else (2 if is_smart else 1)
+	_base_border_color = Color(1.0, 0.28, 0.30, 1.0) if has_bp else (accent.lightened(0.10) if is_smart else Color(0.22, 0.27, 0.37, 0.92))
+	_base_border_width = 2 if (has_bp or is_smart) else 1
 
 	_panel_style = StyleBoxFlat.new()
-	_panel_style.bg_color = Color(0.11, 0.125, 0.165, 0.97)
+	_panel_style.bg_color = Color(0.092, 0.110, 0.152, 0.98)
 	_panel_style.border_color = _base_border_color
 	_panel_style.set_border_width_all(_base_border_width)
-	_panel_style.corner_radius_bottom_left = 7
-	_panel_style.corner_radius_bottom_right = 7
-	_panel_style.content_margin_left = 10
-	_panel_style.content_margin_right = 10
-	_panel_style.content_margin_top = 8
-	_panel_style.content_margin_bottom = 8
+	_panel_style.corner_radius_bottom_left = 8
+	_panel_style.corner_radius_bottom_right = 8
+	_panel_style.content_margin_left = 12
+	_panel_style.content_margin_right = 12
+	_panel_style.content_margin_top = 9
+	_panel_style.content_margin_bottom = 9
+	_panel_style.shadow_size = 10
+	_panel_style.shadow_color = Color(0.0, 0.0, 0.0, 0.42)
+	_panel_style.shadow_offset = Vector2(0, 4)
 	add_theme_stylebox_override("panel", _panel_style)
 
 	var sb_panel_sel := _panel_style.duplicate()
-	sb_panel_sel.border_color = Color(0.35, 0.88, 1.0, 1.0)
+	sb_panel_sel.border_color = Color(0.32, 0.84, 1.0, 1.0)
 	sb_panel_sel.set_border_width_all(2)
 	add_theme_stylebox_override("panel_selected", sb_panel_sel)
 

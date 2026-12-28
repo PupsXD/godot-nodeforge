@@ -17,6 +17,7 @@ const Validator = preload("res://addons/nodeforge/core/graph_validator.gd")
 const Compiler = preload("res://addons/nodeforge/core/compiler.gd")
 const NodeWidget = preload("res://addons/nodeforge/editor/graph_node_widget.gd")
 const SearchPopup = preload("res://addons/nodeforge/editor/node_search_popup.gd")
+const NFTheme = preload("res://addons/nodeforge/editor/nf_theme.gd")
 
 const MAX_UNDO := 60
 
@@ -43,13 +44,13 @@ var _new_fn_name: LineEdit
 var _new_fn_ret: OptionButton
 var _var_live_labels: Dictionary = {} # var_name -> Label
 var _graph_edit: GraphEdit
-var _find_bar: HBoxContainer
+var _find_bar: PanelContainer
 var _find_edit: LineEdit
 var _find_count_lbl: Label
 var _find_matches: Array[int] = []
 var _find_idx: int = 0
-var _code_panel: VBoxContainer
-var _settings_bar: HBoxContainer
+var _code_panel: PanelContainer
+var _settings_bar: PanelContainer
 var _validator_bar: PanelContainer
 var _validator_lbl: Label
 var _validator_fix_btn: Button
@@ -164,23 +165,21 @@ func _shortcut_input(event: InputEvent) -> void:
 func _build_ui() -> void:
 	var root_vb := VBoxContainer.new()
 	root_vb.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	root_vb.add_theme_constant_override("separation", 4)
+	root_vb.add_theme_constant_override("separation", 0)
 	add_child(root_vb)
 
-	# --- PRIMARY CLEAN TOOLBAR ---
+	# --- PRIMARY CLEAN TOOLBAR (3 clear visual groups, calm breathing room) ---
+	var tb_panel := NFTheme.make_toolbar_panel()
+	root_vb.add_child(tb_panel)
+
 	var tb := HBoxContainer.new()
-	tb.add_theme_constant_override("separation", 5)
-	root_vb.add_child(tb)
+	tb.add_theme_constant_override("separation", 6)
+	tb_panel.add_child(tb)
 
-	var btn_tpl := Button.new()
-	btn_tpl.text = "+ Template"
-	btn_tpl.tooltip_text = "Create a ready-to-use system (3rd-Person Camera, FPS, WASD Player, NavMesh AI, Raycast Gun, Health...)"
-	btn_tpl.pressed.connect(_open_template_dialog)
-	tb.add_child(btn_tpl)
-
+	# Group 1: Create & Canvas tools
 	var btn_add := Button.new()
-	btn_add.text = "+ Add Node"
-	btn_add.tooltip_text = "Add a node (or right-click anywhere, or drag a wire into empty space!)"
+	btn_add.text = "+ Node"
+	btn_add.tooltip_text = "Add a node (Shift+A, right-click anywhere, or drag a wire into empty space!)"
 	btn_add.pressed.connect(func():
 		_pending_wire.clear()
 		_pending_spawn_pos = (_graph_edit.scroll_offset + _graph_edit.size * 0.35) / maxf(0.25, _graph_edit.zoom)
@@ -188,28 +187,37 @@ func _build_ui() -> void:
 	)
 	tb.add_child(btn_add)
 
-	var btn_group := Button.new()
-	btn_group.text = "+ Group"
-	btn_group.tooltip_text = "Wrap selected nodes in a colored comment box"
-	btn_group.pressed.connect(_open_group_dialog)
-	tb.add_child(btn_group)
+	var btn_tpl := Button.new()
+	btn_tpl.text = "+ Template"
+	btn_tpl.tooltip_text = "Create a ready-to-use system (3rd-Person Camera, FPS, WASD Player, NavMesh AI, SubGraphs, Resources...)"
+	btn_tpl.pressed.connect(_open_template_dialog)
+	tb.add_child(btn_tpl)
 
-	var btn_layout := Button.new()
-	btn_layout.text = "Tidy"
-	btn_layout.tooltip_text = "Auto-arrange nodes cleanly left-to-right"
-	btn_layout.pressed.connect(_auto_layout)
-	tb.add_child(btn_layout)
-
-	var btn_fit := Button.new()
-	btn_fit.text = "Fit"
-	btn_fit.tooltip_text = "Fit entire graph cleanly inside the viewport (F)"
-	btn_fit.pressed.connect(fit_view)
-	tb.add_child(btn_fit)
+	var canvas_menu := MenuButton.new()
+	canvas_menu.text = "Canvas ▾"
+	canvas_menu.flat = false
+	canvas_menu.tooltip_text = "Organize graph: Auto-Layout, Fit View, Find in Graph, Comment Group"
+	NFTheme.style_ghost_button(canvas_menu, 9, 5)
+	var cp := canvas_menu.get_popup()
+	cp.add_item("Tidy Auto-Layout", 1)
+	cp.add_item("Fit View (F)", 2)
+	cp.add_item("Find in Graph (Ctrl+F)", 3)
+	cp.add_separator()
+	cp.add_item("Wrap Selected in Group (Ctrl+G)", 4)
+	cp.id_pressed.connect(func(id: int):
+		match id:
+			1: _auto_layout()
+			2: fit_view()
+			3: open_find_bar()
+			4: _open_group_dialog()
+	)
+	tb.add_child(canvas_menu)
 
 	_btn_undo = Button.new()
 	_btn_undo.text = "↶"
 	_btn_undo.tooltip_text = "Undo (Ctrl+Z)"
 	_btn_undo.disabled = true
+	NFTheme.style_ghost_button(_btn_undo, 7, 4)
 	_btn_undo.pressed.connect(undo)
 	tb.add_child(_btn_undo)
 
@@ -217,25 +225,28 @@ func _build_ui() -> void:
 	_btn_redo.text = "↷"
 	_btn_redo.tooltip_text = "Redo (Ctrl+Y)"
 	_btn_redo.disabled = true
+	NFTheme.style_ghost_button(_btn_redo, 7, 4)
 	_btn_redo.pressed.connect(redo)
 	tb.add_child(_btn_redo)
 
 	tb.add_child(VSeparator.new())
 
+	# Group 2: Primary Build / Attach CTA
 	var btn_save := Button.new()
-	btn_save.text = "Save & Compile"
+	btn_save.text = "▶ Save & Compile"
 	btn_save.tooltip_text = "Save graph & compile zero-overhead script (Ctrl+S)"
+	NFTheme.style_primary_button(btn_save)
 	btn_save.pressed.connect(save_and_compile_current)
 	tb.add_child(btn_save)
 
 	var btn_attach := Button.new()
-	btn_attach.text = "Attach to Selected"
+	btn_attach.text = "Attach"
 	btn_attach.tooltip_text = "Compile & attach this graph's script to the currently selected node in Godot's Scene Tree!"
 	btn_attach.pressed.connect(attach_to_selected_scene_node)
 	tb.add_child(btn_attach)
 
 	_btn_create_tres = Button.new()
-	_btn_create_tres.text = "+ Create .tres Asset"
+	_btn_create_tres.text = "+ .tres Asset"
 	_btn_create_tres.tooltip_text = "Instantiate this Resource script and save a reusable .tres data asset in res://resources/!"
 	_btn_create_tres.visible = false
 	_btn_create_tres.pressed.connect(create_resource_tres_asset)
@@ -243,24 +254,27 @@ func _build_ui() -> void:
 
 	tb.add_child(VSeparator.new())
 
+	# Group 3: Mode & Inspector toggles
 	_debug_btn = Button.new()
 	_debug_btn.toggle_mode = true
 	_debug_btn.button_pressed = false
-	_debug_btn.text = "🐞 Live Debug"
+	_debug_btn.text = "🐞 Debug"
 	_debug_btn.tooltip_text = "Inject debug-build visual trace pulses & breakpoints (glows active nodes, wires & live variables while playing; stripped in release builds!)"
+	NFTheme.style_pill_toggle(_debug_btn, Color(0.11, 0.34, 0.24, 1.0), Color(0.24, 0.92, 0.58, 0.9))
 	_debug_btn.toggled.connect(func(on: bool):
 		if _suppress_graph_signals or not current_graph: return
 		current_graph.debug_trace = on
 		_update_code_preview()
-		_status_label.text = "Live Debug ON — Save & press Play to watch wires glow!" if on else "Live Debug OFF (zero-overhead release code)"
+		_status_label.text = "Live Debug ON — Save & press Play to watch wires glow" if on else "Live Debug OFF (zero-overhead release)"
 	)
 	tb.add_child(_debug_btn)
 
 	_mode_btn = Button.new()
 	_mode_btn.toggle_mode = true
 	_mode_btn.button_pressed = false
-	_mode_btn.text = "Mode: Simple"
-	_mode_btn.tooltip_text = "Simple hides raw Engine APIs & code clutter. Pro unlocks 300+ ClassDB nodes & C#/C++ targets."
+	_mode_btn.text = "Simple"
+	_mode_btn.tooltip_text = "Simple hides raw Engine APIs. Pro unlocks 312 ClassDB nodes & live code preview."
+	NFTheme.style_pill_toggle(_mode_btn, Color(0.14, 0.24, 0.42, 1.0), NFTheme.ACCENT_CYAN)
 	_mode_btn.toggled.connect(func(on: bool):
 		_pro_mode = on
 		_apply_mode_visibility()
@@ -271,7 +285,8 @@ func _build_ui() -> void:
 	_code_btn.toggle_mode = true
 	_code_btn.button_pressed = false
 	_code_btn.text = "</> Code"
-	_code_btn.tooltip_text = "Peek at the live compiled GDScript / C# / C++ code"
+	_code_btn.tooltip_text = "Show/hide live compiled GDScript / C# / C++ code"
+	NFTheme.style_pill_toggle(_code_btn, Color(0.22, 0.19, 0.34, 1.0), Color(0.68, 0.56, 1.0, 0.9))
 	_code_btn.toggled.connect(func(on: bool):
 		if _code_panel:
 			_code_panel.visible = on
@@ -281,8 +296,9 @@ func _build_ui() -> void:
 	_settings_btn = Button.new()
 	_settings_btn.toggle_mode = true
 	_settings_btn.button_pressed = false
-	_settings_btn.text = "⚙ Settings"
-	_settings_btn.tooltip_text = "Show/hide Node Type, Compile Target (GDScript / C# / C++), and Output Path"
+	_settings_btn.text = "⚙"
+	_settings_btn.tooltip_text = "Graph Settings (class_name, Extends, GDScript / C# / C++ target, Output path)"
+	NFTheme.style_pill_toggle(_settings_btn, Color(0.18, 0.22, 0.32, 1.0), NFTheme.BORDER_FOCUS)
 	_settings_btn.toggled.connect(func(on: bool):
 		if _settings_bar:
 			_settings_bar.visible = on
@@ -295,28 +311,70 @@ func _build_ui() -> void:
 	_status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_status_label.clip_text = true
 	_status_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	_status_label.add_theme_color_override("font_color", Color(0.45, 0.95, 0.60))
+	_status_label.add_theme_font_size_override("font_size", 11)
+	_status_label.add_theme_color_override("font_color", NFTheme.ACCENT_GREEN)
 	tb.add_child(_status_label)
 
-	# --- COLLAPSIBLE SETTINGS BAR ---
-	_settings_bar = HBoxContainer.new()
-	_settings_bar.add_theme_constant_override("separation", 6)
+	# --- COLLAPSIBLE SETTINGS DRAWER (2 roomy rows, zero text clipping!) ---
+	_settings_bar = PanelContainer.new()
 	_settings_bar.visible = false
+	var ssb := StyleBoxFlat.new()
+	ssb.bg_color = Color(0.075, 0.090, 0.125, 1.0)
+	ssb.border_color = NFTheme.BORDER_SUBTLE
+	ssb.border_width_bottom = 1
+	ssb.content_margin_left = 12
+	ssb.content_margin_right = 12
+	ssb.content_margin_top = 8
+	ssb.content_margin_bottom = 8
+	_settings_bar.add_theme_stylebox_override("panel", ssb)
 	root_vb.add_child(_settings_bar)
 
-	var lbl_cls := Label.new()
-	lbl_cls.text = "Extends:"
-	_settings_bar.add_child(lbl_cls)
+	var s_vb := VBoxContainer.new()
+	s_vb.add_theme_constant_override("separation", 6)
+	_settings_bar.add_child(s_vb)
+
+	var s_row1 := HBoxContainer.new()
+	s_row1.add_theme_constant_override("separation", 8)
+	s_vb.add_child(s_row1)
+
+	var lbl_gn := Label.new(); lbl_gn.text = "Graph:"; lbl_gn.add_theme_color_override("font_color", NFTheme.TEXT_MUTED)
+	s_row1.add_child(lbl_gn)
+	_graph_name_edit = LineEdit.new()
+	_graph_name_edit.placeholder_text = "GraphName"
+	_graph_name_edit.custom_minimum_size = Vector2(160, 0)
+	_graph_name_edit.text_changed.connect(func(v: String):
+		if current_graph:
+			current_graph.graph_name = v
+			_update_code_preview()
+	)
+	s_row1.add_child(_graph_name_edit)
+
+	var lbl_cn := Label.new(); lbl_cn.text = "class_name:"; lbl_cn.add_theme_color_override("font_color", NFTheme.TEXT_MUTED)
+	s_row1.add_child(lbl_cn)
+	_class_name_edit = LineEdit.new()
+	_class_name_edit.placeholder_text = "GlobalClass (optional)"
+	_class_name_edit.tooltip_text = "Registers global GDScript class_name / C# [GlobalClass] so it appears in Add Node, New Resource & @export types!"
+	_class_name_edit.custom_minimum_size = Vector2(170, 0)
+	_class_name_edit.text_changed.connect(func(v: String):
+		if _suppress_graph_signals or not current_graph: return
+		current_graph.class_name_str = v.strip_edges()
+		_update_code_preview()
+	)
+	s_row1.add_child(_class_name_edit)
+
+	var lbl_cls := Label.new(); lbl_cls.text = "Extends:"; lbl_cls.add_theme_color_override("font_color", NFTheme.TEXT_MUTED)
+	s_row1.add_child(lbl_cls)
 	_base_class_opt = OptionButton.new()
 	for bc in T.BASE_CLASSES:
 		_base_class_opt.add_item(bc)
 	_base_class_opt.item_selected.connect(_on_base_class_changed)
-	_settings_bar.add_child(_base_class_opt)
+	s_row1.add_child(_base_class_opt)
 
 	_custom_base_edit = LineEdit.new()
-	_custom_base_edit.placeholder_text = "or Custom Parent"
+	_custom_base_edit.placeholder_text = "Custom Parent (optional)"
 	_custom_base_edit.tooltip_text = "Optional: inherit from any custom class_name (e.g. BaseEnemy or WeaponData)"
-	_custom_base_edit.custom_minimum_size = Vector2(115, 0)
+	_custom_base_edit.custom_minimum_size = Vector2(165, 0)
+	_custom_base_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_custom_base_edit.text_submitted.connect(func(v: String):
 		var clean := v.strip_edges()
 		if current_graph and not clean.is_empty():
@@ -325,69 +383,49 @@ func _build_ui() -> void:
 			_sync_resource_buttons()
 			_update_code_preview()
 	)
-	_settings_bar.add_child(_custom_base_edit)
+	s_row1.add_child(_custom_base_edit)
 
-	var lbl_cn := Label.new()
-	lbl_cn.text = "class_name:"
-	_settings_bar.add_child(lbl_cn)
-	_class_name_edit = LineEdit.new()
-	_class_name_edit.placeholder_text = "GlobalClass (optional)"
-	_class_name_edit.tooltip_text = "Registers global GDScript class_name / C# [GlobalClass] so it appears in Add Node, New Resource & @export types!"
-	_class_name_edit.custom_minimum_size = Vector2(130, 0)
-	_class_name_edit.text_changed.connect(func(v: String):
-		if _suppress_graph_signals or not current_graph: return
-		current_graph.class_name_str = v.strip_edges()
-		_update_code_preview()
-	)
-	_settings_bar.add_child(_class_name_edit)
+	var s_row2 := HBoxContainer.new()
+	s_row2.add_theme_constant_override("separation", 8)
+	s_vb.add_child(s_row2)
 
-	var lbl_lang := Label.new()
-	lbl_lang.text = "Compile To:"
-	_settings_bar.add_child(lbl_lang)
+	var lbl_lang := Label.new(); lbl_lang.text = "Target:"; lbl_lang.add_theme_color_override("font_color", NFTheme.TEXT_MUTED)
+	s_row2.add_child(lbl_lang)
 	_lang_opt = OptionButton.new()
 	_lang_opt.add_item("GDScript (Typed)")
 	_lang_opt.add_item("C# (.NET)")
 	_lang_opt.add_item("C++ (GDExtension)")
 	_lang_opt.item_selected.connect(_on_lang_changed)
-	_settings_bar.add_child(_lang_opt)
+	s_row2.add_child(_lang_opt)
 
-	_graph_name_edit = LineEdit.new()
-	_graph_name_edit.placeholder_text = "ClassName"
-	_graph_name_edit.custom_minimum_size = Vector2(120, 0)
-	_graph_name_edit.text_changed.connect(func(v: String):
-		if current_graph:
-			current_graph.graph_name = v
-			_update_code_preview()
-	)
-	_settings_bar.add_child(_graph_name_edit)
-
+	var lbl_out := Label.new(); lbl_out.text = "Output:"; lbl_out.add_theme_color_override("font_color", NFTheme.TEXT_MUTED)
+	s_row2.add_child(lbl_out)
 	_output_edit = LineEdit.new()
 	_output_edit.placeholder_text = "res://scripts/out.gd"
-	_output_edit.custom_minimum_size = Vector2(180, 0)
 	_output_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_output_edit.text_changed.connect(func(v: String):
 		if current_graph:
 			current_graph.output_path = v
 	)
-	_settings_bar.add_child(_output_edit)
+	s_row2.add_child(_output_edit)
 
 	var btn_open_script := Button.new()
 	btn_open_script.text = "Open Script"
+	NFTheme.style_ghost_button(btn_open_script, 9, 4)
 	btn_open_script.pressed.connect(_open_generated_script)
-	_settings_bar.add_child(btn_open_script)
+	s_row2.add_child(btn_open_script)
 
 	# --- LIVE BEGINNER VALIDATOR BANNER (hidden when 0 issues!) ---
 	_validator_bar = PanelContainer.new()
 	_validator_bar.visible = false
 	var vsb := StyleBoxFlat.new()
-	vsb.bg_color = Color(0.24, 0.16, 0.08, 0.92)
-	vsb.border_color = Color(0.95, 0.65, 0.22, 0.90)
-	vsb.set_border_width_all(1)
-	vsb.set_corner_radius_all(4)
-	vsb.content_margin_left = 10
-	vsb.content_margin_right = 10
-	vsb.content_margin_top = 4
-	vsb.content_margin_bottom = 4
+	vsb.bg_color = Color(0.24, 0.16, 0.08, 0.94)
+	vsb.border_color = Color(0.95, 0.65, 0.22, 0.85)
+	vsb.border_width_bottom = 1
+	vsb.content_margin_left = 12
+	vsb.content_margin_right = 12
+	vsb.content_margin_top = 6
+	vsb.content_margin_bottom = 6
 	_validator_bar.add_theme_stylebox_override("panel", vsb)
 	root_vb.add_child(_validator_bar)
 
@@ -411,48 +449,52 @@ func _build_ui() -> void:
 	main_split.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	root_vb.add_child(main_split)
 
-	# LEFT SIDEBAR: Project Graphs + Variables (with inline default editors!)
-	var left_vb := VBoxContainer.new()
-	left_vb.custom_minimum_size = Vector2(235, 0)
-	left_vb.add_theme_constant_override("separation", 6)
-	main_split.add_child(left_vb)
+	# LEFT SIDEBAR: Clean padded slate surface with Graphs, Variable Cards, Function Cards
+	var left_panel := NFTheme.make_sidebar_panel(268.0)
+	main_split.add_child(left_panel)
 
-	var lbl_g := Label.new()
-	lbl_g.text = "Project Graphs"
-	lbl_g.add_theme_color_override("font_color", Color(0.55, 0.88, 1.0))
-	left_vb.add_child(lbl_g)
+	var left_vb := VBoxContainer.new()
+	left_vb.add_theme_constant_override("separation", 8)
+	left_panel.add_child(left_vb)
+
+	var g_hdr := HBoxContainer.new()
+	var lbl_g := NFTheme.make_section_header("Project Graphs", Color(0.55, 0.86, 1.0))
+	lbl_g.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	g_hdr.add_child(lbl_g)
+	var btn_rescan := Button.new()
+	btn_rescan.text = "↻"
+	btn_rescan.tooltip_text = "Refresh Project Graphs"
+	NFTheme.style_ghost_button(btn_rescan, 6, 1)
+	btn_rescan.pressed.connect(_refresh_project_graphs)
+	g_hdr.add_child(btn_rescan)
+	left_vb.add_child(g_hdr)
 
 	_graph_list = ItemList.new()
-	_graph_list.custom_minimum_size = Vector2(0, 145)
+	_graph_list.custom_minimum_size = Vector2(0, 122)
 	_graph_list.item_selected.connect(func(idx: int):
 		_open_graph_file(str(_graph_list.get_item_metadata(idx)))
 	)
 	left_vb.add_child(_graph_list)
 
-	var btn_rescan := Button.new()
-	btn_rescan.text = "Refresh Graphs"
-	btn_rescan.pressed.connect(_refresh_project_graphs)
-	left_vb.add_child(btn_rescan)
-
 	left_vb.add_child(HSeparator.new())
 
-	var lbl_v := Label.new()
-	lbl_v.text = "Variables (Inspector Sliders)"
-	lbl_v.add_theme_color_override("font_color", Color(0.55, 0.95, 0.72))
-	left_vb.add_child(lbl_v)
+	left_vb.add_child(NFTheme.make_section_header("Variables", Color(0.45, 0.92, 0.68)))
 
 	var add_var_row := HBoxContainer.new()
+	add_var_row.add_theme_constant_override("separation", 4)
 	_new_var_name = LineEdit.new()
-	_new_var_name.placeholder_text = "var name"
+	_new_var_name.placeholder_text = "Var name..."
 	_new_var_name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_new_var_name.text_submitted.connect(func(_t): _on_add_variable())
 	add_var_row.add_child(_new_var_name)
 	_new_var_type = OptionButton.new()
+	_new_var_type.custom_minimum_size = Vector2(72, 0)
 	for vt in T.VARIABLE_TYPES:
 		_new_var_type.add_item(vt)
 	add_var_row.add_child(_new_var_type)
 	var btn_add_var := Button.new()
 	btn_add_var.text = "+"
+	btn_add_var.tooltip_text = "Add variable"
 	btn_add_var.pressed.connect(_on_add_variable)
 	add_var_row.add_child(btn_add_var)
 	left_vb.add_child(add_var_row)
@@ -467,18 +509,17 @@ func _build_ui() -> void:
 
 	left_vb.add_child(HSeparator.new())
 
-	var lbl_fn := Label.new()
-	lbl_fn.text = "⚡ Functions / SubGraphs"
-	lbl_fn.add_theme_color_override("font_color", Color(0.46, 0.82, 1.0))
-	left_vb.add_child(lbl_fn)
+	left_vb.add_child(NFTheme.make_section_header("Functions & SubGraphs", Color(0.46, 0.82, 1.0)))
 
 	var add_fn_row := HBoxContainer.new()
+	add_fn_row.add_theme_constant_override("separation", 4)
 	_new_fn_name = LineEdit.new()
-	_new_fn_name.placeholder_text = "fn name"
+	_new_fn_name.placeholder_text = "Fn name..."
 	_new_fn_name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_new_fn_name.text_submitted.connect(func(_t): _on_add_function())
 	add_fn_row.add_child(_new_fn_name)
 	_new_fn_ret = OptionButton.new()
+	_new_fn_ret.custom_minimum_size = Vector2(68, 0)
 	for rt in ["float", "int", "bool", "String", "Vector3", "void", "Variant"]:
 		_new_fn_ret.add_item(rt)
 	add_fn_row.add_child(_new_fn_ret)
@@ -490,10 +531,10 @@ func _build_ui() -> void:
 	left_vb.add_child(add_fn_row)
 
 	var fn_scroll := ScrollContainer.new()
-	fn_scroll.custom_minimum_size = Vector2(0, 95)
+	fn_scroll.custom_minimum_size = Vector2(0, 108)
 	_fn_list_box = VBoxContainer.new()
 	_fn_list_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_fn_list_box.add_theme_constant_override("separation", 4)
+	_fn_list_box.add_theme_constant_override("separation", 5)
 	fn_scroll.add_child(_fn_list_box)
 	left_vb.add_child(fn_scroll)
 
@@ -506,26 +547,38 @@ func _build_ui() -> void:
 	var canvas_vb := VBoxContainer.new()
 	canvas_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	canvas_vb.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	canvas_vb.add_theme_constant_override("separation", 2)
+	canvas_vb.add_theme_constant_override("separation", 0)
 	right_split.add_child(canvas_vb)
 
-	# Inline Ctrl+F Graph Search Bar
-	_find_bar = HBoxContainer.new()
+	# Inline Ctrl+F Graph Search Bar (clean dark drawer)
+	_find_bar = PanelContainer.new()
 	_find_bar.visible = false
-	_find_bar.add_theme_constant_override("separation", 6)
-	var flbl := Label.new(); flbl.text = "🔍 Find in Graph:"
-	_find_bar.add_child(flbl)
+	var fsb := StyleBoxFlat.new()
+	fsb.bg_color = Color(0.080, 0.096, 0.132, 1.0)
+	fsb.border_color = NFTheme.BORDER_SUBTLE
+	fsb.border_width_bottom = 1
+	fsb.content_margin_left = 10
+	fsb.content_margin_right = 10
+	fsb.content_margin_top = 5
+	fsb.content_margin_bottom = 5
+	_find_bar.add_theme_stylebox_override("panel", fsb)
+	var find_hb := HBoxContainer.new()
+	find_hb.add_theme_constant_override("separation", 6)
+	_find_bar.add_child(find_hb)
+	var flbl := Label.new(); flbl.text = "🔍"; flbl.add_theme_color_override("font_color", NFTheme.TEXT_MUTED)
+	find_hb.add_child(flbl)
 	_find_edit = LineEdit.new()
-	_find_edit.placeholder_text = "node title, variable, function..."
+	_find_edit.placeholder_text = "Find node, variable, or function... (Enter / Esc)"
+	_find_edit.custom_minimum_size = Vector2(240, 0)
 	_find_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_find_edit.text_changed.connect(_on_find_text_changed)
 	_find_edit.text_submitted.connect(func(_t): _step_find(1))
-	_find_bar.add_child(_find_edit)
-	_find_count_lbl = Label.new(); _find_count_lbl.text = "0/0"
-	_find_bar.add_child(_find_count_lbl)
-	var fprev := Button.new(); fprev.text = "◀"; fprev.pressed.connect(func(): _step_find(-1)); _find_bar.add_child(fprev)
-	var fnext := Button.new(); fnext.text = "▶"; fnext.pressed.connect(func(): _step_find(1)); _find_bar.add_child(fnext)
-	var fclose := Button.new(); fclose.text = "×"; fclose.pressed.connect(func(): _find_bar.visible = false); _find_bar.add_child(fclose)
+	find_hb.add_child(_find_edit)
+	_find_count_lbl = Label.new(); _find_count_lbl.text = "0/0"; _find_count_lbl.add_theme_font_size_override("font_size", 11); _find_count_lbl.add_theme_color_override("font_color", NFTheme.TEXT_MUTED)
+	find_hb.add_child(_find_count_lbl)
+	var fprev := Button.new(); fprev.text = "◀"; NFTheme.style_ghost_button(fprev, 6, 2); fprev.pressed.connect(func(): _step_find(-1)); find_hb.add_child(fprev)
+	var fnext := Button.new(); fnext.text = "▶"; NFTheme.style_ghost_button(fnext, 6, 2); fnext.pressed.connect(func(): _step_find(1)); find_hb.add_child(fnext)
+	var fclose := Button.new(); fclose.text = "×"; NFTheme.style_ghost_button(fclose, 6, 2); fclose.pressed.connect(func(): _find_bar.visible = false); find_hb.add_child(fclose)
 	canvas_vb.add_child(_find_bar)
 
 	_graph_edit = GraphEdit.new()
@@ -557,28 +610,51 @@ func _build_ui() -> void:
 	_graph_edit.gui_input.connect(_on_graph_gui_input)
 	canvas_vb.add_child(_graph_edit)
 
+	var foot := PanelContainer.new()
+	var ftsb := StyleBoxFlat.new()
+	ftsb.bg_color = NFTheme.BG_HEADER
+	ftsb.border_color = NFTheme.BORDER_SUBTLE
+	ftsb.border_width_top = 1
+	ftsb.content_margin_left = 10
+	ftsb.content_margin_right = 10
+	ftsb.content_margin_top = 3
+	ftsb.content_margin_bottom = 3
+	foot.add_theme_stylebox_override("panel", ftsb)
 	var tip_lbl := Label.new()
-	tip_lbl.text = "  Tip: Drag wire -> Smart Connect  •  Ctrl+F Find  •  Ctrl+C/V Cross-Graph Copy/Paste  •  RMB Node -> 🔴 Breakpoint  •  F Fit  •  Ctrl+Z/Y Undo"
-	tip_lbl.add_theme_font_size_override("font_size", 11)
-	tip_lbl.modulate = Color(0.68, 0.78, 0.90)
-	canvas_vb.add_child(tip_lbl)
+	tip_lbl.text = "Shift+A / RMB Add  ·  Drag wire Smart Connect  ·  Ctrl+F Find  ·  Ctrl+C/V Copy/Paste  ·  RMB Node 🔴 Breakpoint  ·  F Fit"
+	tip_lbl.clip_text = true
+	tip_lbl.add_theme_font_size_override("font_size", 10)
+	tip_lbl.add_theme_color_override("font_color", NFTheme.TEXT_SUBTLE)
+	foot.add_child(tip_lbl)
+	canvas_vb.add_child(foot)
 
-	# RIGHT: COLLAPSIBLE LIVE CODE PREVIEW
-	_code_panel = VBoxContainer.new()
+	# RIGHT: COLLAPSIBLE LIVE CODE PREVIEW (calm surface with crisp header)
+	_code_panel = PanelContainer.new()
 	_code_panel.custom_minimum_size = Vector2(360, 0)
 	_code_panel.visible = false
+	var cpsb := StyleBoxFlat.new()
+	cpsb.bg_color = NFTheme.BG_SURFACE
+	cpsb.border_color = NFTheme.BORDER_SUBTLE
+	cpsb.border_width_left = 1
+	cpsb.content_margin_left = 10
+	cpsb.content_margin_right = 10
+	cpsb.content_margin_top = 10
+	cpsb.content_margin_bottom = 10
+	_code_panel.add_theme_stylebox_override("panel", cpsb)
 	right_split.add_child(_code_panel)
 	right_split.split_offset = -380
 
-	var lbl_code := Label.new()
-	lbl_code.text = "Live Compiled Output"
+	var code_vb := VBoxContainer.new()
+	code_vb.add_theme_constant_override("separation", 6)
+	_code_panel.add_child(code_vb)
+
+	var lbl_code := NFTheme.make_section_header("Compiled Output", Color(0.95, 0.80, 0.42))
 	lbl_code.clip_text = true
-	lbl_code.add_theme_color_override("font_color", Color(1.0, 0.84, 0.42))
-	_code_panel.add_child(lbl_code)
+	code_vb.add_child(lbl_code)
 
 	_code_tabs = TabContainer.new()
 	_code_tabs.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_code_panel.add_child(_code_tabs)
+	code_vb.add_child(_code_tabs)
 
 	_code_preview = CodeEdit.new()
 	_code_preview.name = "Source"
@@ -771,11 +847,10 @@ func duplicate_selected_nodes() -> int:
 	return id_map.size()
 
 func _apply_mode_visibility() -> void:
-	_mode_btn.text = "Mode: Pro" if _pro_mode else "Mode: Simple"
+	_mode_btn.text = "Pro" if _pro_mode else "Simple"
+	_mode_btn.set_pressed_no_signal(_pro_mode)
 	_code_btn.set_pressed_no_signal(_pro_mode)
-	_settings_btn.set_pressed_no_signal(_pro_mode)
 	_code_panel.visible = _pro_mode
-	_settings_bar.visible = _pro_mode
 
 func _refresh_project_graphs() -> void:
 	_graph_list.clear()
@@ -1065,15 +1140,17 @@ func _rebuild_variable_panel() -> void:
 	for v in current_graph.variables:
 		var vname := str(v.get("name", ""))
 		var vtype := str(v.get("type", T.FLOAT))
+		var card_panel := NFTheme.make_card_panel(8, 6)
 		var card := VBoxContainer.new()
-		card.add_theme_constant_override("separation", 3)
+		card.add_theme_constant_override("separation", 5)
+		card_panel.add_child(card)
 
 		var row := HBoxContainer.new()
-		row.add_theme_constant_override("separation", 3)
+		row.add_theme_constant_override("separation", 4)
 
 		var dot := ColorRect.new()
 		dot.color = T.port_color(vtype)
-		dot.custom_minimum_size = Vector2(8, 8)
+		dot.custom_minimum_size = Vector2(7, 7)
 		dot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		row.add_child(dot)
 
@@ -1081,6 +1158,8 @@ func _rebuild_variable_panel() -> void:
 		lbl.text = vname
 		lbl.tooltip_text = "%s (%s)" % [vname, T.friendly_type(vtype)]
 		lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		lbl.clip_text = true
+		lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		lbl.add_theme_font_size_override("font_size", 11)
 		row.add_child(lbl)
 
@@ -1091,36 +1170,31 @@ func _rebuild_variable_panel() -> void:
 		row.add_child(live_lbl)
 		_var_live_labels[vname] = live_lbl
 
-		var exp_cb := CheckBox.new()
-		exp_cb.tooltip_text = "Show slider in Godot Inspector (@export)"
-		exp_cb.button_pressed = bool(v.get("exported", true))
-		exp_cb.toggled.connect(func(on: bool):
-			_push_undo()
-			v["exported"] = on
-			_update_code_preview()
-		)
-		row.add_child(exp_cb)
-
 		var btn_ren := Button.new()
 		btn_ren.text = "✎"
 		btn_ren.tooltip_text = "Refactor Rename variable across entire graph"
+		NFTheme.style_mini_button(btn_ren)
 		btn_ren.pressed.connect(func(): _open_rename_dialog("var", vname))
 		row.add_child(btn_ren)
 
 		var btn_get := Button.new()
 		btn_get.text = "G"
 		btn_get.tooltip_text = "Drop Get Variable block"
+		NFTheme.style_mini_button(btn_get)
 		btn_get.pressed.connect(func(): _spawn_var_node("var/get", vname))
 		row.add_child(btn_get)
 
 		var btn_set := Button.new()
 		btn_set.text = "S"
 		btn_set.tooltip_text = "Drop Set Variable block"
+		NFTheme.style_mini_button(btn_set)
 		btn_set.pressed.connect(func(): _spawn_var_node("var/set", vname))
 		row.add_child(btn_set)
 
 		var btn_del := Button.new()
 		btn_del.text = "×"
+		btn_del.tooltip_text = "Delete variable"
+		NFTheme.style_mini_button(btn_del, true)
 		btn_del.pressed.connect(func():
 			_push_undo()
 			current_graph.remove_variable(vname)
@@ -1131,21 +1205,28 @@ func _rebuild_variable_panel() -> void:
 		row.add_child(btn_del)
 		card.add_child(row)
 
-		# Inline default value editor so users can tune variable defaults right in NodeForge!
+		# Inline default value & @export toggle on clean second row
 		var val_ed := _create_var_default_editor(v)
+		var val_row := HBoxContainer.new()
+		val_row.add_theme_constant_override("separation", 6)
+		var exp_cb := CheckBox.new()
+		exp_cb.text = "Exp"
+		exp_cb.add_theme_font_size_override("font_size", 10)
+		exp_cb.add_theme_color_override("font_color", NFTheme.TEXT_MUTED)
+		exp_cb.tooltip_text = "Show slider in Godot Inspector (@export)"
+		exp_cb.button_pressed = bool(v.get("exported", true))
+		exp_cb.toggled.connect(func(on: bool):
+			_push_undo()
+			v["exported"] = on
+			_update_code_preview()
+		)
+		val_row.add_child(exp_cb)
 		if val_ed:
-			var val_row := HBoxContainer.new()
-			val_row.add_theme_constant_override("separation", 4)
-			var dlbl := Label.new()
-			dlbl.text = "  Default:"
-			dlbl.add_theme_font_size_override("font_size", 10)
-			dlbl.modulate = Color(0.68, 0.76, 0.86)
-			val_row.add_child(dlbl)
 			val_ed.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			val_row.add_child(val_ed)
-			card.add_child(val_row)
+		card.add_child(val_row)
 
-		_var_list_box.add_child(card)
+		_var_list_box.add_child(card_panel)
 
 func _create_var_default_editor(v: Dictionary) -> Control:
 	var vtype := str(v.get("type", T.FLOAT))
@@ -1261,31 +1342,38 @@ func _rebuild_function_panel() -> void:
 	for item in fn_items:
 		var fnm := str(item.name)
 		var rtp := str(item.ret)
+		var fcard := NFTheme.make_card_panel(8, 5)
 		var row := HBoxContainer.new()
-		row.add_theme_constant_override("separation", 2)
+		row.add_theme_constant_override("separation", 3)
+		fcard.add_child(row)
+
 		var lbl := Label.new()
-		lbl.text = "%s()→%s" % [fnm, rtp]
+		lbl.text = "%s() → %s" % [fnm, rtp]
 		lbl.tooltip_text = "%s() -> %s" % [fnm, rtp]
 		lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		lbl.clip_text = true
 		lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		lbl.add_theme_font_size_override("font_size", 11)
-		lbl.add_theme_color_override("font_color", Color(0.68, 0.90, 1.0))
+		lbl.add_theme_color_override("font_color", Color(0.72, 0.90, 1.0))
 		row.add_child(lbl)
 
 		var b_ren := Button.new(); b_ren.text = "✎"; b_ren.tooltip_text = "Refactor Rename function"
+		NFTheme.style_mini_button(b_ren)
 		b_ren.pressed.connect(func(): _open_rename_dialog("fn", fnm))
 		row.add_child(b_ren)
 
 		var b_call := Button.new(); b_call.text = "Call"; b_call.tooltip_text = "Drop Call Function (Exec)"
+		NFTheme.style_mini_button(b_call)
 		b_call.pressed.connect(func(): _spawn_fn_node("fn/call", fnm))
 		row.add_child(b_call)
 
 		var b_pure := Button.new(); b_pure.text = "Fn"; b_pure.tooltip_text = "Drop Pure Function Call (Inline)"
+		NFTheme.style_mini_button(b_pure)
 		b_pure.pressed.connect(func(): _spawn_fn_node("fn/call_pure", fnm))
 		row.add_child(b_pure)
 
 		var b_del := Button.new(); b_del.text = "×"; b_del.tooltip_text = "Remove function"
+		NFTheme.style_mini_button(b_del, true)
 		b_del.pressed.connect(func():
 			_push_undo()
 			current_graph.remove_function(fnm)
@@ -1293,7 +1381,7 @@ func _rebuild_function_panel() -> void:
 			_update_code_preview()
 		)
 		row.add_child(b_del)
-		_fn_list_box.add_child(row)
+		_fn_list_box.add_child(fcard)
 
 func _on_add_function() -> void:
 	if not current_graph:

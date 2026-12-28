@@ -10,6 +10,7 @@ extends Control
 const Compat = preload("res://addons/nodeforge/core/compat.gd")
 const VfxModel = preload("res://addons/nodeforge/vfx/vfx_model.gd")
 const VfxPresets = preload("res://addons/nodeforge/vfx/vfx_presets.gd")
+const NFTheme = preload("res://addons/nodeforge/editor/nf_theme.gd")
 
 var plugin: EditorPlugin = null
 var current_vfx: RefCounted = null
@@ -73,16 +74,19 @@ func _ready() -> void:
 func _build_ui() -> void:
 	var root_vb := VBoxContainer.new()
 	root_vb.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	root_vb.add_theme_constant_override("separation", 4)
+	root_vb.add_theme_constant_override("separation", 0)
 	add_child(root_vb)
 
 	# --- TOOLBAR ---
+	var tb_panel := NFTheme.make_toolbar_panel()
+	root_vb.add_child(tb_panel)
 	var tb := HBoxContainer.new()
 	tb.add_theme_constant_override("separation", 6)
-	root_vb.add_child(tb)
+	tb_panel.add_child(tb)
 
 	var l_nm := Label.new()
-	l_nm.text = "VFX Name:"
+	l_nm.text = "VFX:"
+	l_nm.add_theme_color_override("font_color", NFTheme.TEXT_MUTED)
 	tb.add_child(l_nm)
 
 	_name_edit = LineEdit.new()
@@ -97,7 +101,7 @@ func _build_ui() -> void:
 	tb.add_child(_name_edit)
 
 	var btn_burst := Button.new()
-	btn_burst.text = "▶ Burst / Replay"
+	btn_burst.text = "▶ Replay"
 	btn_burst.tooltip_text = "Restart particle emission (ideal for One-Shot explosions & hit sparks!)"
 	btn_burst.pressed.connect(replay_burst)
 	tb.add_child(btn_burst)
@@ -111,6 +115,7 @@ func _build_ui() -> void:
 
 	var btn_rst := Button.new()
 	btn_rst.text = "Reset Cam"
+	NFTheme.style_ghost_button(btn_rst, 8, 4)
 	btn_rst.pressed.connect(func():
 		_yaw = 0.55; _pitch = -0.30; _cam_dist = 5.4
 		_update_orbit()
@@ -120,24 +125,25 @@ func _build_ui() -> void:
 	tb.add_child(VSeparator.new())
 
 	var btn_save := Button.new()
-	btn_save.text = "Save .tscn Prefab"
+	btn_save.text = "▶ Save .tscn"
 	btn_save.tooltip_text = "Save native GPUParticles3D scene to res://vfx/<name>.tscn (spawnable from Logic Graphs!)"
+	NFTheme.style_primary_button(btn_save)
 	btn_save.pressed.connect(save_and_export_current)
 	tb.add_child(btn_save)
 
 	var btn_drop := Button.new()
-	btn_drop.text = "+ Drop Into Active Scene"
+	btn_drop.text = "+ Drop in Scene"
 	btn_drop.tooltip_text = "Save .tscn and drop this GPUParticles3D prefab straight into Godot's active Scene Tree!"
 	btn_drop.pressed.connect(drop_into_active_scene)
 	tb.add_child(btn_drop)
 
-	var sp := Control.new()
-	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	tb.add_child(sp)
-
 	_status_lbl = Label.new()
-	_status_lbl.text = "Live 3D GPU Particles Ready"
-	_status_lbl.add_theme_color_override("font_color", Color(0.45, 0.96, 0.68))
+	_status_lbl.text = "Ready"
+	_status_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_status_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_status_lbl.clip_text = true
+	_status_lbl.add_theme_font_size_override("font_size", 11)
+	_status_lbl.add_theme_color_override("font_color", NFTheme.ACCENT_GREEN)
 	tb.add_child(_status_lbl)
 
 	# --- 3-PANE SPLIT ---
@@ -146,14 +152,13 @@ func _build_ui() -> void:
 	root_vb.add_child(split1)
 
 	# LEFT: 10 Instant Presets + Saved Prefabs
+	var left_panel := NFTheme.make_sidebar_panel(252.0)
+	split1.add_child(left_panel)
 	var left_vb := VBoxContainer.new()
-	left_vb.custom_minimum_size = Vector2(245, 0)
-	left_vb.add_theme_constant_override("separation", 6)
-	split1.add_child(left_vb)
+	left_vb.add_theme_constant_override("separation", 8)
+	left_panel.add_child(left_vb)
 
-	var lbl_p := Label.new()
-	lbl_p.text = "Instant VFX Presets (1-Click)"
-	lbl_p.add_theme_color_override("font_color", Color(1.0, 0.78, 0.36))
+	var lbl_p := NFTheme.make_section_header("Instant VFX Presets", Color(1.0, 0.78, 0.36))
 	left_vb.add_child(lbl_p)
 
 	_preset_list = ItemList.new()

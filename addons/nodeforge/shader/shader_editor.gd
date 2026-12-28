@@ -15,6 +15,7 @@ const ShaderCompiler = preload("res://addons/nodeforge/shader/shader_compiler.gd
 const ShaderNodeWidget = preload("res://addons/nodeforge/shader/shader_node_widget.gd")
 const ShaderSearchPopup = preload("res://addons/nodeforge/shader/shader_search_popup.gd")
 const PreviewViewport = preload("res://addons/nodeforge/shader/shader_preview_viewport.gd")
+const NFTheme = preload("res://addons/nodeforge/editor/nf_theme.gd")
 
 const MAX_UNDO := 60
 
@@ -109,57 +110,58 @@ func _shortcut_input(event: InputEvent) -> void:
 func _build_ui() -> void:
 	var root_vb := VBoxContainer.new()
 	root_vb.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	root_vb.add_theme_constant_override("separation", 4)
+	root_vb.add_theme_constant_override("separation", 0)
 	add_child(root_vb)
 
 	# --- TOOLBAR ---
+	var tb_panel := NFTheme.make_toolbar_panel()
+	root_vb.add_child(tb_panel)
 	var tb := HBoxContainer.new()
-	tb.add_theme_constant_override("separation", 5)
-	root_vb.add_child(tb)
-
-	var btn_tpl := Button.new()
-	btn_tpl.text = "+ Shader Preset"
-	btn_tpl.tooltip_text = "Start from a ready-made FX shader (Forcefield, Hologram, Dissolve, Crystal, Water, Cyber Grid)"
-	btn_tpl.pressed.connect(_open_tpl_dialog)
-	tb.add_child(btn_tpl)
+	tb.add_theme_constant_override("separation", 6)
+	tb_panel.add_child(tb)
 
 	var btn_add := Button.new()
-	btn_add.text = "+ Add Node"
+	btn_add.text = "+ Node"
 	btn_add.tooltip_text = "Add a shader node (Shift+A, right-click, or drag any wire onto empty space!)"
 	btn_add.pressed.connect(_open_quick_search)
 	tb.add_child(btn_add)
 
-	var btn_reroute := Button.new()
-	btn_reroute.text = "+ • Dot"
-	btn_reroute.tooltip_text = "Add a clean Reroute dot node to organize long wires"
-	btn_reroute.pressed.connect(func():
-		_pending_wire.clear()
-		_pending_spawn_pos = (_graph_edit.scroll_offset + _graph_edit.size * 0.4) / maxf(0.25, _graph_edit.zoom)
-		_on_node_chosen("util/reroute")
+	var btn_tpl := Button.new()
+	btn_tpl.text = "+ Preset"
+	btn_tpl.tooltip_text = "Start from 34 ready-made FX shaders across all 5 modes"
+	btn_tpl.pressed.connect(_open_tpl_dialog)
+	tb.add_child(btn_tpl)
+
+	var sh_canvas_menu := MenuButton.new()
+	sh_canvas_menu.text = "Canvas ▾"
+	sh_canvas_menu.flat = false
+	NFTheme.style_ghost_button(sh_canvas_menu, 9, 5)
+	var scp := sh_canvas_menu.get_popup()
+	scp.add_item("Add Reroute Dot (•)", 1)
+	scp.add_item("Wrap Selected in Group (Ctrl+G)", 2)
+	scp.add_item("Fit View (F)", 3)
+	scp.id_pressed.connect(func(id: int):
+		match id:
+			1:
+				_pending_wire.clear()
+				_pending_spawn_pos = (_graph_edit.scroll_offset + _graph_edit.size * 0.4) / maxf(0.25, _graph_edit.zoom)
+				_on_node_chosen("util/reroute")
+			2: _open_group_dialog()
+			3: fit_view()
 	)
-	tb.add_child(btn_reroute)
-
-	var btn_grp := Button.new()
-	btn_grp.text = "+ Group"
-	btn_grp.tooltip_text = "Wrap selected nodes in a colored comment frame (Ctrl+G)"
-	btn_grp.pressed.connect(_open_group_dialog)
-	tb.add_child(btn_grp)
-
-	var btn_fit := Button.new()
-	btn_fit.text = "Fit"
-	btn_fit.tooltip_text = "Fit entire shader graph cleanly inside the viewport (F)"
-	btn_fit.pressed.connect(fit_view)
-	tb.add_child(btn_fit)
+	tb.add_child(sh_canvas_menu)
 
 	_btn_undo = Button.new()
 	_btn_undo.text = "↶"
 	_btn_undo.disabled = true
+	NFTheme.style_ghost_button(_btn_undo, 7, 4)
 	_btn_undo.pressed.connect(undo)
 	tb.add_child(_btn_undo)
 
 	_btn_redo = Button.new()
 	_btn_redo.text = "↷"
 	_btn_redo.disabled = true
+	NFTheme.style_ghost_button(_btn_redo, 7, 4)
 	_btn_redo.pressed.connect(redo)
 	tb.add_child(_btn_redo)
 
@@ -171,13 +173,10 @@ func _build_ui() -> void:
 	_type_opt.add_item("Post-FX")
 	_type_opt.add_item("3D Sky")
 	_type_opt.add_item("GPU Particles")
-	_type_opt.tooltip_text = "Switch shader mode across ALL 5 Godot 4 types: 3D PBR (spatial), 2D Sprite (canvas_item), Post-FX, 3D Sky (sky), or GPU Particles (particles)!"
+	_type_opt.tooltip_text = "Switch shader mode across ALL 5 Godot 4 types"
 	_type_opt.item_selected.connect(_on_shader_type_changed)
 	tb.add_child(_type_opt)
 
-	var lbl_rm := Label.new()
-	lbl_rm.text = "Surface:"
-	tb.add_child(lbl_rm)
 	_render_opt = OptionButton.new()
 	_render_opt.add_item("Opaque")
 	_render_opt.add_item("Transparent")
@@ -194,7 +193,7 @@ func _build_ui() -> void:
 
 	_cull_cb = CheckBox.new()
 	_cull_cb.text = "2-Sided"
-	_cull_cb.tooltip_text = "Render both front and back faces (great for Forcefields, Dissolve & Holograms)"
+	_cull_cb.tooltip_text = "Render both front and back faces"
 	_cull_cb.toggled.connect(func(on: bool):
 		if _suppress_signals or current_shader == null: return
 		_push_undo()
@@ -206,20 +205,21 @@ func _build_ui() -> void:
 	tb.add_child(VSeparator.new())
 
 	var btn_save := Button.new()
-	btn_save.text = "Save .gdshader"
+	btn_save.text = "▶ Save .gdshader"
 	btn_save.tooltip_text = "Save shader graph and compile native .gdshader (Ctrl+S)"
+	NFTheme.style_primary_button(btn_save)
 	btn_save.pressed.connect(save_and_compile_current)
 	tb.add_child(btn_save)
 
 	var btn_tres := Button.new()
-	btn_tres.text = "Save .tres Mat"
+	btn_tres.text = ".tres"
 	btn_tres.tooltip_text = "Export drag-and-drop ShaderMaterial (.tres) with current parameter values!"
 	btn_tres.pressed.connect(save_material_tres)
 	tb.add_child(btn_tres)
 
 	var btn_apply := Button.new()
-	btn_apply.text = "Apply to Mesh"
-	btn_apply.tooltip_text = "Compile and apply a ShaderMaterial directly onto the selected MeshInstance3D in Godot!"
+	btn_apply.text = "Apply"
+	btn_apply.tooltip_text = "Compile and apply a ShaderMaterial directly onto the selected node in Godot!"
 	btn_apply.pressed.connect(apply_to_selected_mesh)
 	tb.add_child(btn_apply)
 
@@ -228,19 +228,21 @@ func _build_ui() -> void:
 	_btn_code.button_pressed = false
 	_btn_code.text = "</> GLSL"
 	_btn_code.tooltip_text = "Show or hide compiled .gdshader code below the 3D preview"
+	NFTheme.style_pill_toggle(_btn_code, Color(0.22, 0.19, 0.34, 1.0), Color(0.68, 0.56, 1.0, 0.9))
 	_btn_code.toggled.connect(func(on: bool):
 		if _code_box:
 			_code_box.visible = on
 	)
 	tb.add_child(_btn_code)
 
-	var sp := Control.new()
-	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	tb.add_child(sp)
-
 	_status_lbl = Label.new()
 	_status_lbl.text = "Ready"
-	_status_lbl.add_theme_color_override("font_color", Color(0.45, 0.95, 0.65))
+	_status_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_status_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_status_lbl.clip_text = true
+	_status_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_status_lbl.add_theme_font_size_override("font_size", 11)
+	_status_lbl.add_theme_color_override("font_color", NFTheme.ACCENT_GREEN)
 	tb.add_child(_status_lbl)
 
 	# --- MAIN 3-PANE LAYOUT ---
@@ -249,47 +251,50 @@ func _build_ui() -> void:
 	root_vb.add_child(main_split)
 
 	# LEFT: Project Shaders + Uniform Parameters
+	var left_panel := NFTheme.make_sidebar_panel(252.0)
+	main_split.add_child(left_panel)
 	var left_vb := VBoxContainer.new()
-	left_vb.custom_minimum_size = Vector2(225, 0)
-	left_vb.add_theme_constant_override("separation", 6)
-	main_split.add_child(left_vb)
+	left_vb.add_theme_constant_override("separation", 8)
+	left_panel.add_child(left_vb)
 
-	var lbl_s := Label.new()
-	lbl_s.text = "Shader Graphs (*.nfs.json)"
-	lbl_s.add_theme_color_override("font_color", Color(0.84, 0.62, 1.0))
-	left_vb.add_child(lbl_s)
+	var s_hdr := HBoxContainer.new()
+	var lbl_s := NFTheme.make_section_header("Shader Graphs", Color(0.82, 0.62, 1.0))
+	lbl_s.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	s_hdr.add_child(lbl_s)
+	var btn_ref := Button.new()
+	btn_ref.text = "↻"
+	btn_ref.tooltip_text = "Refresh Shaders"
+	NFTheme.style_ghost_button(btn_ref, 6, 1)
+	btn_ref.pressed.connect(_refresh_project_shaders)
+	s_hdr.add_child(btn_ref)
+	left_vb.add_child(s_hdr)
 
 	_shader_list = ItemList.new()
-	_shader_list.custom_minimum_size = Vector2(0, 145)
+	_shader_list.custom_minimum_size = Vector2(0, 148)
 	_shader_list.item_selected.connect(func(idx: int):
 		_open_shader_file(str(_shader_list.get_item_metadata(idx)))
 	)
 	left_vb.add_child(_shader_list)
 
-	var btn_ref := Button.new()
-	btn_ref.text = "Refresh Shaders"
-	btn_ref.pressed.connect(_refresh_project_shaders)
-	left_vb.add_child(btn_ref)
-
 	left_vb.add_child(HSeparator.new())
 
-	var lbl_u := Label.new()
-	lbl_u.text = "Shader Parameters (Inspector)"
-	lbl_u.add_theme_color_override("font_color", Color(1.0, 0.84, 0.45))
-	left_vb.add_child(lbl_u)
+	left_vb.add_child(NFTheme.make_section_header("Shader Parameters", Color(1.0, 0.84, 0.45)))
 
 	var add_u := HBoxContainer.new()
+	add_u.add_theme_constant_override("separation", 4)
 	_new_u_name = LineEdit.new()
-	_new_u_name.placeholder_text = "param name"
+	_new_u_name.placeholder_text = "Param..."
 	_new_u_name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_new_u_name.text_submitted.connect(func(_t): _on_add_uniform())
 	add_u.add_child(_new_u_name)
 	_new_u_type = OptionButton.new()
+	_new_u_type.custom_minimum_size = Vector2(72, 0)
 	for ut in ST.UNIFORM_TYPES:
 		_new_u_type.add_item(ut)
 	add_u.add_child(_new_u_type)
 	var btn_add_u := Button.new()
 	btn_add_u.text = "+"
+	btn_add_u.tooltip_text = "Add shader parameter"
 	btn_add_u.pressed.connect(_on_add_uniform)
 	add_u.add_child(btn_add_u)
 	left_vb.add_child(add_u)
@@ -653,25 +658,30 @@ func _rebuild_uniform_panel() -> void:
 	for u in current_shader.uniforms:
 		var uname := str(u.get("name", ""))
 		var utype := str(u.get("type", ST.FLOAT))
+		var ucard := NFTheme.make_card_panel(8, 6)
 		var card := VBoxContainer.new()
-		card.add_theme_constant_override("separation", 3)
+		card.add_theme_constant_override("separation", 5)
+		ucard.add_child(card)
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 4)
 
 		var dot := ColorRect.new()
 		dot.color = ST.port_color(utype)
-		dot.custom_minimum_size = Vector2(8, 8)
+		dot.custom_minimum_size = Vector2(7, 7)
 		dot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		row.add_child(dot)
 
 		var lbl := Label.new()
 		lbl.text = uname
 		lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		lbl.clip_text = true
+		lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		lbl.add_theme_font_size_override("font_size", 11)
 		row.add_child(lbl)
 
 		var btn_get := Button.new()
 		btn_get.text = "Get"
+		NFTheme.style_mini_button(btn_get)
 		btn_get.pressed.connect(func():
 			_push_undo()
 			var p := (_graph_edit.scroll_offset + _graph_edit.size * 0.35) / maxf(0.25, _graph_edit.zoom)
@@ -683,6 +693,7 @@ func _rebuild_uniform_panel() -> void:
 
 		var btn_del := Button.new()
 		btn_del.text = "×"
+		NFTheme.style_mini_button(btn_del, true)
 		btn_del.pressed.connect(func():
 			_push_undo()
 			current_shader.remove_uniform(uname)
@@ -725,7 +736,7 @@ func _rebuild_uniform_panel() -> void:
 			tl.add_theme_font_size_override("font_size", 10)
 			tl.modulate = Color(0.95, 0.62, 0.80)
 			card.add_child(tl)
-		_uniform_box.add_child(card)
+		_uniform_box.add_child(ucard)
 
 func _rebuild_canvas(sync_frames: bool = true) -> void:
 	if sync_frames:

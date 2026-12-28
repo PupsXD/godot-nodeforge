@@ -9,6 +9,7 @@ const ShaderEditor = preload("res://addons/nodeforge/shader/shader_editor.gd")
 const VfxEditor = preload("res://addons/nodeforge/vfx/vfx_editor.gd")
 const GlobalInstaller = preload("res://addons/nodeforge/core/global_installer.gd")
 const QuickTools = preload("res://addons/nodeforge/core/scene_quick_tools.gd")
+const NFTheme = preload("res://addons/nodeforge/editor/nf_theme.gd")
 
 var plugin: EditorPlugin = null
 var logic_editor: Control = null
@@ -25,36 +26,57 @@ func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	size_flags_vertical = Control.SIZE_EXPAND_FILL
+	theme = NFTheme.build_studio_theme()
+
+	var app_bg := ColorRect.new()
+	app_bg.color = NFTheme.BG_APP
+	app_bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(app_bg)
 
 	var vb := VBoxContainer.new()
 	vb.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	vb.add_theme_constant_override("separation", 4)
+	vb.add_theme_constant_override("separation", 0)
 	add_child(vb)
 
-	# Sleek top Studio Switcher header
+	# Sleek top Studio Switcher header (calm, uncluttered segmented capsule)
 	var bar_panel := PanelContainer.new()
 	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.08, 0.095, 0.135, 1.0)
-	sb.border_color = Color(0.20, 0.26, 0.38, 1.0)
+	sb.bg_color = NFTheme.BG_HEADER
+	sb.border_color = NFTheme.BORDER_SUBTLE
 	sb.border_width_bottom = 1
-	sb.content_margin_left = 10
-	sb.content_margin_right = 10
-	sb.content_margin_top = 4
-	sb.content_margin_bottom = 4
+	sb.content_margin_left = 14
+	sb.content_margin_right = 14
+	sb.content_margin_top = 6
+	sb.content_margin_bottom = 6
 	bar_panel.add_theme_stylebox_override("panel", sb)
 	vb.add_child(bar_panel)
 
 	var hb := HBoxContainer.new()
-	hb.add_theme_constant_override("separation", 8)
+	hb.add_theme_constant_override("separation", 10)
 	bar_panel.add_child(hb)
 
 	var brand := Label.new()
-	brand.text = "NODEFORGE v7.0"
+	brand.text = "NODEFORGE"
 	brand.add_theme_font_size_override("font_size", 13)
-	brand.add_theme_color_override("font_color", Color(0.38, 0.90, 1.0))
+	brand.add_theme_color_override("font_color", NFTheme.TEXT_PRIMARY)
 	hb.add_child(brand)
 
-	hb.add_child(VSeparator.new())
+	var ver_pill := PanelContainer.new()
+	ver_pill.add_theme_stylebox_override("panel", NFTheme.flat(Color(0.11, 0.22, 0.34, 0.9), Color(0.28, 0.72, 0.98, 0.5), 10, 7, 2, 1))
+	var ver_lbl := Label.new()
+	ver_lbl.text = "v7.0"
+	ver_lbl.add_theme_font_size_override("font_size", 10)
+	ver_lbl.add_theme_color_override("font_color", NFTheme.ACCENT_CYAN)
+	ver_pill.add_child(ver_lbl)
+	hb.add_child(ver_pill)
+
+	# Segmented Studio Tabs capsule
+	var seg_panel := PanelContainer.new()
+	seg_panel.add_theme_stylebox_override("panel", NFTheme.flat(NFTheme.BG_APP, NFTheme.BORDER_SUBTLE, 7, 3, 3, 1))
+	var seg_hb := HBoxContainer.new()
+	seg_hb.add_theme_constant_override("separation", 3)
+	seg_panel.add_child(seg_hb)
+	hb.add_child(seg_panel)
 
 	_btn_logic = Button.new()
 	_btn_logic.toggle_mode = true
@@ -62,15 +84,17 @@ func _ready() -> void:
 	_btn_logic.text = "⚡ Logic Graphs"
 	_btn_logic.tooltip_text = "Visual Gameplay Logic -> Zero-Overhead GDScript / C# / C++"
 	_btn_logic.pressed.connect(func(): switch_tab(0))
-	hb.add_child(_btn_logic)
+	NFTheme.style_segmented_tab(_btn_logic)
+	seg_hb.add_child(_btn_logic)
 
 	_btn_shader = Button.new()
 	_btn_shader.toggle_mode = true
 	_btn_shader.button_pressed = false
-	_btn_shader.text = "✨ Shader Studio"
-	_btn_shader.tooltip_text = "Visual 3D Material Studio -> Native .gdshader"
+	_btn_shader.text = "✨ Shaders"
+	_btn_shader.tooltip_text = "Visual 5-Mode Shader Studio -> Native .gdshader"
 	_btn_shader.pressed.connect(func(): switch_tab(1))
-	hb.add_child(_btn_shader)
+	NFTheme.style_segmented_tab(_btn_shader)
+	seg_hb.add_child(_btn_shader)
 
 	_btn_vfx = Button.new()
 	_btn_vfx.toggle_mode = true
@@ -78,7 +102,8 @@ func _ready() -> void:
 	_btn_vfx.text = "★ Particle VFX"
 	_btn_vfx.tooltip_text = "Live 3D GPU Particle Designer -> Native GPUParticles3D .tscn Prefab"
 	_btn_vfx.pressed.connect(func(): switch_tab(2))
-	hb.add_child(_btn_vfx)
+	NFTheme.style_segmented_tab(_btn_vfx)
+	seg_hb.add_child(_btn_vfx)
 
 	var sp := Control.new()
 	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -87,13 +112,14 @@ func _ready() -> void:
 	_install_lbl = Label.new()
 	_install_lbl.text = ""
 	_install_lbl.add_theme_font_size_override("font_size", 11)
-	_install_lbl.add_theme_color_override("font_color", Color(0.45, 0.96, 0.65))
+	_install_lbl.add_theme_color_override("font_color", NFTheme.ACCENT_GREEN)
 	hb.add_child(_install_lbl)
 
 	var quick_btn := MenuButton.new()
-	quick_btn.text = "⚙ Quick-Setup"
+	quick_btn.text = "Quick-Setup ▾"
 	quick_btn.flat = false
 	quick_btn.tooltip_text = "1-click scene & project helpers (Cinematic Sky, WASD InputMap, Proto NavMesh Floor, Player+Camera Rig)"
+	NFTheme.style_ghost_button(quick_btn, 9, 4)
 	var qp := quick_btn.get_popup()
 	qp.add_item("Add Cinematic Sky + Sun + ACES Bloom", 1)
 	qp.add_item("Setup Standard InputMap (WASD + Jump + Fire)", 2)
@@ -105,8 +131,9 @@ func _ready() -> void:
 	hb.add_child(quick_btn)
 
 	var btn_inst := Button.new()
-	btn_inst.text = "+ Install in Another Project"
+	btn_inst.text = "Install..."
 	btn_inst.tooltip_text = "Link & auto-enable NodeForge into any other Godot 4 project folder in 1 click!"
+	NFTheme.style_ghost_button(btn_inst, 9, 4)
 	btn_inst.pressed.connect(func(): _install_dlg.popup_centered(Vector2i(680, 440)))
 	hb.add_child(btn_inst)
 
