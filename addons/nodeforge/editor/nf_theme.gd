@@ -120,6 +120,25 @@ static func build_studio_theme() -> Theme:
 	th.set_color("font_selected_color", "TabContainer", Color.WHITE)
 	th.set_color("font_unselected_color", "TabContainer", TEXT_MUTED)
 
+	# TabBar (Multi-Document IDE tabs for Logic & Shader graphs)
+	var tb_sel := flat(BG_CANVAS, ACCENT_CYAN, 5, 12, 5, 1)
+	tb_sel.border_width_left = 1; tb_sel.border_width_right = 1; tb_sel.border_width_bottom = 0; tb_sel.border_width_top = 2
+	tb_sel.corner_radius_bottom_left = 0; tb_sel.corner_radius_bottom_right = 0
+	var tb_uns := flat(Color(0.075, 0.090, 0.125, 0.65), Color(0, 0, 0, 0), 5, 12, 5, 0)
+	tb_uns.corner_radius_bottom_left = 0; tb_uns.corner_radius_bottom_right = 0
+	var tb_hov := flat(Color(0.115, 0.140, 0.195, 0.85), Color(0, 0, 0, 0), 5, 12, 5, 0)
+	tb_hov.corner_radius_bottom_left = 0; tb_hov.corner_radius_bottom_right = 0
+	th.set_stylebox("tab_selected", "TabBar", tb_sel)
+	th.set_stylebox("tab_unselected", "TabBar", tb_uns)
+	th.set_stylebox("tab_hovered", "TabBar", tb_hov)
+	th.set_stylebox("tab_focus", "TabBar", StyleBoxEmpty.new())
+	th.set_stylebox("button_highlight", "TabBar", flat(Color(0.45, 0.14, 0.18, 0.85), Color(0, 0, 0, 0), 4, 3, 2, 0))
+	th.set_stylebox("button_pressed", "TabBar", flat(Color(0.60, 0.16, 0.22, 0.95), Color(0, 0, 0, 0), 4, 3, 2, 0))
+	th.set_color("font_selected_color", "TabBar", Color.WHITE)
+	th.set_color("font_unselected_color", "TabBar", TEXT_MUTED)
+	th.set_color("font_hovered_color", "TabBar", TEXT_PRIMARY)
+	th.set_constant("h_separation", "TabBar", 6)
+
 	# PopupMenu
 	var pm_bg := flat(Color(0.095, 0.115, 0.160, 0.98), BORDER, 7, 6, 6, 1)
 	pm_bg.shadow_size = 10

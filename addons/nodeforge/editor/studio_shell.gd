@@ -9,6 +9,7 @@ const ShaderEditor = preload("res://addons/nodeforge/shader/shader_editor.gd")
 const VfxEditor = preload("res://addons/nodeforge/vfx/vfx_editor.gd")
 const GlobalInstaller = preload("res://addons/nodeforge/core/global_installer.gd")
 const QuickTools = preload("res://addons/nodeforge/core/scene_quick_tools.gd")
+const Compat = preload("res://addons/nodeforge/core/compat.gd")
 const NFTheme = preload("res://addons/nodeforge/editor/nf_theme.gd")
 
 var plugin: EditorPlugin = null
@@ -193,6 +194,37 @@ func switch_tab(tab_idx: int) -> void:
 func on_live_debug_hit(graph_path: String, node_id: int, is_bp: bool, vars_snapshot: Dictionary) -> void:
 	if logic_editor and logic_editor.has_method("on_live_debug_hit"):
 		logic_editor.call("on_live_debug_hit", graph_path, node_id, is_bp, vars_snapshot)
+
+func open_logic_graph(path: String) -> bool:
+	if logic_editor and logic_editor.has_method("open_graph_file"):
+		switch_tab(0)
+		return bool(logic_editor.call("open_graph_file", path))
+	return false
+
+func open_shader_graph(path: String) -> bool:
+	if shader_editor and shader_editor.has_method("open_shader_file"):
+		switch_tab(1)
+		return bool(shader_editor.call("open_shader_file", path))
+	return false
+
+func on_scene_node_selected(node: Node) -> bool:
+	## Auto-opens/focuses the NodeForge Logic Graph or Shader attached to a selected SceneTree node.
+	var info := Compat.resolve_nodeforge_from_scene_node(node)
+	var kind := str(info.get("kind", ""))
+	var src := str(info.get("path", ""))
+	if kind == "logic" and not src.is_empty():
+		return open_logic_graph(src)
+	if kind == "shader" and not src.is_empty():
+		return open_shader_graph(src)
+	return false
+
+func save_all_dirty_docs() -> int:
+	var cnt := 0
+	if logic_editor and logic_editor.has_method("save_all_dirty_docs"):
+		cnt += int(logic_editor.call("save_all_dirty_docs"))
+	if shader_editor and shader_editor.has_method("save_all_dirty_docs"):
+		cnt += int(shader_editor.call("save_all_dirty_docs"))
+	return cnt
 
 func save_and_compile_current() -> void:
 	if _active_tab == 0 and logic_editor and logic_editor.has_method("save_and_compile_current"):

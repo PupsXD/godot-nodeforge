@@ -10,6 +10,7 @@ const LiveDebugger = preload("res://addons/nodeforge/editor/live_debugger_plugin
 
 var _studio_panel: Control = null
 var _debugger_plugin: EditorDebuggerPlugin = null
+var _editor_selection: Object = null
 
 func _enter_tree() -> void:
 	_studio_panel = StudioShell.new()
@@ -23,7 +24,16 @@ func _enter_tree() -> void:
 	_debugger_plugin.node_hit.connect(_on_debugger_node_hit)
 	add_debugger_plugin(_debugger_plugin)
 
+	_editor_selection = Compat.get_editor_selection(self)
+	if _editor_selection and _editor_selection.has_signal("selection_changed"):
+		if not _editor_selection.is_connected("selection_changed", _on_editor_selection_changed):
+			_editor_selection.connect("selection_changed", _on_editor_selection_changed)
+
 func _exit_tree() -> void:
+	if _editor_selection and is_instance_valid(_editor_selection) and _editor_selection.has_signal("selection_changed"):
+		if _editor_selection.is_connected("selection_changed", _on_editor_selection_changed):
+			_editor_selection.disconnect("selection_changed", _on_editor_selection_changed)
+	_editor_selection = null
 	if _debugger_plugin != null:
 		remove_debugger_plugin(_debugger_plugin)
 		_debugger_plugin = null
@@ -32,6 +42,15 @@ func _exit_tree() -> void:
 			_studio_panel.get_parent().remove_child(_studio_panel)
 		_studio_panel.free()
 		_studio_panel = null
+
+func _on_editor_selection_changed() -> void:
+	# Only auto-follow Scene Tree clicks while the NodeForge main screen is actively open
+	# so we never hijack focus away from 3D / 2D / native Script Editor.
+	if not is_instance_valid(_studio_panel) or not _studio_panel.visible:
+		return
+	var sel := Compat.get_selected_nodes(self)
+	if sel.size() == 1 and sel[0] is Node and _studio_panel.has_method("on_scene_node_selected"):
+		_studio_panel.call("on_scene_node_selected", sel[0] as Node)
 
 func _on_debugger_node_hit(graph_path: String, node_id: int, is_bp: bool, vars_snapshot: Dictionary) -> void:
 	if is_instance_valid(_studio_panel) and _studio_panel.has_method("on_live_debug_hit"):
@@ -53,5 +72,8 @@ func _get_plugin_icon() -> Texture2D:
 	return Compat.get_editor_icon(self, &"VisualShader", &"GraphEdit")
 
 func _save_external_data() -> void:
-	if is_instance_valid(_studio_panel) and _studio_panel.has_method("save_and_compile_current"):
-		_studio_panel.call("save_and_compile_current")
+	if is_instance_valid(_studio_panel):
+		if _studio_panel.has_method("save_all_dirty_docs"):
+			_studio_panel.call("save_all_dirty_docs")
+		elif _studio_panel.has_method("save_and_compile_current"):
+			_studio_panel.call("save_and_compile_current")

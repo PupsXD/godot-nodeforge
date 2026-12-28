@@ -1,4 +1,4 @@
-# NodeForge Studio v7.0.0 for Godot 4
+# NodeForge Studio v7.1.0 for Godot 4
 
 > **Blueprint-Grade Prod-Ready Visual Creative Suite for Godot 4 (`629` Verified Nodes + Live Visual Debugger + Reusable SubGraphs + Live .NET Mono + AI MCP Server):**  
 > **⚡ Logic Graphs** (`187 Manual + 312 ClassDB Pro Nodes · 22 Templates · Typed Functions & External SubGraphs · Live Wire Debugger + Breakpoints · class_name & .tres Resources -> GDScript / C# / C++`) + **✨ Shader Studio** (`130 Nodes · 34 Presets · ALL 5 Godot Shader Modes`) + **★ Particle VFX Studio** (`Live 3D GPUParticles3D -> .tscn`) + **🤖 Built-in MCP Server** (`11 Tools`).
@@ -54,7 +54,10 @@
   - Встроенный **`EditorDebuggerPlugin`** (`live_debugger_plugin.gd`) + переключатель **`🐞 Live Debug`** в тулбаре и **`Toggle Breakpoint 🔴`** в ПКМ-меню любой ноды.
   - Во время Play в Godot активные провода и ноды **подсвечиваются в реальном времени** (`GraphEdit.set_connection_activity` + неоновые рамки), переменные показывают живые значения прямо в левой панели (**Live Watch**), а на Breakpoint срабатывает нативный `breakpoint` Godot с авто-фокусом камеры графа.
   - Полностью обёрнуто в `if OS.is_debug_build():` — **0 строк и 0% оверхеда в релизных сборках** (и вообще не эмитится при выключенном `Live Debug`).
-- **Pro UX уровня Unreal Blueprints (NEW v7.0):**
+- **Pro UX и Мульти-документная IDE (v7.0–v7.1):**
+  - **Вкладки открытых документов (`TabBar`) в Logic и Shader Studio:** держи открытыми сколько угодно графов одновременно (`Ctrl+Tab` переключение, `Ctrl+W` / средняя кнопка закрыть, перетаскивание вкладок мышкой). У каждой вкладки сохраняется свой черновик (маркер `●`), собственный `Undo/Redo`, зум, скролл и защита `Save & Close / Discard / Cancel` при закрытии.
+  - **Авто-подхват из Scene Tree Godot:** пока открыта вкладка NodeForge, клик по любому узлу в сцене с прикрученным скриптом (`@nodeforge_source:`) или шейдером (`@nodeforge_shader:`) автоматически открывает/фокусит нужный граф (обычные рукописные `.gd` не перехватываются); плюс **ПКМ на `fn/subgraph` → `Open SubGraph in New Tab ↗`**.
+  - **Быстрый фильтр файлов** над `Project Graphs` / `Shader Graphs` + точная синхронизация подсветки активного файла.
   - **`✎` Rename Refactor:** переименование любой переменной или функции синхронно обновляет все `var/get`, `var/set`, `fn/define`, `fn/call`, `fn/call_pure` ноды в графе с полной поддержкой `Undo/Redo`.
   - **Межграфовый `Ctrl + C` / `Ctrl + V`:** копируй группы нод вместе с внутренними проводами из одного `.nfg.json` в другой через системный буфер обмена.
   - **`Ctrl + F` поиск по графу:** живой фильтр по названиям нод, переменным и функциям со счётчиком `1/N`, кнопками `◀ ▶` и авто-центровкой.
@@ -200,6 +203,8 @@ MCP-сервер `mcp/nodeforge-mcp.mjs` работает на чистом **No
 | **ПКМ по ноде** | Контекстное меню ноды (`Toggle Breakpoint 🔴` / Copy / Duplicate / Disconnect / Group / Delete) |
 | **Перетащить провод в пустоту** | Smart Context Drop (фильтрованное меню + авто-`Delta Time`) |
 | **Двойной клик по проводу** | Вставить Reroute-точку (`•` / `▶`) |
+| `Ctrl + Tab` / `Ctrl + Shift + Tab` | Циклическое переключение открытых вкладок графов/шейдеров |
+| `Ctrl + W` / СКМ по вкладке | Закрыть вкладку (с защитой `Save / Discard / Cancel` при наличии правок `●`) |
 | `Ctrl + F` | Поиск по графу (ноды, переменные, функции + фокус камеры) |
 | `Ctrl + C` / `Ctrl + V` | Межграфовое копирование/вставка выделенных нод со связями |
 | `F` | Вписать весь граф в окно (`Fit View`) |

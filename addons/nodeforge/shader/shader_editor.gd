@@ -60,6 +60,17 @@ var _group_title: LineEdit
 var _node_ctx_menu: PopupMenu
 var _ctx_node_id: int = -1
 
+# Multi-Document IDE Tab Manager (per-tab shader model, undo/redo, solo node, dirty flag & viewport)
+var _open_docs: Array[Dictionary] = []
+var _active_doc_idx: int = -1
+var _doc_tabs: TabBar
+var _shader_filter_edit: LineEdit
+var _all_project_shaders: Array[String] = []
+var _close_confirm_dlg: ConfirmationDialog
+var _pending_close_idx: int = -1
+var _suppress_tab_signals: bool = false
+var _unsaved_seq: int = 0
+
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -97,6 +108,13 @@ func _shortcut_input(event: InputEvent) -> void:
 			accept_event()
 		elif ke.keycode == KEY_G:
 			_open_group_dialog()
+			accept_event()
+		elif ke.keycode == KEY_W:
+			if _active_doc_idx >= 0:
+				_request_close_doc(_active_doc_idx)
+			accept_event()
+		elif ke.keycode == KEY_TAB:
+			cycle_open_tab(-1 if ke.shift_pressed else 1)
 			accept_event()
 	elif ke.shift_pressed and ke.keycode == KEY_A:
 		_open_quick_search()
@@ -269,10 +287,17 @@ func _build_ui() -> void:
 	s_hdr.add_child(btn_ref)
 	left_vb.add_child(s_hdr)
 
+	_shader_filter_edit = LineEdit.new()
+	_shader_filter_edit.placeholder_text = "Filter shaders..."
+	_shader_filter_edit.clear_button_enabled = true
+	_shader_filter_edit.text_changed.connect(func(_t): _rebuild_shader_list_items())
+	left_vb.add_child(_shader_filter_edit)
+
 	_shader_list = ItemList.new()
-	_shader_list.custom_minimum_size = Vector2(0, 148)
+	_shader_list.custom_minimum_size = Vector2(0, 136)
 	_shader_list.item_selected.connect(func(idx: int):
-		_open_shader_file(str(_shader_list.get_item_metadata(idx)))
+		if _suppress_tab_signals: return
+		open_shader_file(str(_shader_list.get_item_metadata(idx)))
 	)
 	left_vb.add_child(_shader_list)
 
@@ -316,8 +341,31 @@ func _build_ui() -> void:
 	var canvas_vb := VBoxContainer.new()
 	canvas_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	canvas_vb.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	canvas_vb.add_theme_constant_override("separation", 2)
+	canvas_vb.add_theme_constant_override("separation", 0)
 	right_split.add_child(canvas_vb)
+
+	# Multi-Document Shader Tab Strip (Ctrl+Tab, Ctrl+W, drag to reorder)
+	var tabs_strip := PanelContainer.new()
+	var tssb := StyleBoxFlat.new()
+	tssb.bg_color = NFTheme.BG_HEADER
+	tssb.border_color = NFTheme.BORDER_SUBTLE
+	tssb.border_width_bottom = 1
+	tssb.content_margin_left = 6
+	tssb.content_margin_right = 6
+	tssb.content_margin_top = 4
+	tssb.content_margin_bottom = 0
+	tabs_strip.add_theme_stylebox_override("panel", tssb)
+	_doc_tabs = TabBar.new()
+	_doc_tabs.tab_close_display_policy = TabBar.CLOSE_BUTTON_SHOW_ALWAYS
+	_doc_tabs.drag_to_rearrange_enabled = true
+	_doc_tabs.scrolling_enabled = true
+	_doc_tabs.close_with_middle_mouse = true
+	_doc_tabs.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_doc_tabs.tab_changed.connect(_on_doc_tab_changed)
+	_doc_tabs.tab_close_pressed.connect(_request_close_doc)
+	_doc_tabs.active_tab_rearranged.connect(_on_doc_tab_rearranged)
+	tabs_strip.add_child(_doc_tabs)
+	canvas_vb.add_child(tabs_strip)
 
 	_graph_edit = GraphEdit.new()
 	_graph_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -348,11 +396,23 @@ func _build_ui() -> void:
 	_graph_edit.gui_input.connect(_on_graph_gui_input)
 	canvas_vb.add_child(_graph_edit)
 
+	var foot := PanelContainer.new()
+	var ftsb := StyleBoxFlat.new()
+	ftsb.bg_color = NFTheme.BG_HEADER
+	ftsb.border_color = NFTheme.BORDER_SUBTLE
+	ftsb.border_width_top = 1
+	ftsb.content_margin_left = 10
+	ftsb.content_margin_right = 10
+	ftsb.content_margin_top = 3
+	ftsb.content_margin_bottom = 3
+	foot.add_theme_stylebox_override("panel", ftsb)
 	var tip := Label.new()
-	tip.text = "  Tip: Click 'Solo Preview' on ANY node to inspect it alone in 3D  •  Double-click wire -> Insert Reroute Dot  •  F Fit View  •  Float & Color auto-convert!"
-	tip.add_theme_font_size_override("font_size", 11)
-	tip.modulate = Color(0.76, 0.80, 0.94)
-	canvas_vb.add_child(tip)
+	tip.text = "Solo Preview on any node  ·  Ctrl+Tab Switch Tabs  ·  Ctrl+W Close Tab  ·  Double-click wire Reroute  ·  F Fit"
+	tip.clip_text = true
+	tip.add_theme_font_size_override("font_size", 10)
+	tip.add_theme_color_override("font_color", NFTheme.TEXT_SUBTLE)
+	foot.add_child(tip)
+	canvas_vb.add_child(foot)
 
 	# RIGHT PANE: Live 3D Material Preview + Collapsible GLSL Code
 	var right_vb := VBoxContainer.new()
@@ -456,6 +516,14 @@ func _build_tpl_dialog() -> void:
 	_tpl_dialog.confirmed.connect(_on_confirm_tpl)
 	add_child(_tpl_dialog)
 
+	_close_confirm_dlg = ConfirmationDialog.new()
+	_close_confirm_dlg.title = "Unsaved Shader Changes"
+	_close_confirm_dlg.ok_button_text = "Save & Close"
+	_close_confirm_dlg.add_button("Discard", true, "discard")
+	_close_confirm_dlg.confirmed.connect(_on_close_dlg_save)
+	_close_confirm_dlg.custom_action.connect(_on_close_dlg_action)
+	add_child(_close_confirm_dlg)
+
 func _sync_frame_rects() -> void:
 	if current_shader == null: return
 	for grp in current_shader.groups:
@@ -472,6 +540,7 @@ func _push_undo() -> void:
 	_undo_stack.append(current_shader.to_dict().duplicate(true))
 	if _undo_stack.size() > MAX_UNDO: _undo_stack.pop_front()
 	_redo_stack.clear()
+	_mark_active_dirty(true)
 	_sync_undo_btns()
 
 func _sync_undo_btns() -> void:
@@ -482,6 +551,7 @@ func undo() -> bool:
 	if current_shader == null or _undo_stack.is_empty(): return false
 	_redo_stack.append(current_shader.to_dict().duplicate(true))
 	current_shader.apply_dict(_undo_stack.pop_back())
+	_mark_active_dirty(true)
 	_reload_ui()
 	_sync_undo_btns()
 	return true
@@ -490,6 +560,7 @@ func redo() -> bool:
 	if current_shader == null or _redo_stack.is_empty(): return false
 	_undo_stack.append(current_shader.to_dict().duplicate(true))
 	current_shader.apply_dict(_redo_stack.pop_back())
+	_mark_active_dirty(true)
 	_reload_ui()
 	_sync_undo_btns()
 	return true
@@ -518,14 +589,38 @@ func duplicate_selected_nodes() -> int:
 	return id_map.size()
 
 func _refresh_project_shaders() -> void:
+	_all_project_shaders.clear()
+	_scan_dir("res://", _all_project_shaders)
+	_all_project_shaders.sort()
+	_rebuild_shader_list_items()
+
+func _rebuild_shader_list_items() -> void:
+	if _shader_list == null:
+		return
+	var needle := _shader_filter_edit.text.strip_edges().to_lower() if _shader_filter_edit else ""
+	_suppress_tab_signals = true
 	_shader_list.clear()
-	var found: Array[String] = []
-	_scan_dir("res://", found)
-	found.sort()
-	for p in found:
-		var idx := _shader_list.add_item(p.get_file())
+	for p in _all_project_shaders:
+		var fn := p.get_file()
+		if not needle.is_empty() and fn.to_lower().find(needle) == -1 and p.to_lower().find(needle) == -1:
+			continue
+		var idx := _shader_list.add_item(fn)
 		_shader_list.set_item_metadata(idx, p)
 		_shader_list.set_item_tooltip(idx, p)
+	_suppress_tab_signals = false
+	_sync_shader_list_selection()
+
+func _sync_shader_list_selection() -> void:
+	if _shader_list == null or current_shader == null:
+		return
+	var cur_p := str(current_shader.source_path)
+	_suppress_tab_signals = true
+	_shader_list.deselect_all()
+	for i in _shader_list.item_count:
+		if str(_shader_list.get_item_metadata(i)) == cur_p:
+			_shader_list.select(i)
+			break
+	_suppress_tab_signals = false
 
 func _scan_dir(dir_path: String, out: Array[String]) -> void:
 	var da := DirAccess.open(dir_path)
@@ -543,8 +638,202 @@ func _scan_dir(dir_path: String, out: Array[String]) -> void:
 	da.list_dir_end()
 
 func _open_shader_file(path: String) -> void:
+	open_shader_file(path)
+
+func open_shader_file(path: String) -> bool:
+	if path.is_empty():
+		return false
+	for i in _open_docs.size():
+		var d: Dictionary = _open_docs[i]
+		if str(d.get("key", "")) == path or (d.get("model") != null and str(d["model"].source_path) == path):
+			_switch_to_doc(i)
+			return true
 	var m = ShaderModel.load_from_file(path)
-	if m: _load_shader_model(m)
+	if m == null:
+		return false
+	_open_or_focus_shader_model(m, false)
+	return true
+
+func _doc_tab_title(doc: Dictionary) -> String:
+	var m = doc.get("model")
+	var base := str(m.source_path).get_file() if (m and not str(m.source_path).is_empty()) else (str(m.shader_name) if m else "Untitled")
+	return (base + " ●") if bool(doc.get("dirty", false)) else base
+
+func _refresh_doc_tabs_ui() -> void:
+	if _doc_tabs == null:
+		return
+	_suppress_tab_signals = true
+	while _doc_tabs.tab_count > _open_docs.size():
+		_doc_tabs.remove_tab(_doc_tabs.tab_count - 1)
+	for i in _open_docs.size():
+		var title := _doc_tab_title(_open_docs[i])
+		var m = _open_docs[i].get("model")
+		var tip := str(m.source_path) if m else ""
+		if i < _doc_tabs.tab_count:
+			_doc_tabs.set_tab_title(i, title)
+			_doc_tabs.set_tab_tooltip(i, tip)
+		else:
+			_doc_tabs.add_tab(title)
+			_doc_tabs.set_tab_tooltip(i, tip)
+	if _active_doc_idx >= 0 and _active_doc_idx < _doc_tabs.tab_count:
+		_doc_tabs.current_tab = _active_doc_idx
+	_suppress_tab_signals = false
+
+func _mark_active_dirty(dirty: bool) -> void:
+	if _active_doc_idx < 0 or _active_doc_idx >= _open_docs.size():
+		return
+	if bool(_open_docs[_active_doc_idx].get("dirty", false)) == dirty:
+		return
+	_open_docs[_active_doc_idx]["dirty"] = dirty
+	_refresh_doc_tabs_ui()
+
+func _snapshot_active_doc_state() -> void:
+	if _active_doc_idx < 0 or _active_doc_idx >= _open_docs.size():
+		return
+	_sync_frame_rects()
+	var doc: Dictionary = _open_docs[_active_doc_idx]
+	doc["undo"] = _undo_stack.duplicate()
+	doc["redo"] = _redo_stack.duplicate()
+	doc["solo"] = _solo_node_id
+	if _graph_edit:
+		doc["scroll"] = _graph_edit.scroll_offset
+		doc["zoom"] = _graph_edit.zoom
+		doc["has_view"] = true
+
+func _open_or_focus_shader_model(model: RefCounted, mark_dirty: bool = false) -> void:
+	if model == null:
+		return
+	var key := str(model.source_path)
+	if key.is_empty():
+		_unsaved_seq += 1
+		key = "unsaved_sh:%d" % _unsaved_seq
+	for i in _open_docs.size():
+		if str(_open_docs[i].get("key", "")) == key:
+			_open_docs[i]["model"] = model
+			_open_docs[i]["dirty"] = mark_dirty
+			_open_docs[i]["undo"] = []
+			_open_docs[i]["redo"] = []
+			_open_docs[i]["solo"] = -1
+			_open_docs[i]["has_view"] = false
+			_active_doc_idx = -1
+			_switch_to_doc(i)
+			return
+	_snapshot_active_doc_state()
+	_open_docs.append({
+		"key": key,
+		"model": model,
+		"dirty": mark_dirty,
+		"undo": [],
+		"redo": [],
+		"solo": -1,
+		"scroll": Vector2.ZERO,
+		"zoom": 1.0,
+		"has_view": false,
+	})
+	_active_doc_idx = -1
+	_switch_to_doc(_open_docs.size() - 1)
+
+func _switch_to_doc(idx: int) -> void:
+	if idx < 0 or idx >= _open_docs.size():
+		return
+	if idx == _active_doc_idx and current_shader == _open_docs[idx].get("model"):
+		_refresh_doc_tabs_ui()
+		_sync_shader_list_selection()
+		return
+	if _active_doc_idx >= 0 and _active_doc_idx < _open_docs.size():
+		_snapshot_active_doc_state()
+	_active_doc_idx = idx
+	var doc: Dictionary = _open_docs[idx]
+	current_shader = doc["model"]
+	_solo_node_id = int(doc.get("solo", -1))
+	_undo_stack = (doc.get("undo", []) as Array).duplicate()
+	_redo_stack = (doc.get("redo", []) as Array).duplicate()
+	_sync_undo_btns()
+	_reload_ui()
+	_refresh_doc_tabs_ui()
+	_sync_shader_list_selection()
+	if bool(doc.get("has_view", false)) and _graph_edit:
+		_graph_edit.zoom = float(doc.get("zoom", 1.0))
+		_graph_edit.scroll_offset = doc.get("scroll", Vector2.ZERO)
+		_fit_frames_left = 0
+	else:
+		request_fit_view()
+
+func cycle_open_tab(step: int) -> void:
+	if _open_docs.size() <= 1:
+		return
+	var nxt := (_active_doc_idx + step + _open_docs.size()) % _open_docs.size()
+	_switch_to_doc(nxt)
+
+func _on_doc_tab_changed(tab_idx: int) -> void:
+	if _suppress_tab_signals:
+		return
+	_switch_to_doc(tab_idx)
+
+func _on_doc_tab_rearranged(idx_to: int) -> void:
+	if _active_doc_idx < 0 or _active_doc_idx >= _open_docs.size() or idx_to < 0 or idx_to >= _open_docs.size():
+		return
+	var moved: Dictionary = _open_docs[_active_doc_idx]
+	_open_docs.remove_at(_active_doc_idx)
+	_open_docs.insert(idx_to, moved)
+	_active_doc_idx = idx_to
+
+func _request_close_doc(idx: int) -> void:
+	if idx < 0 or idx >= _open_docs.size():
+		return
+	if bool(_open_docs[idx].get("dirty", false)):
+		_pending_close_idx = idx
+		var nm := _doc_tab_title(_open_docs[idx]).replace(" ●", "")
+		_close_confirm_dlg.dialog_text = "'%s' has unsaved shader changes. Save & compile before closing?" % nm
+		_close_confirm_dlg.popup_centered(Vector2i(420, 120))
+		return
+	close_doc_immediate(idx)
+
+func _on_close_dlg_save() -> void:
+	if _pending_close_idx < 0 or _pending_close_idx >= _open_docs.size():
+		return
+	var target := _pending_close_idx
+	_pending_close_idx = -1
+	_switch_to_doc(target)
+	save_and_compile_current()
+	close_doc_immediate(target)
+
+func _on_close_dlg_action(act: StringName) -> void:
+	if str(act) == "discard" and _pending_close_idx >= 0:
+		var target := _pending_close_idx
+		_pending_close_idx = -1
+		_close_confirm_dlg.hide()
+		close_doc_immediate(target)
+
+func close_doc_immediate(idx: int) -> void:
+	if idx < 0 or idx >= _open_docs.size():
+		return
+	_open_docs.remove_at(idx)
+	if _open_docs.is_empty():
+		_active_doc_idx = -1
+		_open_or_focus_shader_model(ShaderTemplates.create_from_template("forcefield_shield", "untitled_shader"), false)
+		return
+	var next_idx := clampi(idx if idx < _open_docs.size() else _open_docs.size() - 1, 0, _open_docs.size() - 1)
+	_active_doc_idx = -1
+	_switch_to_doc(next_idx)
+
+func get_open_doc_count() -> int:
+	return _open_docs.size()
+
+func is_active_doc_dirty() -> bool:
+	return _active_doc_idx >= 0 and _active_doc_idx < _open_docs.size() and bool(_open_docs[_active_doc_idx].get("dirty", false))
+
+func save_all_dirty_docs() -> int:
+	var saved := 0
+	var orig := _active_doc_idx
+	for i in _open_docs.size():
+		if bool(_open_docs[i].get("dirty", false)):
+			_switch_to_doc(i)
+			save_and_compile_current()
+			saved += 1
+	if orig >= 0 and orig < _open_docs.size() and orig != _active_doc_idx:
+		_switch_to_doc(orig)
+	return saved
 
 func _process(_delta: float) -> void:
 	if _fit_frames_left > 0 and visible:
@@ -556,13 +845,7 @@ func request_fit_view() -> void:
 	_fit_frames_left = 2
 
 func _load_shader_model(model: RefCounted) -> void:
-	current_shader = model
-	_solo_node_id = -1
-	_undo_stack.clear()
-	_redo_stack.clear()
-	_sync_undo_btns()
-	_reload_ui()
-	request_fit_view()
+	_open_or_focus_shader_model(model, false)
 
 func fit_view() -> void:
 	if _graph_edit == null or _widgets.is_empty():
@@ -769,8 +1052,18 @@ func _rebuild_canvas(sync_frames: bool = true) -> void:
 			gf.autoshrink_enabled = false
 			gf.tint_color_enabled = true
 			gf.tint_color = Color(float(c[0]), float(c[1]), float(c[2]), float(c[3]))
-			gf.dragged.connect(func(_fp: Vector2, tp: Vector2):
+			gf.dragged.connect(func(fp: Vector2, tp: Vector2):
+				var delta := tp - fp
+				var old_rect := Rect2(fp, gf.size)
 				grp["pos"] = [snappedf(tp.x, 1.0), snappedf(tp.y, 1.0)]
+				for nid in _widgets:
+					var w: ShaderNodeWidget = _widgets[nid]
+					if is_instance_valid(w) and not w.selected and old_rect.has_point(w.position_offset + Vector2(24, 24)):
+						w.position_offset += delta
+						var mnd: Dictionary = current_shader.find_node(int(nid))
+						if not mnd.is_empty():
+							mnd["pos"] = [snappedf(w.position_offset.x, 1.0), snappedf(w.position_offset.y, 1.0)]
+				_mark_active_dirty(true)
 			)
 			if gf.has_signal("resize_end"):
 				gf.resize_end.connect(func(ns: Vector2):
@@ -783,23 +1076,17 @@ func _rebuild_canvas(sync_frames: bool = true) -> void:
 		var w := ShaderNodeWidget.new()
 		var nid := int(nd.id)
 		w.setup(nd, current_shader, nid == _solo_node_id)
-		w.data_changed.connect(_recompile_and_preview)
+		w.data_changed.connect(func():
+			_mark_active_dirty(true)
+			_recompile_and_preview()
+		)
 		w.solo_preview_toggled.connect(_on_toggle_solo)
 		w.dragged.connect(func(_fp: Vector2, tp: Vector2):
 			nd["pos"] = [snappedf(tp.x, 1.0), snappedf(tp.y, 1.0)]
+			_mark_active_dirty(true)
 		)
 		_graph_edit.add_child(w)
 		_widgets[nid] = w
-
-	# Auto-attach nodes inside Group Frames so moving a group moves all its nodes together!
-	if _graph_edit.has_method("attach_graph_element_to_frame"):
-		for gid in _group_frames:
-			var gf = _group_frames[gid]
-			var rect := Rect2(gf.position_offset, gf.size)
-			for nid in _widgets:
-				var w: ShaderNodeWidget = _widgets[nid]
-				if rect.has_point(w.position_offset + Vector2(24, 24)):
-					_graph_edit.attach_graph_element_to_frame(w.name, gf.name)
 
 	for c in current_shader.connections:
 		var fw: ShaderNodeWidget = _widgets.get(int(c.from_node), null)
@@ -990,6 +1277,10 @@ func save_and_compile_current() -> void:
 	current_shader.save_to_file()
 	var comp := ShaderCompiler.new()
 	var res := comp.compile_and_write(current_shader)
+	if _active_doc_idx >= 0 and _active_doc_idx < _open_docs.size():
+		_open_docs[_active_doc_idx]["key"] = str(current_shader.source_path)
+		_open_docs[_active_doc_idx]["dirty"] = false
+		_refresh_doc_tabs_ui()
 	_recompile_and_preview()
 	if res.get("written", false):
 		_status_lbl.text = "Saved -> %s (%.2f ms)" % [str(res.output_path).get_file(), float(res.elapsed_ms)]

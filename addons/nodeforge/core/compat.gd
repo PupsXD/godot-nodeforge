@@ -92,17 +92,86 @@ static func scan_filesystem(plugin: EditorPlugin) -> void:
 	if fs and fs.has_method("scan"):
 		fs.call("scan")
 
-static func get_selected_nodes(plugin: EditorPlugin) -> Array:
+static func get_editor_selection(plugin: EditorPlugin) -> Object:
 	var ei: Object = null
 	if Engine.is_editor_hint() and Engine.has_singleton("EditorInterface"):
 		ei = Engine.get_singleton("EditorInterface")
 	elif plugin and plugin.has_method("get_editor_interface"):
 		ei = plugin.call("get_editor_interface")
 	if ei and ei.has_method("get_selection"):
-		var sel = ei.call("get_selection")
-		if sel and sel.has_method("get_selected_nodes"):
-			return sel.call("get_selected_nodes")
+		return ei.call("get_selection")
+	return null
+
+static func get_selected_nodes(plugin: EditorPlugin) -> Array:
+	var sel := get_editor_selection(plugin)
+	if sel and sel.has_method("get_selected_nodes"):
+		return sel.call("get_selected_nodes")
 	return []
+
+static func extract_nodeforge_source(file_path: String) -> String:
+	if file_path.is_empty() or not FileAccess.file_exists(file_path):
+		return ""
+	var f := FileAccess.open(file_path, FileAccess.READ)
+	if not f:
+		return ""
+	var found := ""
+	for _i in 10:
+		if f.eof_reached():
+			break
+		var ln := f.get_line()
+		for tag in ["@nodeforge_source:", "@nodeforge_shader:"]:
+			var idx := ln.find(tag)
+			if idx >= 0:
+				found = ln.substr(idx + tag.length()).strip_edges()
+				break
+		if not found.is_empty():
+			break
+	f.close()
+	return found
+
+static func resolve_nodeforge_from_scene_node(node: Node) -> Dictionary:
+	## Inspects a SceneTree node for an attached NodeForge Logic Script or ShaderMaterial.
+	## Returns {"kind": "logic"|"shader", "path": "res://..."} or {}.
+	if node == null or not is_instance_valid(node):
+		return {}
+	var scr = node.get_script()
+	if scr is Resource:
+		var sp := str((scr as Resource).resource_path)
+		var src := extract_nodeforge_source(sp)
+		if src.ends_with(".nfg.json") and FileAccess.file_exists(src):
+			return {"kind": "logic", "path": src}
+	var mats: Array = []
+	if node is GeometryInstance3D:
+		var gi := node as GeometryInstance3D
+		if gi.material_override is ShaderMaterial:
+			mats.append(gi.material_override)
+		if node is MeshInstance3D:
+			var mi := node as MeshInstance3D
+			if mi.mesh:
+				for si in mini(mi.mesh.get_surface_count(), 4):
+					var sm := mi.get_active_material(si)
+					if sm is ShaderMaterial:
+						mats.append(sm)
+	elif node is CanvasItem:
+		var ci := node as CanvasItem
+		if ci.material is ShaderMaterial:
+			mats.append(ci.material)
+	elif node is WorldEnvironment:
+		var we := node as WorldEnvironment
+		if we.environment and we.environment.sky and we.environment.sky.sky_material is ShaderMaterial:
+			mats.append(we.environment.sky.sky_material)
+	elif node is GPUParticles3D:
+		var gp := node as GPUParticles3D
+		if gp.process_material is ShaderMaterial:
+			mats.append(gp.process_material)
+	for m in mats:
+		var smat := m as ShaderMaterial
+		if smat and smat.shader:
+			var sh_p := str(smat.shader.resource_path)
+			var src := extract_nodeforge_source(sh_p)
+			if src.ends_with(".nfs.json") and FileAccess.file_exists(src):
+				return {"kind": "shader", "path": src}
+	return {}
 
 static func inspect_object(plugin: EditorPlugin, obj: Object) -> void:
 	if obj == null:

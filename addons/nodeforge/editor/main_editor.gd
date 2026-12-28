@@ -94,6 +94,17 @@ var _rename_old: String = ""
 var _node_ctx_menu: PopupMenu
 var _ctx_node_id: int = -1
 
+# Multi-Document IDE Tab Manager (preserves per-tab graph, undo/redo, dirty state, zoom & scroll!)
+var _open_docs: Array[Dictionary] = []
+var _active_doc_idx: int = -1
+var _doc_tabs: TabBar
+var _graph_filter_edit: LineEdit
+var _all_project_graphs: Array[String] = []
+var _close_confirm_dlg: ConfirmationDialog
+var _pending_close_idx: int = -1
+var _suppress_tab_signals: bool = false
+var _unsaved_seq: int = 0
+
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -137,6 +148,13 @@ func _shortcut_input(event: InputEvent) -> void:
 			accept_event()
 		elif ke.keycode == KEY_F:
 			open_find_bar()
+			accept_event()
+		elif ke.keycode == KEY_W:
+			if _active_doc_idx >= 0:
+				_request_close_doc(_active_doc_idx)
+			accept_event()
+		elif ke.keycode == KEY_TAB:
+			cycle_open_tab(-1 if ke.shift_pressed else 1)
 			accept_event()
 		elif ke.keycode == KEY_C:
 			var fo := get_viewport().gui_get_focus_owner()
@@ -204,12 +222,14 @@ func _build_ui() -> void:
 	cp.add_item("Find in Graph (Ctrl+F)", 3)
 	cp.add_separator()
 	cp.add_item("Wrap Selected in Group (Ctrl+G)", 4)
+	cp.add_item("Open Selected Scene Node's Graph", 5)
 	cp.id_pressed.connect(func(id: int):
 		match id:
 			1: _auto_layout()
 			2: fit_view()
 			3: open_find_bar()
 			4: _open_group_dialog()
+			5: open_graph_from_selected_scene_node()
 	)
 	tb.add_child(canvas_menu)
 
@@ -264,6 +284,7 @@ func _build_ui() -> void:
 	_debug_btn.toggled.connect(func(on: bool):
 		if _suppress_graph_signals or not current_graph: return
 		current_graph.debug_trace = on
+		_mark_active_dirty(true)
 		_update_code_preview()
 		_status_label.text = "Live Debug ON — Save & press Play to watch wires glow" if on else "Live Debug OFF (zero-overhead release)"
 	)
@@ -343,9 +364,10 @@ func _build_ui() -> void:
 	_graph_name_edit.placeholder_text = "GraphName"
 	_graph_name_edit.custom_minimum_size = Vector2(160, 0)
 	_graph_name_edit.text_changed.connect(func(v: String):
-		if current_graph:
-			current_graph.graph_name = v
-			_update_code_preview()
+		if _suppress_graph_signals or not current_graph: return
+		current_graph.graph_name = v
+		_mark_active_dirty(true)
+		_update_code_preview()
 	)
 	s_row1.add_child(_graph_name_edit)
 
@@ -358,6 +380,7 @@ func _build_ui() -> void:
 	_class_name_edit.text_changed.connect(func(v: String):
 		if _suppress_graph_signals or not current_graph: return
 		current_graph.class_name_str = v.strip_edges()
+		_mark_active_dirty(true)
 		_update_code_preview()
 	)
 	s_row1.add_child(_class_name_edit)
@@ -404,8 +427,9 @@ func _build_ui() -> void:
 	_output_edit.placeholder_text = "res://scripts/out.gd"
 	_output_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_output_edit.text_changed.connect(func(v: String):
-		if current_graph:
-			current_graph.output_path = v
+		if _suppress_graph_signals or not current_graph: return
+		current_graph.output_path = v
+		_mark_active_dirty(true)
 	)
 	s_row2.add_child(_output_edit)
 
@@ -469,10 +493,17 @@ func _build_ui() -> void:
 	g_hdr.add_child(btn_rescan)
 	left_vb.add_child(g_hdr)
 
+	_graph_filter_edit = LineEdit.new()
+	_graph_filter_edit.placeholder_text = "Filter graphs..."
+	_graph_filter_edit.clear_button_enabled = true
+	_graph_filter_edit.text_changed.connect(func(_t): _rebuild_graph_list_items())
+	left_vb.add_child(_graph_filter_edit)
+
 	_graph_list = ItemList.new()
-	_graph_list.custom_minimum_size = Vector2(0, 122)
+	_graph_list.custom_minimum_size = Vector2(0, 112)
 	_graph_list.item_selected.connect(func(idx: int):
-		_open_graph_file(str(_graph_list.get_item_metadata(idx)))
+		if _suppress_tab_signals: return
+		open_graph_file(str(_graph_list.get_item_metadata(idx)))
 	)
 	left_vb.add_child(_graph_list)
 
@@ -550,6 +581,29 @@ func _build_ui() -> void:
 	canvas_vb.add_theme_constant_override("separation", 0)
 	right_split.add_child(canvas_vb)
 
+	# Multi-Document IDE Tab Strip (Ctrl+Tab to cycle, Ctrl+W or × to close, drag to reorder)
+	var tabs_strip := PanelContainer.new()
+	var tssb := StyleBoxFlat.new()
+	tssb.bg_color = NFTheme.BG_HEADER
+	tssb.border_color = NFTheme.BORDER_SUBTLE
+	tssb.border_width_bottom = 1
+	tssb.content_margin_left = 6
+	tssb.content_margin_right = 6
+	tssb.content_margin_top = 4
+	tssb.content_margin_bottom = 0
+	tabs_strip.add_theme_stylebox_override("panel", tssb)
+	_doc_tabs = TabBar.new()
+	_doc_tabs.tab_close_display_policy = TabBar.CLOSE_BUTTON_SHOW_ALWAYS
+	_doc_tabs.drag_to_rearrange_enabled = true
+	_doc_tabs.scrolling_enabled = true
+	_doc_tabs.close_with_middle_mouse = true
+	_doc_tabs.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_doc_tabs.tab_changed.connect(_on_doc_tab_changed)
+	_doc_tabs.tab_close_pressed.connect(_request_close_doc)
+	_doc_tabs.active_tab_rearranged.connect(_on_doc_tab_rearranged)
+	tabs_strip.add_child(_doc_tabs)
+	canvas_vb.add_child(tabs_strip)
+
 	# Inline Ctrl+F Graph Search Bar (clean dark drawer)
 	_find_bar = PanelContainer.new()
 	_find_bar.visible = false
@@ -621,7 +675,7 @@ func _build_ui() -> void:
 	ftsb.content_margin_bottom = 3
 	foot.add_theme_stylebox_override("panel", ftsb)
 	var tip_lbl := Label.new()
-	tip_lbl.text = "Shift+A / RMB Add  ·  Drag wire Smart Connect  ·  Ctrl+F Find  ·  Ctrl+C/V Copy/Paste  ·  RMB Node 🔴 Breakpoint  ·  F Fit"
+	tip_lbl.text = "Shift+A / RMB Add  ·  Ctrl+Tab Switch Tabs  ·  Ctrl+W Close Tab  ·  Ctrl+F Find  ·  Ctrl+C/V Copy/Paste  ·  RMB Node 🔴 Breakpoint  ·  F Fit"
 	tip_lbl.clip_text = true
 	tip_lbl.add_theme_font_size_override("font_size", 10)
 	tip_lbl.add_theme_color_override("font_color", NFTheme.TEXT_SUBTLE)
@@ -688,6 +742,7 @@ func _build_ui() -> void:
 	add_child(_group_dialog)
 
 	_node_ctx_menu = PopupMenu.new()
+	_node_ctx_menu.add_item("Open SubGraph in New Tab ↗", 7)
 	_node_ctx_menu.add_item("Toggle Breakpoint 🔴", 5)
 	_node_ctx_menu.add_separator()
 	_node_ctx_menu.add_item("Duplicate Node (Ctrl+D)", 1)
@@ -698,6 +753,14 @@ func _build_ui() -> void:
 	_node_ctx_menu.add_item("Delete Node", 4)
 	_node_ctx_menu.id_pressed.connect(_on_node_ctx_action)
 	add_child(_node_ctx_menu)
+
+	_close_confirm_dlg = ConfirmationDialog.new()
+	_close_confirm_dlg.title = "Unsaved Graph Changes"
+	_close_confirm_dlg.ok_button_text = "Save & Close"
+	_close_confirm_dlg.add_button("Discard", true, "discard")
+	_close_confirm_dlg.confirmed.connect(_on_close_dlg_save)
+	_close_confirm_dlg.custom_action.connect(_on_close_dlg_action)
+	add_child(_close_confirm_dlg)
 
 	_rename_dialog = ConfirmationDialog.new()
 	_rename_dialog.title = "Refactor Rename"
@@ -779,6 +842,7 @@ func _push_undo() -> void:
 	if _undo_stack.size() > MAX_UNDO:
 		_undo_stack.pop_front()
 	_redo_stack.clear()
+	_mark_active_dirty(true)
 	_sync_undo_buttons()
 
 func _sync_undo_buttons() -> void:
@@ -793,6 +857,7 @@ func undo() -> bool:
 	_redo_stack.append(current_graph.to_dict().duplicate(true))
 	var prev: Dictionary = _undo_stack.pop_back()
 	current_graph.apply_dict(prev)
+	_mark_active_dirty(true)
 	_reload_ui_from_current_graph()
 	_sync_undo_buttons()
 	return true
@@ -803,6 +868,7 @@ func redo() -> bool:
 	_undo_stack.append(current_graph.to_dict().duplicate(true))
 	var nxt: Dictionary = _redo_stack.pop_back()
 	current_graph.apply_dict(nxt)
+	_mark_active_dirty(true)
 	_reload_ui_from_current_graph()
 	_sync_undo_buttons()
 	return true
@@ -853,14 +919,38 @@ func _apply_mode_visibility() -> void:
 	_code_panel.visible = _pro_mode
 
 func _refresh_project_graphs() -> void:
+	_all_project_graphs.clear()
+	_scan_dir_for_graphs("res://", _all_project_graphs)
+	_all_project_graphs.sort()
+	_rebuild_graph_list_items()
+
+func _rebuild_graph_list_items() -> void:
+	if _graph_list == null:
+		return
+	var needle := _graph_filter_edit.text.strip_edges().to_lower() if _graph_filter_edit else ""
+	_suppress_tab_signals = true
 	_graph_list.clear()
-	var found: Array[String] = []
-	_scan_dir_for_graphs("res://", found)
-	found.sort()
-	for p in found:
-		var idx := _graph_list.add_item(p.get_file())
+	for p in _all_project_graphs:
+		var fn := p.get_file()
+		if not needle.is_empty() and fn.to_lower().find(needle) == -1 and p.to_lower().find(needle) == -1:
+			continue
+		var idx := _graph_list.add_item(fn)
 		_graph_list.set_item_metadata(idx, p)
 		_graph_list.set_item_tooltip(idx, p)
+	_suppress_tab_signals = false
+	_sync_graph_list_selection()
+
+func _sync_graph_list_selection() -> void:
+	if _graph_list == null or current_graph == null:
+		return
+	var cur_p := str(current_graph.source_path)
+	_suppress_tab_signals = true
+	_graph_list.deselect_all()
+	for i in _graph_list.item_count:
+		if str(_graph_list.get_item_metadata(i)) == cur_p:
+			_graph_list.select(i)
+			break
+	_suppress_tab_signals = false
 
 func _scan_dir_for_graphs(dir_path: String, out: Array[String]) -> void:
 	var da := DirAccess.open(dir_path)
@@ -881,9 +971,217 @@ func _scan_dir_for_graphs(dir_path: String, out: Array[String]) -> void:
 	da.list_dir_end()
 
 func _open_graph_file(path: String) -> void:
+	open_graph_file(path)
+
+func open_graph_file(path: String) -> bool:
+	if path.is_empty():
+		return false
+	# If already open in a tab, switch to it WITHOUT losing unsaved edits!
+	for i in _open_docs.size():
+		var d: Dictionary = _open_docs[i]
+		if str(d.get("key", "")) == path or (d.get("graph") != null and str(d["graph"].source_path) == path):
+			_switch_to_doc(i)
+			return true
 	var g = GraphModel.load_from_file(path)
-	if g:
-		_load_graph_model(g)
+	if g == null:
+		return false
+	_open_or_focus_graph_model(g, false)
+	return true
+
+func open_graph_from_selected_scene_node() -> bool:
+	var sel := Compat.get_selected_nodes(plugin)
+	if sel.is_empty():
+		if _status_label:
+			_status_label.text = "Select a node in Godot's Scene Tree first"
+			_status_label.add_theme_color_override("font_color", Color(1.0, 0.78, 0.35))
+		return false
+	var info := Compat.resolve_nodeforge_from_scene_node(sel[0] as Node)
+	if str(info.get("kind", "")) == "logic" and not str(info.get("path", "")).is_empty():
+		return open_graph_file(str(info.path))
+	if _status_label:
+		_status_label.text = "Selected node has no NodeForge Logic script attached"
+		_status_label.add_theme_color_override("font_color", Color(1.0, 0.78, 0.35))
+	return false
+
+func _doc_tab_title(doc: Dictionary) -> String:
+	var g = doc.get("graph")
+	var base := str(g.source_path).get_file() if (g and not str(g.source_path).is_empty()) else (str(g.graph_name) if g else "Untitled")
+	return (base + " ●") if bool(doc.get("dirty", false)) else base
+
+func _refresh_doc_tabs_ui() -> void:
+	if _doc_tabs == null:
+		return
+	_suppress_tab_signals = true
+	while _doc_tabs.tab_count > _open_docs.size():
+		_doc_tabs.remove_tab(_doc_tabs.tab_count - 1)
+	for i in _open_docs.size():
+		var title := _doc_tab_title(_open_docs[i])
+		var g = _open_docs[i].get("graph")
+		var tip := str(g.source_path) if g else ""
+		if i < _doc_tabs.tab_count:
+			_doc_tabs.set_tab_title(i, title)
+			_doc_tabs.set_tab_tooltip(i, tip)
+		else:
+			_doc_tabs.add_tab(title)
+			_doc_tabs.set_tab_tooltip(i, tip)
+	if _active_doc_idx >= 0 and _active_doc_idx < _doc_tabs.tab_count:
+		_doc_tabs.current_tab = _active_doc_idx
+	_suppress_tab_signals = false
+
+func _mark_active_dirty(dirty: bool) -> void:
+	if _active_doc_idx < 0 or _active_doc_idx >= _open_docs.size():
+		return
+	if bool(_open_docs[_active_doc_idx].get("dirty", false)) == dirty:
+		return
+	_open_docs[_active_doc_idx]["dirty"] = dirty
+	_refresh_doc_tabs_ui()
+
+func _snapshot_active_doc_state() -> void:
+	if _active_doc_idx < 0 or _active_doc_idx >= _open_docs.size():
+		return
+	_sync_frame_rects()
+	var doc: Dictionary = _open_docs[_active_doc_idx]
+	doc["undo"] = _undo_stack.duplicate()
+	doc["redo"] = _redo_stack.duplicate()
+	if _graph_edit:
+		doc["scroll"] = _graph_edit.scroll_offset
+		doc["zoom"] = _graph_edit.zoom
+		doc["has_view"] = true
+
+func _open_or_focus_graph_model(graph: RefCounted, mark_dirty: bool = false) -> void:
+	if graph == null:
+		return
+	var key := str(graph.source_path)
+	if key.is_empty():
+		_unsaved_seq += 1
+		key = "unsaved:%d" % _unsaved_seq
+	# Reuse existing tab if same file key is already open
+	for i in _open_docs.size():
+		if str(_open_docs[i].get("key", "")) == key:
+			_open_docs[i]["graph"] = graph
+			_open_docs[i]["dirty"] = mark_dirty
+			_open_docs[i]["undo"] = []
+			_open_docs[i]["redo"] = []
+			_open_docs[i]["has_view"] = false
+			_active_doc_idx = -1
+			_switch_to_doc(i)
+			return
+	_snapshot_active_doc_state()
+	_open_docs.append({
+		"key": key,
+		"graph": graph,
+		"dirty": mark_dirty,
+		"undo": [],
+		"redo": [],
+		"scroll": Vector2.ZERO,
+		"zoom": 1.0,
+		"has_view": false,
+	})
+	_active_doc_idx = -1
+	_switch_to_doc(_open_docs.size() - 1)
+
+func _switch_to_doc(idx: int) -> void:
+	if idx < 0 or idx >= _open_docs.size():
+		return
+	if idx == _active_doc_idx and current_graph == _open_docs[idx].get("graph"):
+		_refresh_doc_tabs_ui()
+		_sync_graph_list_selection()
+		return
+	if _active_doc_idx >= 0 and _active_doc_idx < _open_docs.size():
+		_snapshot_active_doc_state()
+	_active_doc_idx = idx
+	var doc: Dictionary = _open_docs[idx]
+	current_graph = doc["graph"]
+	_undo_stack = (doc.get("undo", []) as Array).duplicate()
+	_redo_stack = (doc.get("redo", []) as Array).duplicate()
+	_live_node_glows.clear()
+	_live_wire_glows.clear()
+	_sync_undo_buttons()
+	_reload_ui_from_current_graph()
+	_refresh_doc_tabs_ui()
+	_sync_graph_list_selection()
+	if bool(doc.get("has_view", false)) and _graph_edit:
+		_graph_edit.zoom = float(doc.get("zoom", 1.0))
+		_graph_edit.scroll_offset = doc.get("scroll", Vector2.ZERO)
+		_fit_frames_left = 0
+	else:
+		request_fit_view()
+
+func cycle_open_tab(step: int) -> void:
+	if _open_docs.size() <= 1:
+		return
+	var nxt := (_active_doc_idx + step + _open_docs.size()) % _open_docs.size()
+	_switch_to_doc(nxt)
+
+func _on_doc_tab_changed(tab_idx: int) -> void:
+	if _suppress_tab_signals:
+		return
+	_switch_to_doc(tab_idx)
+
+func _on_doc_tab_rearranged(idx_to: int) -> void:
+	if _active_doc_idx < 0 or _active_doc_idx >= _open_docs.size() or idx_to < 0 or idx_to >= _open_docs.size():
+		return
+	var moved: Dictionary = _open_docs[_active_doc_idx]
+	_open_docs.remove_at(_active_doc_idx)
+	_open_docs.insert(idx_to, moved)
+	_active_doc_idx = idx_to
+
+func _request_close_doc(idx: int) -> void:
+	if idx < 0 or idx >= _open_docs.size():
+		return
+	if bool(_open_docs[idx].get("dirty", false)):
+		_pending_close_idx = idx
+		var nm := _doc_tab_title(_open_docs[idx]).replace(" ●", "")
+		_close_confirm_dlg.dialog_text = "'%s' has unsaved changes. Save & compile before closing?" % nm
+		_close_confirm_dlg.popup_centered(Vector2i(420, 120))
+		return
+	close_doc_immediate(idx)
+
+func _on_close_dlg_save() -> void:
+	if _pending_close_idx < 0 or _pending_close_idx >= _open_docs.size():
+		return
+	var target := _pending_close_idx
+	_pending_close_idx = -1
+	_switch_to_doc(target)
+	save_and_compile_current()
+	close_doc_immediate(target)
+
+func _on_close_dlg_action(act: StringName) -> void:
+	if str(act) == "discard" and _pending_close_idx >= 0:
+		var target := _pending_close_idx
+		_pending_close_idx = -1
+		_close_confirm_dlg.hide()
+		close_doc_immediate(target)
+
+func close_doc_immediate(idx: int) -> void:
+	if idx < 0 or idx >= _open_docs.size():
+		return
+	_open_docs.remove_at(idx)
+	if _open_docs.is_empty():
+		_active_doc_idx = -1
+		_open_or_focus_graph_model(Templates.create_from_template("blank", "untitled_graph"), false)
+		return
+	var next_idx := clampi(idx if idx < _open_docs.size() else _open_docs.size() - 1, 0, _open_docs.size() - 1)
+	_active_doc_idx = -1
+	_switch_to_doc(next_idx)
+
+func get_open_doc_count() -> int:
+	return _open_docs.size()
+
+func is_active_doc_dirty() -> bool:
+	return _active_doc_idx >= 0 and _active_doc_idx < _open_docs.size() and bool(_open_docs[_active_doc_idx].get("dirty", false))
+
+func save_all_dirty_docs() -> int:
+	var saved := 0
+	var orig := _active_doc_idx
+	for i in _open_docs.size():
+		if bool(_open_docs[i].get("dirty", false)):
+			_switch_to_doc(i)
+			save_and_compile_current()
+			saved += 1
+	if orig >= 0 and orig < _open_docs.size() and orig != _active_doc_idx:
+		_switch_to_doc(orig)
+	return saved
 
 func _process(delta: float) -> void:
 	if _fit_frames_left > 0 and visible:
@@ -919,6 +1217,12 @@ func on_live_debug_hit(graph_path: String, node_id: int, is_bp: bool, vars_snaps
 	var cur_src := str(current_graph.source_path)
 	var cur_nm := str(current_graph.graph_name)
 	if graph_path != cur_src and graph_path != cur_nm and graph_path.get_file() != cur_src.get_file():
+		# Auto-jump to matching open tab (or open file) when a Breakpoint fires in another script!
+		if is_bp and not graph_path.is_empty() and FileAccess.file_exists(graph_path):
+			open_graph_file(graph_path)
+		else:
+			return
+	if current_graph == null:
 		return
 	_live_node_glows[node_id] = {"v": 1.0, "bp": is_bp}
 	if _widgets.has(node_id) and is_instance_valid(_widgets[node_id]):
@@ -1034,14 +1338,7 @@ func request_fit_view() -> void:
 	_fit_frames_left = 2
 
 func _load_graph_model(graph: RefCounted) -> void:
-	current_graph = graph
-	_undo_stack.clear()
-	_redo_stack.clear()
-	_live_node_glows.clear()
-	_live_wire_glows.clear()
-	_sync_undo_buttons()
-	_reload_ui_from_current_graph()
-	request_fit_view()
+	_open_or_focus_graph_model(graph, false)
 
 func fit_view() -> void:
 	if _graph_edit == null or _widgets.is_empty():
@@ -1481,8 +1778,18 @@ func _rebuild_canvas(sync_frames: bool = true) -> void:
 			gf.autoshrink_enabled = false
 			gf.tint_color_enabled = true
 			gf.tint_color = Color(float(c[0]), float(c[1]), float(c[2]), float(c[3]))
-			gf.dragged.connect(func(_from_pos: Vector2, to_pos: Vector2):
+			gf.dragged.connect(func(from_pos: Vector2, to_pos: Vector2):
+				var delta := to_pos - from_pos
+				var old_rect := Rect2(from_pos, gf.size)
 				grp["pos"] = [snappedf(to_pos.x, 1.0), snappedf(to_pos.y, 1.0)]
+				for nid in _widgets:
+					var w: NodeWidget = _widgets[nid]
+					if is_instance_valid(w) and not w.selected and old_rect.has_point(w.position_offset + Vector2(24, 24)):
+						w.position_offset += delta
+						var mnd: Dictionary = current_graph.find_node(int(nid))
+						if not mnd.is_empty():
+							mnd["pos"] = [snappedf(w.position_offset.x, 1.0), snappedf(w.position_offset.y, 1.0)]
+				_mark_active_dirty(true)
 			)
 			if gf.has_signal("resize_end"):
 				gf.resize_end.connect(func(new_sz: Vector2):
@@ -1495,22 +1802,16 @@ func _rebuild_canvas(sync_frames: bool = true) -> void:
 	for nd in current_graph.nodes:
 		var w := NodeWidget.new()
 		w.setup(nd, current_graph)
-		w.data_changed.connect(_update_code_preview)
+		w.data_changed.connect(func():
+			_mark_active_dirty(true)
+			_update_code_preview()
+		)
 		w.dragged.connect(func(_from_pos: Vector2, to_pos: Vector2):
 			nd["pos"] = [snappedf(to_pos.x, 1.0), snappedf(to_pos.y, 1.0)]
+			_mark_active_dirty(true)
 		)
 		_graph_edit.add_child(w)
 		_widgets[int(nd.id)] = w
-
-	# Auto-attach nodes enclosed in Comment Group Frames so dragging a frame drags its nodes!
-	if _graph_edit.has_method("attach_graph_element_to_frame"):
-		for gid in _group_frames:
-			var gf = _group_frames[gid]
-			var rect := Rect2(gf.position_offset, gf.size)
-			for nid in _widgets:
-				var w: NodeWidget = _widgets[nid]
-				if rect.has_point(w.position_offset + Vector2(24, 24)):
-					_graph_edit.attach_graph_element_to_frame(w.name, gf.name)
 
 	# 3. Restore wires
 	for c in current_graph.connections:
@@ -1655,6 +1956,11 @@ func _on_popup_request(at_position: Vector2) -> void:
 		if is_instance_valid(w) and Rect2(w.position_offset, w.size).has_point(click_graph_pos):
 			_ctx_node_id = int(id)
 			w.selected = true
+			var nd_d: Dictionary = current_graph.find_node(_ctx_node_id)
+			var is_sub := str(nd_d.get("type", "")) == "fn/subgraph"
+			var sub_idx := _node_ctx_menu.get_item_index(7)
+			if sub_idx >= 0:
+				_node_ctx_menu.set_item_disabled(sub_idx, not is_sub)
 			_node_ctx_menu.position = Vector2i(_graph_edit.get_screen_position() + at_position)
 			_node_ctx_menu.popup()
 			return
@@ -1692,6 +1998,14 @@ func _on_node_ctx_action(action_id: int) -> void:
 			_status_label.text = "🔴 Breakpoint SET on node #%d" % _ctx_node_id if bp_on else "Breakpoint removed from node #%d" % _ctx_node_id
 		6:
 			copy_selected_nodes()
+		7:
+			var nd_s: Dictionary = current_graph.find_node(_ctx_node_id)
+			var sgp := str(nd_s.get("props", {}).get("graph_path", "")).strip_edges()
+			if not sgp.is_empty() and FileAccess.file_exists(sgp):
+				open_graph_file(sgp)
+			elif _status_label:
+				_status_label.text = "SubGraph file not found: %s" % sgp
+				_status_label.add_theme_color_override("font_color", Color(1.0, 0.50, 0.42))
 
 func _on_node_chosen(node_type: String) -> void:
 	if not current_graph:
@@ -1837,6 +2151,10 @@ func save_and_compile_current() -> void:
 	_sync_frame_rects()
 	current_graph.save_to_file()
 	var res := Compiler.compile_and_write(current_graph)
+	if _active_doc_idx >= 0 and _active_doc_idx < _open_docs.size():
+		_open_docs[_active_doc_idx]["key"] = str(current_graph.source_path)
+		_open_docs[_active_doc_idx]["dirty"] = false
+		_refresh_doc_tabs_ui()
 	_update_code_preview()
 	if res.get("written", false):
 		_status_label.text = "Saved -> %s (%.2f ms)" % [str(res.output_path).get_file(), float(res.elapsed_ms)]
