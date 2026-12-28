@@ -82,7 +82,22 @@ static func emit(emitter: RefCounted, n: Dictionary, indent: String, out: Array[
 			out.append(indent + "Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if visible else int(get_meta(\"_nf_mouse\", Input.MOUSE_MODE_VISIBLE))")
 			return
 		"designer/quit":
-			out.append(indent + "get_tree().quit()")
+			# AudioServer releases stopped playbacks on a subsequent mix. Keep the
+			# final frame up briefly when a stream was active, even in a paused menu.
+			var draining: String = emitter._next_tmp("draining")
+			out.append(indent + 'if not get_tree().has_meta("_nf_quitting"):')
+			out.append(indent + "\tvar %s := false" % draining)
+			out.append(indent + '\tfor _nf_audio_type in ["AudioStreamPlayer", "AudioStreamPlayer2D", "AudioStreamPlayer3D"]:')
+			out.append(indent + '\t\tfor _nf_voice in get_tree().root.find_children("*", _nf_audio_type, true, false):')
+			out.append(indent + '\t\t\tif _nf_voice.get("playing"):')
+			out.append(indent + '\t\t\t\t_nf_voice.set("stream_paused", false)')
+			out.append(indent + '\t\t\t\t_nf_voice.call("stop")')
+			out.append(indent + "\t\t\t\t%s = true" % draining)
+			out.append(indent + "\tif %s:" % draining)
+			out.append(indent + '\t\tget_tree().set_meta("_nf_quitting", true)')
+			out.append(indent + "\t\tget_tree().create_timer(0.15, true, false, true).timeout.connect(get_tree().quit)")
+			out.append(indent + "\telse:")
+			out.append(indent + "\t\tget_tree().quit()")
 			return
 		"designer/toggle":
 			out.append(indent + "var %s := get_node_or_null(%s)" % [target, JSON.stringify(str(p.get("visible_path","")))])

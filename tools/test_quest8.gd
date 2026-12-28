@@ -75,7 +75,7 @@ func run():
 	generate("Control",{"when":"press","action":"ui_cancel","yes":[{"kind":"pause"}]})
 	generate("Button",{"when":"click","yes":[{"kind":"scene","path":"res://scenes/main.tscn"}]})
 	generate("Node",{"when":"start","yes":[{"kind":"animation","path":"Clip","value":"enter"},{"kind":"retry"}]})
-	generate("Node",{"when":"press","action":"ui_cancel","yes":[{"kind":"quit"}]})
+	var leave := generate("Node",{"when":"press","action":"ui_cancel","yes":[{"kind":"quit"}]})
 	var cam_graph = Graph.new()
 	cam_graph.base_class = "Camera3D"
 	expect(Rules.Mechanics.add(cam_graph,"fps_look").ok,"add camera look")
@@ -93,6 +93,30 @@ func run():
 	expect(is_equal_approx(hero.rotation.y,-0.3),"live sensitivity ignores viewport stretch")
 	var wait_script := generate("Node",{"when":"start","yes":[{"kind":"wait","value":"1"}]})
 	expect(wait_script.source_code.contains(", false).timeout"),"Designer waits pause with the game")
+	# Exercise the generated quit action last. A paused tree must still exit,
+	# and the scheduled quit must survive the menu being removed.
+	var menu := Node.new()
+	menu.set_script(leave)
+	room.add_child(menu)
+	var channels := [AudioStreamPlayer.new(), AudioStreamPlayer2D.new(), AudioStreamPlayer3D.new()]
+	for channel in channels:
+		channel.stream = AudioStreamGenerator.new()
+		menu.add_child(channel)
+		channel.play()
+	# Start the mixer before pausing even when the editor catches up on
+	# several physics ticks in its first frame.
+	await create_timer(0.5).timeout
+	expect(channels.all(func(c): return c.playing), "test streams started")
+	paused = true
+	await process_frame
+	event.action = "ui_cancel"
+	menu.call("_unhandled_input",event)
+	expect(channels.all(func(c): return not c.playing), "quit stops active audio in a paused menu")
 	room.free()
 	print("QUEST ",total-failed,"/",total)
-	quit(1 if failed else 0)
+	if failed:
+		quit(1)
+		return
+	await create_timer(2.0, true, false, true).timeout
+	push_error("Quit action did not exit")
+	quit(1)
