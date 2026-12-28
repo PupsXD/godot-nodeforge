@@ -346,7 +346,7 @@ async function handleRequest(msg) {
       result: {
         protocolVersion: params?.protocolVersion || "2024-11-05",
         capabilities: { tools: {} },
-        serverInfo: { name: "godot-nodeforge-mcp", version: "6.1.0" },
+        serverInfo: { name: "godot-nodeforge-mcp", version: "6.1.4" },
       },
     });
     return;

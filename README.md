@@ -1,7 +1,7 @@
-# NodeForge Studio v6.1 for Godot 4
+# NodeForge Studio v6.1.4 for Godot 4
 
-> **100% Godot 4 Parity + AI Agent MCP Server — Zero-Overhead Visual Creative Suite:**  
-> **⚡ Logic Graphs** (`182+290 Nodes · 21 Templates · class_name & Custom .tres Resources -> GDScript / C# / C++`) + **✨ Shader Studio** (`130 Nodes · 34 Presets · ALL 5 Godot Shader Modes`) + **★ Particle VFX Studio** (`Live 3D GPUParticles3D -> .tscn`) + **🤖 Built-in MCP Server** (`11 Tools` for AI agents!).
+> **100% Godot 4 Parity + Live .NET Mono + AI Agent MCP Server — Zero-Overhead Visual Creative Suite:**  
+> **⚡ Logic Graphs** (`182 Manual + 312 ClassDB Pro Nodes · 21 Templates · class_name & Custom .tres Resources -> GDScript / C# / C++`) + **✨ Shader Studio** (`130 Nodes · 34 Presets · ALL 5 Godot Shader Modes`) + **★ Particle VFX Studio** (`Live 3D GPUParticles3D -> .tscn`) + **🤖 Built-in MCP Server** (`11 Tools` for AI agents!).
 
 ![NodeForge Studio v6.0 — 100% Shader Parity Showcase](docs/screenshots/shader_v6_parity.png)
 
@@ -36,12 +36,16 @@
 | :---: | :---: |
 | ![2D Sprite and Post-FX Shaders](docs/screenshots/shader_2d_postfx_v5.png) | ![3D Arena VFX](docs/screenshots/arena_vfx.png) |
 
+| Sunlit Sky-Isles — 3D-платформер на 100% нодах v6.1 (Dawn Terrace) | Sunlit Sky-Isles — Sun Citadel & GPU Portal Vortex (`particles` + `.tres`) |
+| :---: | :---: |
+| ![Sunlit Sky-Isles Gameplay](docs/screenshots/sunlit_sky_isles_gameplay.png) | ![Sunlit Sky-Isles Sun Citadel](docs/screenshots/sunlit_sky_isles_citadel.png) |
+
 ---
 
-## Что внутри (v6.1 — 100% Engine Parity + Resources + MCP Server)
+## Что внутри (v6.1.4 — 100% Engine Parity + Resources + Live Mono + MCP Server)
 
 ### 1. ⚡ Logic Graphs (`*.nfg.json` → `.gd` / `.cs` / `.cpp`)
-- **182 ручные ноды** (`0` заглушек — 100% паритет во всех 3 компиляторах: **GDScript 2.0**, **C# `GodotSharp 4.8.0`**, **C++17 GDExtension**) + **~290 живых методов Godot `ClassDB`**.
+- **182 ручные ноды** (`0` заглушек — 100% паритет во всех 3 компиляторах: **GDScript 2.0**, **C# `GodotSharp 4.8.0`**, **C++17 GDExtension**) + **312 живых методов Godot `ClassDB`** (`100%` строгий парсинг GDScript 4.8) + **встроенная защита от циклов проводов** во всех 4 компиляторах (никаких `Stack overflow` в редакторе).
 - **`class_name`, наследование и полноценная система `Resource` (.tres) (NEW v6.1):**
   - Поле **`class_name`** в настройках графа → генерирует `class_name MyClass` (GDScript), `[GlobalClass]` (C#) и `GDCLASS` (C++), плюс кастомное наследование `Extends` от любого своего `class_name` или **`Resource`**.
   - 5 новых типов переменных-ресурсов: **`Resource`**, **`PackedScene`**, **`Texture2D`**, **`AudioStream`**, **`Material`** с поддержкой кастомного подтипа (`@export var weapon: WeaponData`) и `preload("res://...")`.
@@ -137,6 +141,43 @@
 
 ---
 
+## Подключение MCP-сервера для ИИ-агентов (Antigravity, Cursor, Claude Code, Codex, OpenCode)
+
+MCP-сервер `mcp/nodeforge-mcp.mjs` работает на чистом **Node.js 18+** без `npm install` (stdio JSON-RPC 2.0, поддерживает NDJSON и `Content-Length`). Добавь в конфиг своего агента (см. шаблон [`mcp/mcp-config.example.json`](mcp/mcp-config.example.json)):
+
+```json
+{
+  "mcpServers": {
+    "godot-nodeforge": {
+      "command": "node",
+      "args": ["C:/path/to/godot-nodeforge/mcp/nodeforge-mcp.mjs"],
+      "env": {
+        "NODEFORGE_PROJECT": "C:/path/to/your-godot-project",
+        "GODOT_BIN": "C:/Program Files (x86)/Steam/steamapps/common/Godot Engine/godot.windows.opt.tools.64.exe"
+      }
+    }
+  }
+}
+```
+
+- `NODEFORGE_PROJECT` — проект по умолчанию (любой вызов MCP-инструмента может переопределить его параметром `project_path`).
+- `GODOT_BIN` — опционально, если Godot установлен в нестандартную папку (Steam и стандартные пути находятся автоматически).
+- В целевом проекте должен быть подключён `addons/nodeforge` (содержит `cli/nodeforge_cli.gd`).
+
+---
+
+## Статус таргетов и матрица проверок (Godot 4.8)
+
+| Таргет / Подсистема | Статус | Что проверено |
+| :--- | :---: | :--- |
+| **GDScript 2.0** (`.gd`, `class_name`, `.tres`) | **Prod-Ready** | **182/182** ручных + **312/312** `ClassDB` Pro нод (`GDScript.reload()`), 21 шаблон, живая 3D-игра *Sunlit Sky-Isles* (WIN/LOSE, физика, 0 ошибок, `0` рантайм-зависимостей). |
+| **C# (.NET 10 / `GodotSharp 4.8.0`)** | **Prod-Ready** | **41/41** скриптов (`dotnet build`: `0` Warning / `0` Error) + **живой запуск в `Godot 4.8 Mono`** (`[GlobalClass] Resource`, `CallGroup`/`Call` с авто-совместимостью `snake_case`/`PascalCase`, `Cooldown`, `WASD` fallback — `STDERR: <EMPTY>`). |
+| **Shader Studio (все 5 типов)** & **VFX** | **Prod-Ready** | **130/130** нод, **34** пресета (`spatial`, `canvas_item`, `post_fx`, `sky`, `particles`), **10** VFX префабов, **0** SPIR-V ошибок на RTX 3060 Vulkan. |
+| **MCP Server (11 инструментов)** | **Prod-Ready** | E2E JSON-RPC 2.0 тест всех инструментов включая живой 1:1 Vulkan GPU `nodeforge_render_preview`. |
+| **C++17 GDExtension** (`.h` + `.cpp`) | **Beta (MSVC Verified)** | **41/41** `.obj` собраны MSVC 2026 `/std:c++17 /W3` (`0` Error / `0` Warning) против `godot-cpp` shim; полная линковка `.dll` требует проекта с официальным `godot-cpp` + `SCons`. |
+
+---
+
 ## Горячие клавиши
 
 | Хоткей / Жест | Действие |
@@ -156,10 +197,10 @@
 ## Проверка автотестами (Headless)
 
 ```powershell
-godot --headless --path . --script res://tools/compile_all_graphs.gd
+godot --headless --audio-driver Dummy --path . --script res://tools/compile_all_graphs.gd
 ```
 
-Проверяет за один прогон: все **10 VFX пресетов** (`.tscn`), все **34 шейдер-пресета** (все 5 типов `.gdshader` + `Solo Preview`), все **4 графа арены + 19 логических шаблонов** (`GDScript.reload()`, C#, C++, `lint=0`), 3 живые `SceneTree`-симуляции и монтирование всех 3 вкладок `StudioShell`.
+Проверяет за один прогон: все **10 VFX пресетов** (`.tscn`), все **34 шейдер-пресета** (все 5 типов `.gdshader` + `Solo Preview`), все **4 графа арены + 21 логический шаблон** (`GDScript.reload()`, C#, C++, `lint=0`), 3 живые `SceneTree`-симуляции и монтирование всех 3 вкладок `StudioShell`.
 
 ## Лицензия
 

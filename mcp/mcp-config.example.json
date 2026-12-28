@@ -3,10 +3,11 @@
     "godot-nodeforge": {
       "command": "node",
       "args": [
-        "C:/Users/sonya/.gemini/antigravity/scratch/godot-nodeforge/mcp/nodeforge-mcp.mjs"
+        "C:/path/to/godot-nodeforge/mcp/nodeforge-mcp.mjs"
       ],
       "env": {
-        "NODEFORGE_PROJECT": "C:/Users/sonya/.gemini/antigravity/scratch/godot-nodeforge"
+        "NODEFORGE_PROJECT": "C:/path/to/your-godot-project",
+        "GODOT_BIN": "C:/Program Files (x86)/Steam/steamapps/common/Godot Engine/godot.windows.opt.tools.64.exe"
       }
     }
   }

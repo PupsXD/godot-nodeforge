@@ -69,9 +69,11 @@ if ($raw -notmatch 'res://addons/nodeforge/plugin\.cfg') {
     Write-Host "[INFO] NodeForge is already enabled in project.godot"
 }
 
-# Keep target Git status clean if installing via junction
+# Keep target Git status clean if installing via junction (never touch master repo!)
 $gitExclude = Join-Path $winDir '.git\info\exclude'
-if ((-not $Copy) -and (Test-Path -LiteralPath $gitExclude)) {
+$dstItem = Get-Item -LiteralPath $dstDir -Force -ErrorAction SilentlyContinue
+$isLink = ($null -ne $dstItem) -and (($dstItem.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0)
+if ((-not $Copy) -and $isLink -and (Test-Path -LiteralPath $gitExclude)) {
     $ex = Get-Content -LiteralPath $gitExclude -Raw
     if ($ex -notmatch 'addons/nodeforge') {
         Add-Content -LiteralPath $gitExclude -Value "`naddons/nodeforge/`nproject.godot.bak_nodeforge"

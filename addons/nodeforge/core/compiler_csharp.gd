@@ -22,6 +22,7 @@ var _need_group_helper: bool = false
 var _need_dict_helper: bool = false
 var _need_res_helper: bool = false
 var _need_is_type_helper: bool = false
+var _need_call_group_helper: bool = false
 var _exec_outputs: Dictionary = {}
 var _event_outputs: Dictionary = {}
 var _eval_depth: int = 0
@@ -45,6 +46,7 @@ func compile(graph: RefCounted) -> Dictionary:
 	_need_dict_helper = false
 	_need_res_helper = false
 	_need_is_type_helper = false
+	_need_call_group_helper = false
 	_eval_depth = 0
 	_eval_stack.clear()
 	_exec_outputs.clear()
@@ -150,8 +152,15 @@ func compile(graph: RefCounted) -> Dictionary:
 		method_blocks.append(
 			"\tprivate static Resource _NfToRes(Resource r) => r;\n" +
 			"\tprivate static Resource _NfToRes(Variant v) => v.AsGodotObject() as Resource;\n" +
-			"\tprivate static Variant _NfResGet(Resource r, string prop, Variant fb)\n\t{\n" +
-			"\t\tif (r == null) return fb;\n\t\tvar v = r.Get(prop);\n\t\treturn v.VariantType != Variant.Type.Nil ? v : fb;\n\t}"
+			"\tprivate static Variant _NfResGet(Resource r, string prop, string propPascal, Variant fb)\n\t{\n" +
+			"\t\tif (r == null) return fb;\n\t\tvar v = r.Get(prop);\n\t\tif (v.VariantType != Variant.Type.Nil) return v;\n\t\tif (propPascal != prop) { v = r.Get(propPascal); if (v.VariantType != Variant.Type.Nil) return v; }\n\t\treturn fb;\n\t}"
+		)
+	if _need_call_group_helper:
+		method_blocks.append(
+			"\tprivate void _NfCallGroup(string grp, string mSnake, string mPascal, Variant arg)\n\t{\n" +
+			"\t\tforeach (var _gn in GetTree().GetNodesInGroup(grp))\n\t\t{\n" +
+			"\t\t\tif (_gn.HasMethod(mSnake)) _gn.Call(mSnake, arg);\n" +
+			"\t\t\telse if (mPascal != mSnake && _gn.HasMethod(mPascal)) _gn.Call(mPascal, arg);\n\t\t}\n\t}"
 		)
 	if _need_is_type_helper:
 		method_blocks.append(
@@ -377,14 +386,16 @@ func _emit_exec_chain(node_id: int, indent: String, out: Array[String], depth: i
 			var jmp := _eval_input(node, "jump_force", T.FLOAT)
 			var grav := _eval_input(node, "gravity", T.FLOAT)
 			var t_mov := _next_tmp("moving")
-			out.append("%svar _in = Input.GetVector(\"move_left\", \"move_right\", \"move_forward\", \"move_back\");" % indent)
+			out.append("%sVector2 _in = (InputMap.HasAction(\"move_left\") && InputMap.HasAction(\"move_right\") && InputMap.HasAction(\"move_forward\") && InputMap.HasAction(\"move_back\")) ? Input.GetVector(\"move_left\", \"move_right\", \"move_forward\", \"move_back\") : new Vector2((Input.IsKeyPressed(Key.D) || Input.IsKeyPressed(Key.Right) ? 1f : 0f) - (Input.IsKeyPressed(Key.A) || Input.IsKeyPressed(Key.Left) ? 1f : 0f), (Input.IsKeyPressed(Key.S) || Input.IsKeyPressed(Key.Down) ? 1f : 0f) - (Input.IsKeyPressed(Key.W) || Input.IsKeyPressed(Key.Up) ? 1f : 0f)).LimitLength(1f);" % indent)
 			out.append("%svar _dir = new Vector3(_in.X, 0f, _in.Y);" % indent)
 			out.append("%svar _cam = GetViewport().GetCamera3D();" % indent)
 			out.append("%sif (_cam != null) { var f = -_cam.GlobalTransform.Basis.Z; f.Y = 0f; f = f.Normalized(); var r = _cam.GlobalTransform.Basis.X; r.Y = 0f; r = r.Normalized(); _dir = (r * _in.X - f * _in.Y); }" % indent)
 			out.append("%sif (_dir.Length() > 0.001f) _dir = _dir.Normalized();" % indent)
-			out.append("%sfloat _spd = Input.IsActionPressed(\"sprint\") ? (%s) : (%s);" % [indent, spr_spd, walk_spd])
+			out.append("%sbool _spr = InputMap.HasAction(\"sprint\") ? Input.IsActionPressed(\"sprint\") : Input.IsKeyPressed(Key.Shift);" % indent)
+			out.append("%sfloat _spd = _spr ? (%s) : (%s);" % [indent, spr_spd, walk_spd])
 			out.append("%svar _v = Velocity; _v.X = _dir.X * _spd; _v.Z = _dir.Z * _spd;" % indent)
-			out.append("%sif (IsOnFloor()) { if (Input.IsActionJustPressed(\"jump\")) _v.Y = %s; } else { _v.Y -= (%s) * (%s); }" % [indent, jmp, grav, dt])
+			out.append("%sbool _jmp = InputMap.HasAction(\"jump\") ? Input.IsActionJustPressed(\"jump\") : Input.IsKeyPressed(Key.Space);" % indent)
+			out.append("%sif (IsOnFloor()) { if (_jmp) _v.Y = %s; } else { _v.Y -= (%s) * (%s); }" % [indent, jmp, grav, dt])
 			out.append("%sVelocity = _v; MoveAndSlide();" % indent)
 			out.append("%sbool %s = _dir.Length() > 0.1f;" % [indent, t_mov])
 			_exec_outputs["%d.is_moving" % node_id] = t_mov
@@ -681,9 +692,9 @@ func _emit_exec_chain(node_id: int, indent: String, out: Array[String], depth: i
 
 		"flow/cooldown":
 			var fld := "_nfCd%d" % node_id
-			_add_field(fld, "private ulong %s = 0;" % fld)
-			out.append("%sif (Time.GetTicksMsec() - %s >= (ulong)((%s) * 1000f))" % [indent, fld, _eval_input(node, "seconds", T.FLOAT)])
-			out.append("%s{\n%s\t%s = Time.GetTicksMsec();" % [indent, indent, fld])
+			_add_field(fld, "private long %s = -999999;" % fld)
+			out.append("%sif ((long)Time.GetTicksMsec() - %s >= (long)((%s) * 1000f))" % [indent, fld, _eval_input(node, "seconds", T.FLOAT)])
+			out.append("%s{\n%s\t%s = (long)Time.GetTicksMsec();" % [indent, indent, fld])
 			var o_link: Dictionary = _graph.get_exec_target(node_id, "out")
 			if not o_link.is_empty(): _emit_exec_chain(int(o_link.to_node), indent + "\t", out, depth + 1)
 			out.append("%s}" % indent)
@@ -858,7 +869,9 @@ func _emit_exec_chain(node_id: int, indent: String, out: Array[String], depth: i
 		"res/set_prop":
 			_need_res_helper = true
 			var tr := _next_tmp("rp")
-			out.append("%svar %s = _NfToRes(%s); if (%s != null) %s.Set(%s, %s);" % [indent, tr, _eval_input(node, "resource", T.RESOURCE), tr, tr, JSON.stringify(str(props.get("prop_name", "damage"))), _eval_input(node, "value", T.VARIANT)])
+			var pn_raw := str(props.get("prop_name", "damage"))
+			var pn_pas := T.to_pascal_case(pn_raw)
+			out.append("%svar %s = _NfToRes(%s); if (%s != null) { var _pk = %s.Get(%s).VariantType != Variant.Type.Nil ? %s : %s; %s.Set(_pk, %s); }" % [indent, tr, _eval_input(node, "resource", T.RESOURCE), tr, tr, JSON.stringify(pn_raw), JSON.stringify(pn_raw), JSON.stringify(pn_pas), tr, _eval_input(node, "value", T.VARIANT)])
 		"scene/spawn_packed":
 			_need_res_helper = true
 			var tps := _next_tmp("ps"); var tsp := _next_tmp("sp"); var tsp3 := _next_tmp("sp3")
@@ -893,12 +906,17 @@ func _emit_exec_chain(node_id: int, indent: String, out: Array[String], depth: i
 		"scene/queue_free": out.append("%sQueueFree();" % indent)
 		"scene/set_visible": out.append("%sVisible = %s;" % [indent, _eval_input(node, "visible", T.BOOL)])
 		"scene/call_group":
-			out.append("%sGetTree().CallGroup(%s, %s, %s);" % [indent, JSON.stringify(str(props.get("group", "game_manager"))), JSON.stringify(str(props.get("method", "on_event"))), _eval_input(node, "arg", T.VARIANT)])
+			_need_call_group_helper = true
+			var m_raw := str(props.get("method", "on_event"))
+			var m_pas := T.to_pascal_case(m_raw)
+			out.append("%s_NfCallGroup(%s, %s, %s, %s);" % [indent, JSON.stringify(str(props.get("group", "game_manager"))), JSON.stringify(m_raw), JSON.stringify(m_pas), _eval_input(node, "arg", T.VARIANT)])
 		"scene/call_node_method":
 			_need_to_node = true
 			var mth := str(props.get("method", "take_damage"))
+			var mth_p := T.to_pascal_case(mth)
 			var t_cn := _next_tmp("cn")
-			out.append("%sif (_NfToNode(%s) is Node %s && %s.HasMethod(%s)) %s.Call(%s, %s);" % [indent, _eval_input(node, "target", T.NODE), t_cn, t_cn, JSON.stringify(mth), t_cn, JSON.stringify(mth), _eval_input(node, "arg", T.VARIANT)])
+			var t_cm := _next_tmp("cm")
+			out.append("%sif (_NfToNode(%s) is Node %s) { var %s = %s.HasMethod(%s) ? %s : %s; if (%s.HasMethod(%s)) %s.Call(%s, %s); }" % [indent, _eval_input(node, "target", T.NODE), t_cn, t_cm, t_cn, JSON.stringify(mth), JSON.stringify(mth), JSON.stringify(mth_p), t_cn, t_cm, t_cn, t_cm, _eval_input(node, "arg", T.VARIANT)])
 		"scene/emit_signal":
 			var sp := T.to_pascal_case(T.sanitize_ident(str(props.get("signal_name", "on_triggered")), "on_triggered"))
 			_declared_signals[sp] = true
@@ -1106,7 +1124,8 @@ func _eval_output_body(node_id: int, port_name: String, key: String) -> String:
 			return "_NfToRes(%s)?.Duplicate(%s)" % [_eval_input(node, "resource", T.RESOURCE), "true" if bool(props.get("deep", true)) else "false"]
 		"res/get_prop":
 			_need_res_helper = true
-			return "_NfResGet(_NfToRes(%s), %s, %s)" % [_eval_input(node, "resource", T.RESOURCE), JSON.stringify(str(props.get("prop_name", "damage"))), _eval_input(node, "fallback", T.VARIANT)]
+			var gp_raw := str(props.get("prop_name", "damage"))
+			return "_NfResGet(_NfToRes(%s), %s, %s, %s)" % [_eval_input(node, "resource", T.RESOURCE), JSON.stringify(gp_raw), JSON.stringify(T.to_pascal_case(gp_raw)), _eval_input(node, "fallback", T.VARIANT)]
 		"input/is_action_pressed": return "Input.IsActionPressed(%s)" % JSON.stringify(str(props.get("action", "ui_accept")))
 		"input/is_action_just_pressed": return "Input.IsActionJustPressed(%s)" % JSON.stringify(str(props.get("action", "ui_accept")))
 		"input/get_axis": return "Input.GetAxis(%s, %s)" % [JSON.stringify(str(props.get("negative", "move_left"))), JSON.stringify(str(props.get("positive", "move_right")))]

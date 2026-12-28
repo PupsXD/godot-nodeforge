@@ -714,9 +714,9 @@ func _emit_exec_chain(node_id: int, indent: String, out: Array[String], depth: i
 
 		"flow/cooldown":
 			var fld := "_nf_cd_%d" % node_id
-			_add_field(fld, "uint64_t %s = 0;" % fld)
-			out.append("%sif (Time::get_singleton()->get_ticks_msec() - %s >= (uint64_t)((%s) * 1000.0)) {" % [indent, fld, _eval_input(node, "seconds", T.FLOAT)])
-			out.append("%s\t%s = Time::get_singleton()->get_ticks_msec();" % [indent, fld])
+			_add_field(fld, "int64_t %s = -999999;" % fld)
+			out.append("%sif ((int64_t)Time::get_singleton()->get_ticks_msec() - %s >= (int64_t)((%s) * 1000.0)) {" % [indent, fld, _eval_input(node, "seconds", T.FLOAT)])
+			out.append("%s\t%s = (int64_t)Time::get_singleton()->get_ticks_msec();" % [indent, fld])
 			var o_link: Dictionary = _graph.get_exec_target(node_id, "out")
 			if not o_link.is_empty(): _emit_exec_chain(int(o_link.to_node), indent + "\t", out, depth + 1)
 			out.append("%s}" % indent)

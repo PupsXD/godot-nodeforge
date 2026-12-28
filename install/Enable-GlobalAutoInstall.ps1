@@ -90,8 +90,11 @@ function Ensure-NodeForgeInProject([string]$projDir) {
         Write-NFLog "Enabled plugin in: $pgodot"
     }
 
+    # Only add .git/info/exclude when addons\nodeforge is a junction (never pollute the master repo!)
     $gitExclude = Join-Path $winDir '.git\info\exclude'
-    if (Test-Path -LiteralPath $gitExclude) {
+    $dstItem = Get-Item -LiteralPath $dstDir -Force -ErrorAction SilentlyContinue
+    $isLink = ($null -ne $dstItem) -and (($dstItem.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0)
+    if ($isLink -and (Test-Path -LiteralPath $gitExclude)) {
         $exRaw = Get-Content -LiteralPath $gitExclude -Raw -ErrorAction SilentlyContinue
         if ($null -ne $exRaw -and $exRaw -notmatch 'addons/nodeforge') {
             Add-Content -LiteralPath $gitExclude -Value "`naddons/nodeforge/`nproject.godot.bak_nodeforge"

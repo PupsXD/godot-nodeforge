@@ -63,9 +63,9 @@ static func install_into_project(target_project_dir: String, master_addon_dir: S
 		if serr != OK:
 			return {"ok": false, "message": "Failed saving project.godot (err=%d)" % serr}
 
-	# Keep target Git working tree clean via .git/info/exclude
+	# Keep target Git working tree clean via .git/info/exclude (skip master repo!)
 	var git_exclude := proj_dir.path_join(".git/info/exclude")
-	if FileAccess.file_exists(git_exclude):
+	if dst_dir.to_lower() != src_dir.to_lower() and FileAccess.file_exists(git_exclude):
 		var ex_txt := FileAccess.get_file_as_string(git_exclude)
 		if not ex_txt.contains("addons/nodeforge"):
 			var ef := FileAccess.open(git_exclude, FileAccess.WRITE)
