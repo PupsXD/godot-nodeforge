@@ -552,11 +552,22 @@ func _eval_input(node: Dictionary, pin_name: String, expected_t: String, stage: 
 		return {"expr": "UV", "type": ST.VEC2}
 	var inputs: Dictionary = node.get("inputs", {})
 	if inputs.has(pin_name):
-		return {"expr": ST.format_glsl_literal(inputs[pin_name], expected_t), "type": expected_t}
+		var iv = inputs[pin_name]
+		var lit_t := expected_t
+		if lit_t == ST.ANY:
+			if iv is Array:
+				lit_t = ST.VEC2 if (iv as Array).size() == 2 else ST.VEC3
+			else:
+				lit_t = ST.FLOAT
+		return {"expr": ST.format_glsl_literal(iv, lit_t), "type": lit_t}
 	var def := Registry.get_def(str(node.get("type", "")))
 	for p in def.get("inputs", []):
 		if str(p.name) == pin_name:
-			return {"expr": ST.format_glsl_literal(p.get("default"), expected_t), "type": expected_t}
+			var dv = p.get("default")
+			var lit_t := expected_t
+			if lit_t == ST.ANY:
+				lit_t = ST.VEC3 if (dv is Array and (dv as Array).size() >= 3) else ST.FLOAT
+			return {"expr": ST.format_glsl_literal(dv, lit_t), "type": lit_t}
 	return {"expr": ST.format_glsl_literal(ST.default_value(expected_t), expected_t), "type": expected_t}
 
 func _eval_output(node_id: int, port_name: String, stage: String, _depth: int = 0) -> Dictionary:
@@ -632,12 +643,14 @@ func _eval_output_body(node_id: int, port_name: String, stage: String, key: Stri
 			_cache["%s:%d.height" % [stage, node_id]] = {"expr": "clamp(%s.y * 0.5 + 0.5, 0.0, 1.0)" % lsrc, "type": ST.FLOAT}
 			return _cache[key]
 		"in/normal_world":
-			_need_world_normal = true
+			if stage != "vert":
+				_need_world_normal = true
 			var sh := _in_expr(node, "sharpness", ST.FLOAT, stage)
 			var off := _in_expr(node, "offset", ST.FLOAT, stage)
 			var tn := _next_tmp("wnrm")
 			var tm := _next_tmp("topm")
-			_emit_stmt(stage, "vec3 %s = normalize(_nf_world_normal);" % tn)
+			var nsrc := "normalize(NORMAL)" if stage == "vert" else "normalize(_nf_world_normal)"
+			_emit_stmt(stage, "vec3 %s = %s;" % [tn, nsrc])
 			_emit_stmt(stage, "float %s = clamp(pow(clamp(%s.y + (%s), 0.0, 1.0), max(0.2, %s)), 0.0, 1.0);" % [tm, tn, off, sh])
 			_cache["%s:%d.top_mask" % [stage, node_id]] = {"expr": tm, "type": ST.FLOAT}
 			_cache["%s:%d.normal" % [stage, node_id]] = {"expr": tn, "type": ST.VEC3}

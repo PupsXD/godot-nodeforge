@@ -420,7 +420,7 @@ func _compile_event(evt_node: Dictionary, cls_name: String, override_fn_name: St
 	if not next_link.is_empty():
 		_emit_exec_chain(int(next_link.to_node), "\t", lines, 0)
 	if _current_fn_return_type != "void":
-		var ends_ret := lines.size() > 1 and lines[lines.size() - 1].strip_edges().begins_with("return")
+		var ends_ret := lines.size() > 1 and lines[lines.size() - 1].begins_with("\treturn")
 		if not ends_ret:
 			lines.append("\treturn %s;" % _format_literal(T.default_value(_current_fn_return_type), _current_fn_return_type))
 	lines.append("}")

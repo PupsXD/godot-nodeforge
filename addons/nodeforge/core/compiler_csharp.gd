@@ -331,7 +331,7 @@ func _compile_event(evt_node: Dictionary, override_fn_name: String = "") -> Arra
 				T.cs_type(ctype), _cs_param_default(ctype)
 			]
 			if rtype != "void":
-				var ends_ret := not body.is_empty() and body[body.size() - 1].strip_edges().begins_with("return")
+				var ends_ret := not body.is_empty() and body[body.size() - 1].begins_with("\t\treturn")
 				if not ends_ret:
 					body.append("\t\treturn %s;" % _format_literal(T.default_value(rtype), rtype))
 		"event/ready": sig = "\tpublic override %svoid _Ready()" % async_kw
@@ -523,11 +523,13 @@ func _emit_exec_chain(node_id: int, indent: String, out: Array[String], depth: i
 			var stop_d := _eval_input(node, "stop_dist", T.FLOAT)
 			var t_dist := _next_tmp("aiDist")
 			var t_in := _next_tmp("aiNear")
+			var t_tgt := _next_tmp("aiTgt")
+			var t_nav := _next_tmp("aiNav")
 			out.append("%sfloat %s = 9999f; bool %s = false;" % [indent, t_dist, t_in])
-			out.append("%sif (GetTree().GetFirstNodeInGroup(%s) is Node3D _tgt && GetNodeOrNull<NavigationAgent3D>(%s) is NavigationAgent3D _nav)" % [indent, JSON.stringify(grp), JSON.stringify(apath)])
+			out.append("%sif (GetTree().GetFirstNodeInGroup(%s) is Node3D %s && GetNodeOrNull<NavigationAgent3D>(%s) is NavigationAgent3D %s)" % [indent, JSON.stringify(grp), t_tgt, JSON.stringify(apath), t_nav])
 			out.append("%s{" % indent)
-			out.append("%s\t%s = GlobalPosition.DistanceTo(_tgt.GlobalPosition); %s = %s <= (%s); _nav.TargetPosition = _tgt.GlobalPosition;" % [indent, t_dist, t_in, t_dist, stop_d])
-			out.append("%s\tif (!%s && !_nav.IsNavigationFinished()) { var d = _nav.GetNextPathPosition() - GlobalPosition; d.Y = 0f; if (d.Length() > 0.05f) { d = d.Normalized(); Velocity = new Vector3(d.X * (%s), Velocity.Y, d.Z * (%s)); } }" % [indent, t_in, spd, spd])
+			out.append("%s\t%s = GlobalPosition.DistanceTo(%s.GlobalPosition); %s = %s <= (%s); %s.TargetPosition = %s.GlobalPosition;" % [indent, t_dist, t_tgt, t_in, t_dist, stop_d, t_nav, t_tgt])
+			out.append("%s\tif (!%s && !%s.IsNavigationFinished()) { var d = %s.GetNextPathPosition() - GlobalPosition; d.Y = 0f; if (d.Length() > 0.05f) { d = d.Normalized(); Velocity = new Vector3(d.X * (%s), Velocity.Y, d.Z * (%s)); } }" % [indent, t_in, t_nav, t_nav, spd, spd])
 			out.append("%s\tMoveAndSlide();" % indent)
 			out.append("%s}" % indent)
 			_exec_outputs["%d.in_range" % node_id] = t_in
@@ -619,12 +621,13 @@ func _emit_exec_chain(node_id: int, indent: String, out: Array[String], depth: i
 			var pname := str(props.get("param_name", "dissolve_amount"))
 			var t_gm := _next_tmp("gm")
 			var t_sm := _next_tmp("sm")
+			var t_mi := _next_tmp("mi")
 			if mpath.is_empty():
 				out.append("%sGeometryInstance3D %s = (this as Node) as GeometryInstance3D;" % [indent, t_gm])
 				out.append("%sif (%s == null) { var _ch = FindChildren(\"*\", \"GeometryInstance3D\", true, false); if (_ch.Count > 0) %s = _ch[0] as GeometryInstance3D; }" % [indent, t_gm, t_gm])
 			else:
 				out.append("%svar %s = GetNodeOrNull<GeometryInstance3D>(%s);" % [indent, t_gm, JSON.stringify(mpath)])
-			out.append("%sif (%s != null) { var %s = %s.MaterialOverride as ShaderMaterial ?? (%s is MeshInstance3D _mi ? _mi.GetActiveMaterial(0) as ShaderMaterial : null); %s?.SetShaderParameter(%s, Variant.From(%s)); }" % [indent, t_gm, t_sm, t_gm, t_gm, t_sm, JSON.stringify(pname), _eval_input(node, "value", T.VARIANT)])
+			out.append("%sif (%s != null) { var %s = %s.MaterialOverride as ShaderMaterial ?? (%s is MeshInstance3D %s ? %s.GetActiveMaterial(0) as ShaderMaterial : null); %s?.SetShaderParameter(%s, Variant.From(%s)); }" % [indent, t_gm, t_sm, t_gm, t_gm, t_mi, t_mi, t_sm, JSON.stringify(pname), _eval_input(node, "value", T.VARIANT)])
 
 		"fx/spawn_vfx":
 			var vpath := str(props.get("vfx_path", "res://vfx/loot_pop_vfx.tscn")).strip_edges()
@@ -888,13 +891,13 @@ func _emit_exec_chain(node_id: int, indent: String, out: Array[String], depth: i
 			for pair in [[0, "case_0"], [1, "case_1"], [2, "case_2"]]:
 				var lnk: Dictionary = _graph.get_exec_target(node_id, pair[1])
 				if not lnk.is_empty():
-					out.append("%s\tcase %d:" % [indent, pair[0]])
+					out.append("%s\tcase %d:\n%s\t{" % [indent, pair[0], indent])
 					_emit_exec_chain(int(lnk.to_node), indent + "\t\t", out, depth + 1)
-					out.append("%s\t\tbreak;" % indent)
-			out.append("%s\tdefault:" % indent)
+					out.append("%s\t\tbreak;\n%s\t}" % [indent, indent])
+			out.append("%s\tdefault:\n%s\t{" % [indent, indent])
 			var d_lnk: Dictionary = _graph.get_exec_target(node_id, "default")
 			if not d_lnk.is_empty(): _emit_exec_chain(int(d_lnk.to_node), indent + "\t\t", out, depth + 1)
-			out.append("%s\t\tbreak;\n%s}" % [indent, indent])
+			out.append("%s\t\tbreak;\n%s\t}\n%s}" % [indent, indent, indent])
 			return
 
 		"flow/switch_string":
@@ -902,13 +905,13 @@ func _emit_exec_chain(node_id: int, indent: String, out: Array[String], depth: i
 			for pair in [["v0", "s0"], ["v1", "s1"], ["v2", "s2"]]:
 				var lnk: Dictionary = _graph.get_exec_target(node_id, pair[1])
 				if not lnk.is_empty():
-					out.append("%s\tcase %s:" % [indent, JSON.stringify(str(props.get(pair[0], "")))])
+					out.append("%s\tcase %s:\n%s\t{" % [indent, JSON.stringify(str(props.get(pair[0], ""))), indent])
 					_emit_exec_chain(int(lnk.to_node), indent + "\t\t", out, depth + 1)
-					out.append("%s\t\tbreak;" % indent)
-			out.append("%s\tdefault:" % indent)
+					out.append("%s\t\tbreak;\n%s\t}" % [indent, indent])
+			out.append("%s\tdefault:\n%s\t{" % [indent, indent])
 			var d_lnk: Dictionary = _graph.get_exec_target(node_id, "default")
 			if not d_lnk.is_empty(): _emit_exec_chain(int(d_lnk.to_node), indent + "\t\t", out, depth + 1)
-			out.append("%s\t\tbreak;\n%s}" % [indent, indent])
+			out.append("%s\t\tbreak;\n%s\t}\n%s}" % [indent, indent, indent])
 			return
 
 		"flow/repeat_every":
