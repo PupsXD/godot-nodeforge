@@ -24,7 +24,7 @@ void start() {
 
 void process() {
 	CUSTOM.y = clamp(CUSTOM.y + DELTA / max(0.05, LIFETIME), 0.0, 1.0);
-	vec3 _vp_p_1 = TRANSFORM[3].xyz;
+	vec3 _vp_p_1 = TRANSFORM[3].xyz - EMISSION_TRANSFORM[3].xyz;
 	vec2 _vp_r_2 = vec2(_vp_p_1.x, _vp_p_1.z);
 	float _nf_vr = max(0.08, length(_vp_r_2));
 	vec3 _vp_t_3 = vec3(-_vp_r_2.y / _nf_vr, 0.0, _vp_r_2.x / _nf_vr);
@@ -33,7 +33,7 @@ void process() {
 	vec3 _vp_v_5 = _vp_t_3 * (4.4) + _vp_in_4 + vec3(0.0, (1.65) * (0.75 + 0.5 * CUSTOM.x), 0.0);
 	vec3 _nf_pvel = _vp_v_5;
 	float _nf_pswl = 0.8;
-	if (abs(_nf_pswl) > 0.001) { vec3 _pr = vec3(TRANSFORM[3].x, 0.0, TRANSFORM[3].z); _nf_pvel += vec3(-_pr.z, 0.0, _pr.x) * _nf_pswl; }
+	if (abs(_nf_pswl) > 0.001) { vec3 _pr = vec3(TRANSFORM[3].x - EMISSION_TRANSFORM[3].x, 0.0, TRANSFORM[3].z - EMISSION_TRANSFORM[3].z); _nf_pvel += vec3(-_pr.z, 0.0, _pr.x) * _nf_pswl; }
 	VELOCITY = _nf_pvel;
 	float _nf_psc = max(0.01, (0.38 + 0.62 * sin(CUSTOM.y * 3.14159) * (0.65 + 0.45 * CUSTOM.x)));
 	TRANSFORM[0] = vec4(_nf_psc, 0.0, 0.0, 0.0);
